@@ -10,6 +10,15 @@ use bento_domain::errors::DomainError;
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup, TimelineMonth};
 use bento_domain::spaces::SpaceScope;
 
+/// What `AssetRepositoryPort::replace_with_edit` did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EditReplacement {
+    /// The new asset as stored after the replacement.
+    pub asset: Asset,
+    /// Whether the old asset went to the trash now (it was live until then).
+    pub trashed_old: bool,
+}
+
 #[async_trait]
 pub trait AssetRepositoryPort: Send + Sync {
     async fn next_id(&self) -> Result<String, DomainError>;
@@ -36,6 +45,19 @@ pub trait AssetRepositoryPort: Send + Sync {
 
     /// Like `advance_processing_state`, for the thumbhash.
     async fn set_thumbhash(&self, asset_id: &str, thumbhash: &str, at: DateTime<Utc>) -> Result<bool, DomainError>;
+
+    /// D4, in one atomic step: the asset `new_id` (an edit of `old_id`) takes `filename` and, from the stored old asset,
+    /// its folder, favorite, placement and capture time (`taken_at`, `taken_offset_min`, `taken_local`,
+    /// `taken_source`); the old asset goes to the trash with `replaced_by = new_id`, or, already trashed, only points
+    /// there. Both get `updated_at = at`; every other field stays as stored, so a job or an edit that changed either
+    /// asset in the meantime is kept. Returns `None`, changing nothing, when either asset no longer exists.
+    async fn replace_with_edit(
+        &self,
+        old_id: &str,
+        new_id: &str,
+        filename: &str,
+        at: DateTime<Utc>,
+    ) -> Result<Option<EditReplacement>, DomainError>;
 
     /// The asset of `space_id` with these bytes. Includes trashed assets; prefers a live one.
     async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError>;

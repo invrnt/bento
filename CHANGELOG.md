@@ -22,6 +22,12 @@ turns `[Unreleased]` into the dated release section.
   see how much space you'd free and move your choice to the Bento trash, where it can still be restored. Favorites are
   never suggested.
 
+### Fixed
+
+- **Backend**: when a photo you edited on your phone replaces the backed-up one, Bento no longer brings back an older
+  copy of either version: a thumbnail, text or smart search result that finished meanwhile, or a favorite or move made
+  at the same moment, is kept, and a version deleted for good meanwhile does not come back.
+
 ## [0.7.1] - 2026-12-27
 
 ### Added
