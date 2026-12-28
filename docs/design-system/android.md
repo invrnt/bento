@@ -37,6 +37,7 @@ The viewer and video player always use the `media` (dark) scheme regardless of t
 - Radii from tokens with the nested rule (outer = inner + gap): buttons/fields `md` 10 dp → on phones fields and buttons use 12 dp so 48 dp controls look proportionate (documented exception, applied through the token generator as `radius.control.mobile`); cards `lg` 14 dp; sheets and dialogs `xl` 18 dp top corners; hero surfaces 24 dp. Photo tiles are square-cornered at every density; a selected tile insets 8 dp and takes a 12 dp radius (the "settling into a compartment" moment).
 - Spacing 4 dp base; screen gutters 16 dp (compact), 24 dp (medium+). Controls: 48 dp minimum touch, 40 dp visual for dense icon buttons with expanded touch area.
 - *Ma*: the shell keeps `tray` visible between the top bar, the content compartment, and the navigation bar on medium/expanded widths; on compact phones the content fills edge-to-edge and the tray shows only behind system bars and between cards.
+- *Laca* (brand.md §4.0): the navigation bar (compact) and the rail (medium/expanded) are the lacquer frame: `lacquer` background, destinations in `on-lacquer-muted`, the current one in `on-lacquer` on a `lacquer-raised` pill. The bar runs down through the gesture area with light navigation-bar icons; the status-bar strip stays on the tray so its icons keep the theme's contrast. Indigo stays for focus and badges.
 
 ## 4. Elevation
 
