@@ -15,6 +15,8 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
 ### Added
 
 - **Desktop**, **Android**, **CLI**: approve a new device from your phone. On the new device, connect Telegram
@@ -40,10 +42,12 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**: a new look, Laca: the app sits in a dark lacquer frame like the Bento box, main buttons are ink instead
   of blue, dark mode is a warm night, and screens are quieter (no standing hints or indexing badges outside Activity).
   The theme switch moved to Settings.
+- **Android**: the navigation bar and the side rail take the Laca look: ink on a lacquer frame.
 - **Android**: the QR scanner no longer needs Google Play services: Bento reads the codes itself, on any phone.
 
 ### Fixed
 
+- **Desktop**: the device list names Android phones as phones.
 - **Desktop**: albums show their cover, or their first photo, instead of an empty tile.
 - **Android**: on phones without Google Play services, or with an outdated one, photos no longer fail while Bento tries
   to read their text. Settings › Search says it is not available and why, and the Scan document shortcut explains it
@@ -473,7 +477,8 @@ Tagged but never published: its changes shipped in 0.4.9.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.6.0...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/invrnt/bento/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/invrnt/bento/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/invrnt/bento/compare/v0.4.9...v0.5.0
 [0.4.9]: https://github.com/invrnt/bento/compare/v0.4.8...v0.4.9
