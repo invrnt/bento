@@ -61,6 +61,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/assets/upload", post(upload_asset))
         .route("/assets/upload-local", post(upload_local_asset))
+        .route("/photos/{asset_id}/edited-copy", post(upload_edited_copy))
         .route("/assets/{asset_id}", get(asset_detail).delete(delete_asset))
         .route("/assets/{asset_id}/download", get(download_asset))
         .route("/assets/{asset_id}/thumbnail", get(asset_thumbnail))
@@ -324,6 +325,82 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
         .await?;
     let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate)).await?;
     Ok((response, result.duplicate))
+}
+
+/// The photo editor's output (`docs/design/photo-editor.md`): multipart `file` (PNG, JPEG or WebP) saved as a new
+/// photo next to `asset_id`, in its space and folder (a MANUAL original keeps the copy in its folder) and with its
+/// capture time. The original is never changed. Returns the copy.
+pub async fn upload_edited_copy(
+    State(state): State<AppState>,
+    Path(asset_id): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let upload_dir = _data_dir(&state.settings).join("cache").join("uploads");
+    let form = match read_upload_form(request, &state, &upload_dir).await {
+        Ok(form) => form,
+        Err(FormError::Parse) => {
+            return json_response(
+                StatusCode::BAD_REQUEST,
+                &json!({"detail": "There was an error parsing the body"}),
+            );
+        }
+        Err(FormError::Domain(error)) => return _domain_error_response(&headers, &error),
+    };
+    match edited_copy(&state, &asset_id, form).await {
+        Ok(response) => ok_json(&response),
+        Err(error) => _domain_error_response(&headers, &error),
+    }
+}
+
+async fn edited_copy(state: &AppState, original_id: &str, form: UploadForm) -> Result<AssetResponse, DomainError> {
+    let Some(file) = form.file.as_ref() else {
+        return Err(DomainError::validation_failed(
+            "Multipart field 'file' is required",
+            Map::new(),
+        ));
+    };
+    let product = crate::routes_common::_product_dependencies(state);
+    let original = bento_ports::repositories::AssetRepositoryPort::get(product.assets.as_ref(), original_id)
+        .await?
+        .filter(|asset| !asset.is_deleted())
+        .ok_or_else(|| DomainError::asset_not_found(original_id))?;
+    if original.kind != bento_domain::assets::AssetKind::Image {
+        return Err(not_an_image("original"));
+    }
+    if _sniff_image_media_type(&file.temp_path, "").await.is_empty() {
+        return Err(not_an_image("file"));
+    }
+    let manual = original.placement == Placement::Manual;
+    let uploaded = _asset_dependencies(state)?
+        .ingestion
+        .upload_file(UploadedAssetFile {
+            declared_mime_type: file.content_type.clone(),
+            folder_id: if manual { original.folder_id.clone() } else { None },
+            mode: Some(original.mode),
+            source: _upload_source(state, None)?,
+            placement: Some(original.placement),
+            space_id: Some(original.space_id.clone()),
+            ..UploadedAssetFile::new(
+                file.temp_path.clone(),
+                file.filename
+                    .clone()
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| "edited.png".into()),
+            )
+        })
+        .await?;
+    let copy = product
+        .photos
+        .adopt_edited_copy(&original.id, &uploaded.asset.id)
+        .await?;
+    _apply_local_state(state, _asset_response(&copy, uploaded.duplicate)).await
+}
+
+fn not_an_image(field: &str) -> DomainError {
+    let mut details = Map::new();
+    details.insert("field".into(), Value::from(field));
+    DomainError::validation_failed("Only photos can be edited", details)
 }
 
 /// A fresh `upload-*.tmp` in `upload_dir`.
