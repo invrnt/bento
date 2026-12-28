@@ -19,6 +19,7 @@ small team has. There are no dates on purpose.
   ([#154](https://github.com/invrnt/bento/issues/154)) and protect the Telegram session on machines without a system
   keychain ([#155](https://github.com/invrnt/bento/issues/155)).
 - Move the desktop build to Electron Forge 8 ([#96](https://github.com/invrnt/bento/issues/96)).
+- The photo editor on Android, with the same tools as desktop ([photo editor](docs/design/photo-editor.md)).
 - Android on physical phones: performance budgets and the overnight and battery behaviour of photo backup
   ([Android performance](docs/dev/android-performance.md#open-items)).
 

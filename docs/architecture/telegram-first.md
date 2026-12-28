@@ -272,6 +272,10 @@ Why the relay flow stays host-confirmed only: SPAKE2 with the 40-bit code that t
 
 ### Phone sign-in ("Entrar con mi teléfono")
 
+> Turned off in the apps for now (`PHONE_MAILBOX_ENABLED` in `bento-http`, `PHONE_MAILBOX_SIGN_IN` in the web client,
+> `PhonePush.ENABLED` on Android): devices neither register in nor read mailboxes, and "Entrar con mi teléfono" goes
+> through the Sync-channel request after connecting Telegram. This section describes the protocol as built.
+
 The new device asks only for the Telegram phone number; the account's other devices get a push "¿Estás entrando en
 Bento?" and the person taps the number shown on the new screen. It reuses the reverse relay flow, so nothing new is
 trusted: SPAKE2 still authenticates both ends, and the mailbox only carries the code.
