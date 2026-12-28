@@ -30,6 +30,8 @@ export function navItemsFor(spaceId: string): SidebarItem[] {
 export const routeDefinitions: RouteDefinition[] = [
   { bodyKey: "route.search.body", pattern: /^\/search\/?$/, titleKey: "route.search.title" },
   { bodyKey: "route.photos.body", pattern: /^\/photos\/?$/, titleKey: "route.photos.title" },
+  // Before the photo viewer: `/photos/cleanup` is no photo id.
+  { bodyKey: "route.cleanup.body", pattern: /^\/photos\/cleanup\/?$/, titleKey: "route.cleanup.title" },
   { bodyKey: "route.photoDetail.body", pattern: /^\/photos\/[^/]+\/?$/, titleKey: "route.photoDetail.title" },
   { bodyKey: "route.albums.body", pattern: /^\/albums\/?$/, titleKey: "route.albums.title" },
   { bodyKey: "route.albumDetail.body", pattern: /^\/albums\/[^/]+\/?$/, titleKey: "route.albumDetail.title" },

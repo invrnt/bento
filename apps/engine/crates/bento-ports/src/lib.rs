@@ -4,6 +4,7 @@
 pub mod activity;
 pub mod backup;
 pub mod blob_store;
+pub mod cleanup;
 pub mod content;
 pub mod device;
 pub mod drive_paths;

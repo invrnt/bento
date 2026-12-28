@@ -1,5 +1,7 @@
 import type { AlbumsApi } from "../../api/albums";
 import { albumsApi, createAlbumsApi } from "../../api/albums";
+import type { CleanupApi } from "../../api/cleanup";
+import { cleanupApi, createCleanupApi } from "../../api/cleanup";
 import { clientForSpace } from "../../api/client";
 import type { DriveApi } from "../../api/drive";
 import { createDriveApi, driveApi } from "../../api/drive";
@@ -19,6 +21,7 @@ import { createTrashApi, defaultTrashApi } from "../trash/useTrash";
  */
 export type SpaceApis = {
   albums: AlbumsApi;
+  cleanup: CleanupApi;
   drive: DriveApi;
   importFromTelegram: (request: TelegramImportRequest) => ReturnType<typeof importFromTelegram>;
   photos: PhotosApi;
@@ -29,6 +32,7 @@ export type SpaceApis = {
 /** With shared spaces off nothing names a space: the same requests as before they existed. */
 const unscopedApis: SpaceApis = {
   albums: albumsApi,
+  cleanup: cleanupApi,
   drive: driveApi,
   importFromTelegram: (request) => importFromTelegram(request),
   photos: photosApi,
@@ -49,6 +53,7 @@ export function spaceApis(spaceId: string, enabled = true): SpaceApis {
   const client = clientForSpace(spaceId);
   const apis: SpaceApis = {
     albums: createAlbumsApi(client.request, spaceId),
+    cleanup: createCleanupApi(client.request, spaceId),
     drive: createDriveApi(spaceId),
     importFromTelegram: (request) => importFromTelegram({ ...request, space_id: spaceId }, client),
     photos: createPhotosApi(client.request, spaceId),

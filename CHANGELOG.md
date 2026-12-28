@@ -23,6 +23,10 @@ turns `[Unreleased]` into the dated release section.
   next to the original, encrypted like any other photo; the original never changes.
 - **Desktop**: play an album, Favoritos, a memory or the photos you are viewing as a full-screen slideshow, with
   a crossfade, 3, 5 or 10 seconds per photo, shuffle, and Space, arrow keys and Esc to control it.
+- **Desktop**: Photos › Clean up ("Limpieza") suggests what could go to the trash: near-identical photos (bursts,
+  re-sends) with the best one kept, screenshots older than a month and your largest videos. You review the thumbnails,
+  see how much space you'd free and move your choice to the Bento trash, where it can still be restored. Favorites are
+  never suggested.
 
 ### Fixed
 

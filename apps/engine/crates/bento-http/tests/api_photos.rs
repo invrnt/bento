@@ -690,6 +690,124 @@ async fn search_filters_by_device() {
     assert_eq!(body["devices"], json!([{"id": "dev_pixel", "name": "Pixel de Ana"}]));
 }
 
+// Guided cleanup ------------------------------------------------------------------------------------------------------
+
+async fn cleanup(app: &App, kind: &str) -> Value {
+    app.call("GET", "/api/photos/cleanup")
+        .query(&[("kind", kind)])
+        .send()
+        .await
+        .expect(200)
+}
+
+fn group_ids(group: &Value) -> Vec<String> {
+    group["assets"].as_array().unwrap().iter().map(id).collect()
+}
+
+#[tokio::test]
+async fn cleanup_reviews_similar_photos_old_screenshots_and_large_videos() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let data_dir = dir.path().join("data");
+    let app = App::new(migrated_local_settings(&data_dir));
+    let recent = (Utc::now() - Duration::days(2)).format("%Y-%m-%dT%H:%M:%S").to_string();
+    let video = |id: &'static str| Seed {
+        kind: AssetKind::Video,
+        subtype: Some(MediaSubtype::Video),
+        ..seed(id, "2026-01-05T10:00:00")
+    };
+    let screenshot = |id: &'static str, taken: &str| Seed {
+        subtype: Some(MediaSubtype::Screenshot),
+        ..seed(id, taken)
+    };
+    add_assets(
+        &data_dir,
+        &[
+            seed("burst_1", "2026-04-01T10:00:00"),
+            seed("burst_2", "2026-04-01T10:00:01"),
+            Seed {
+                favorite: true,
+                ..seed("burst_fav", "2026-04-01T10:00:02")
+            },
+            seed("lonely", "2026-04-02T10:00:00"),
+            seed("no_thumbnail", "2026-04-03T10:00:00"),
+            screenshot("shot_old", "2025-06-01T09:00:00"),
+            screenshot("shot_recent", &recent),
+            video("video_small"),
+            video("video_big"),
+        ],
+    )
+    .await;
+    let at = format_datetime(&now());
+    exec_sql(
+        &data_dir,
+        &format!(
+            "UPDATE assets SET size_bytes = 5000, width = 8000, height = 6000 WHERE id = 'burst_2';
+             UPDATE assets SET size_bytes = 900000000 WHERE id = 'video_big';
+             INSERT INTO asset_dhashes (asset_id, dhash, computed_at) VALUES
+                 ('burst_1', 1023, '{at}'), ('burst_2', 1022, '{at}'), ('burst_fav', 1021, '{at}'),
+                 ('lonely', -1, '{at}');"
+        ),
+    );
+
+    let similar = cleanup(&app, "similar").await;
+    assert_eq!(similar["kind"], "similar");
+    // `no_thumbnail` was analysed in this call: nothing to read, so it is not pending any more.
+    assert_eq!(similar["pending"], 0);
+    let groups = similar["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(group_ids(&groups[0]), vec!["burst_1", "burst_2", "burst_fav"]);
+    assert_eq!(groups[0]["keep_asset_id"], "burst_fav");
+    assert_eq!(groups[0]["selected_asset_ids"], json!(["burst_1", "burst_2"]));
+    assert_eq!(groups[0]["selected_bytes"], 5100);
+    assert_eq!(similar["selected_bytes"], 5100);
+
+    let screenshots = cleanup(&app, "screenshots").await;
+    let groups = screenshots["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0]["key"], "2025-06");
+    assert_eq!(group_ids(&groups[0]), vec!["shot_old"]);
+    assert_eq!(groups[0]["selected_asset_ids"], json!(["shot_old"]));
+
+    let videos = cleanup(&app, "large_videos").await;
+    assert_eq!(group_ids(&videos["groups"][0]), vec!["video_big", "video_small"]);
+    assert_eq!(videos["groups"][0]["selected_asset_ids"], json!([]));
+    assert_eq!(videos["selected_bytes"], 0);
+
+    let unknown = app
+        .call("GET", "/api/photos/cleanup")
+        .query(&[("kind", "duplicates")])
+        .send()
+        .await
+        .expect(422);
+    assert_eq!(unknown["detail"][0]["type"], "literal_error");
+    assert_eq!(unknown["detail"][0]["loc"], json!(["query", "kind"]));
+    let missing = app.get("/api/photos/cleanup").await;
+    assert_eq!(missing.code(), 422);
+
+    // The suggestion goes to the (recoverable) trash through the ordinary bulk action.
+    let trashed = app
+        .post_json(
+            "/api/photos/bulk",
+            json!({"action": "trash", "asset_ids": ["burst_1", "burst_2"]}),
+        )
+        .await
+        .expect(200);
+    assert_eq!(trashed["count"], 2);
+    assert_eq!(cleanup(&app, "similar").await["groups"], json!([]));
+    assert_eq!(
+        app.call("GET", "/api/photos/cleanup")
+            .query(&[("kind", "large_videos"), ("limit", "1")])
+            .send()
+            .await
+            .expect(200)["groups"][0]["assets"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
 // Photo editor ------------------------------------------------------------------------------------------------------
 
 const BLUE_JPEG: &[u8] = include_bytes!("fixtures/blue-4x4.jpg");

@@ -32,6 +32,7 @@ import { currentSpaceHref, isDevicePath, splitSpacePath } from "../lib/spacePath
 import { ActivityRoute } from "../routes/activity";
 import { AlbumsRoute } from "../routes/albums";
 import { AlbumDetailRoute } from "../routes/albumsDetail";
+import { CleanupRoute } from "../routes/cleanup";
 import { DocumentsRoute } from "../routes/documents";
 import { DriveRoute } from "../routes/drive";
 import { FavoritesRoute } from "../routes/favorites";
@@ -398,6 +399,8 @@ function RouteContent({
       return <SearchRoute key={urlKey} search={search} />;
     case "route.photos.title":
       return <PhotosRoute onNavigate={navigate} search={search} />;
+    case "route.cleanup.title":
+      return <CleanupRoute onNavigate={navigate} />;
     case "route.photoDetail.title":
       return <PhotoDetailRoute key={pathname} />;
     case "route.albums.title":
