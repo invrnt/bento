@@ -89,6 +89,12 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 
 `bento photos [timeline] [--limit N]` · `bento albums [ls]` · `albums create NAME` · `albums show ALBUM` · `albums add ALBUM PATH…` · `albums remove ALBUM PATH…` · `bento favorite PATH… [--off]`. `ALBUM` is a name or `id:`.
 
+### Network drive (WebDAV)
+
+| Command | Behavior |
+|---|---|
+| `bento serve webdav [--port 8765] [--bind 127.0.0.1] [--allow-remote] [--space SPACE]` | Serve the library as a read-only WebDAV share until Ctrl+C: `/Files/…` mirrors the Drive and `/Photos/<year>/<month>/…` lists photos and videos by capture date. Prints the URL and how to connect from Windows, macOS, Linux and rclone. Loopback by default; any other address needs `--allow-remote` and then requires Basic auth with a generated password printed once. `--port 0` picks a free port. `--json`: `{url, bind, port, read_only, space, auth: {username, password} \| null, trees}`, printed when the server is listening. Design: [`design/cli.md`](../design/cli.md) § WebDAV. |
+
 ### Trash
 
 `bento trash [ls] [--all]` · `trash restore ID_OR_PATH…` · `trash purge ID… [--yes]` · `trash empty [--yes]`.
@@ -164,4 +170,4 @@ again after. Result `Upgrade`: `{current, latest, method, update_available, stat
 
 - A hosted web app that works without a local Bento process (would need MTProto + crypto in the browser; see `product/telegram-first-experience.md` § Deferred). The CLI and the local web UI cover every platform that can run the backend.
 - Copy (`cp`) between Drive folders: Bento deduplicates content, so a file lives in one folder; albums cover multi-membership for photos.
-- FUSE mount.
+- FUSE mount. `bento serve webdav` covers "open my library in the file manager" without a kernel driver; writing through WebDAV is a follow-up.

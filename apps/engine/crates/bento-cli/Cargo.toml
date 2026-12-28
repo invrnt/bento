@@ -45,12 +45,14 @@ tokio-tungstenite = { workspace = true }
 axum = { workspace = true }
 tokio-util = { workspace = true }
 unicode-normalization = { workspace = true }
+roxmltree = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+tower = { workspace = true }
 
 [lints]
 workspace = true

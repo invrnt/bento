@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **CLI**: `bento serve webdav` opens your library as a read-only network drive in Windows Explorer, macOS Finder,
+  Linux file managers and rclone: `Files` mirrors your drive and `Photos` lists your photos by year and month. It
+  listens only on this computer unless you add `--allow-remote`, which requires a generated password.
+
 ## [0.7.1] - 2026-12-27
 
 ### Added

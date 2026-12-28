@@ -76,6 +76,10 @@ const SAMPLES: &[(&str, &[&str])] = &[
     ("download", &["download", "/a", "--to", ".", "-r", "--overwrite"]),
     ("cat", &["cat", "/a.txt"]),
     (
+        "serve webdav",
+        &["serve", "webdav", "--port", "0", "--bind", "0.0.0.0", "--allow-remote"],
+    ),
+    (
         "find",
         &[
             "find",
