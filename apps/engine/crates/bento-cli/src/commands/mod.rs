@@ -45,7 +45,7 @@ pub fn registry() -> &'static [Command] {
 }
 
 fn build_registry() -> Vec<Command> {
-    let groups: [fn() -> Vec<Command>; 23] = [
+    let groups: [fn() -> Vec<Command>; 24] = [
         setup::commands,
         account::commands,
         vault::commands,
