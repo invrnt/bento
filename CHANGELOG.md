@@ -17,21 +17,28 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **Desktop**, **Backend**: edit photos. Press Edit (or `E`) in the viewer to crop, rotate and flip, and to add arrows,
+  lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide something with a solid block or
+  pixelation. Everything stays movable with undo until you save. Bento saves a copy next to the original, encrypted
+  like any other photo; the original never changes.
 - **CLI**: `bento serve webdav` opens your library as a read-only network drive in Windows Explorer, macOS Finder,
   Linux file managers and rclone: `Files` mirrors your drive and `Photos` lists your photos by year and month. It
   listens only on this computer unless you add `--allow-remote`, which requires a generated password.
+
+### Fixed
+
+- **Backend**: when a photo you edited on your phone replaces the backed-up one, Bento no longer brings back an older
+  copy of either version: a thumbnail, text or smart search result that finished meanwhile, or a favorite or move made
+  at the same moment, is kept, and a version deleted for good meanwhile does not come back.
 
 ## [0.7.1] - 2026-12-27
 
 ### Added
 
 - **Desktop**, **Android**, **CLI**: approve a new device from your phone. On the new device, connect Telegram
-  and choose "Approve from my phone"; your phone or another device asks "Are you signing in to Bento?" and you
+  and choose "Sign in with my phone"; your phone or another device asks "Are you signing in to Bento?" and you
   tap the two-digit number the new device shows, out of three. Android asks for the fingerprint or screen lock
   first. Devices with an older Bento still confirm with emojis.
-- **Desktop**, **Android**, **Relay**: sign in with your phone. A new computer asks only for your Telegram number;
-  your phone gets "Are you signing in to Bento?" as a push (UnifiedPush, or Firebase Cloud Messaging) and you tap the
-  number the computer shows. The relay keeps each request encrypted for 10 minutes in a mailbox shared by many numbers.
 - **Backend**: Bento now sends pseudonymous usage statistics: once a day, how many times each feature was used, and
   once a week, rough ranges of library and shared space sizes. They never include files, names, searches, paths or
   your Telegram account, and they start right after you update. Turn them off in Settings (desktop: General, Android:

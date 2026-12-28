@@ -444,6 +444,10 @@ export function PhotosPage({
         }}
         onClose={() => setSelectedAsset(null)}
         onDelete={(asset) => void actions.trashIds([asset.id])}
+        onEditedCopy={(copy) => {
+          setSelectedAsset(copy);
+          void refreshAll();
+        }}
         onNext={nextAsset ? () => setSelectedAsset(nextAsset) : undefined}
         onPrevious={previousAsset ? () => setSelectedAsset(previousAsset) : undefined}
         onShare={(asset) =>

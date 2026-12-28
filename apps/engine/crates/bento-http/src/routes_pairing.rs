@@ -46,6 +46,10 @@ use crate::routes_system::support::{
 
 // Composition ----------------------------------------------------------------------------------
 
+/// Sign-in with my phone through relay mailboxes. Off: devices neither register in nor read their number's mailbox,
+/// and "Sign in with my phone" falls back to signing in to Telegram first and asking over the Sync channel.
+const PHONE_MAILBOX_ENABLED: bool = false;
+
 fn live_services() -> &'static Mutex<Vec<Weak<PairingService>>> {
     static LIVE: OnceLock<Mutex<Vec<Weak<PairingService>>>> = OnceLock::new();
     LIVE.get_or_init(|| Mutex::new(Vec::new()))
@@ -102,7 +106,7 @@ pub fn build_pairing_components(state: &AppState) -> Result<PairingComponents, D
         timeouts: None,
         clock: None,
         notifier: Some(services.notifier.clone()),
-        phone: Some(PhoneDeps {
+        phone: PHONE_MAILBOX_ENABLED.then(|| PhoneDeps {
             mailbox: Arc::new(HttpPhoneMailbox::new(&settings.relay_url)),
             crypto: Arc::new(PhoneMailboxCrypto::new()),
             key_store: key_store.clone(),

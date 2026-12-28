@@ -125,7 +125,7 @@ export const esOnboarding = {
   "join.show.expiredBody": "Genera uno nuevo para seguir.",
   "join.show.typeInstead": "Escribir un código",
   "join.phone.choice": "Entrar con mi teléfono",
-  "join.phone.choice.body": "Escribe el número de tu Telegram y confirma tocando un número en tu teléfono.",
+  "join.phone.choice.body": "Conecta aquí tu Telegram y confirma tocando un número en tu teléfono.",
   "join.phone.title": "Entra con tu teléfono",
   "join.phone.body":
     "Escribe el número de tu cuenta de Telegram. Tu teléfono, o cualquier dispositivo donde ya uses Bento, te preguntará si eres tú.",

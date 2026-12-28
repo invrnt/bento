@@ -689,3 +689,61 @@ async fn search_filters_by_device() {
     assert_eq!(found, ["asset_c"]);
     assert_eq!(body["devices"], json!([{"id": "dev_pixel", "name": "Pixel de Ana"}]));
 }
+
+// Photo editor ------------------------------------------------------------------------------------------------------
+
+const BLUE_JPEG: &[u8] = include_bytes!("fixtures/blue-4x4.jpg");
+const WHITE_PNG: &[u8] = include_bytes!("fixtures/white-16x16.png");
+
+#[tokio::test]
+async fn an_edited_copy_lands_next_to_its_original_and_leaves_it_untouched() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::new(migrated_local_settings(&dir.path().join("data")));
+    let taken = Utc
+        .with_ymd_and_hms(2019, 7, 14, 18, 5, 0)
+        .unwrap()
+        .timestamp_millis()
+        .to_string();
+    let original = app
+        .call("POST", "/api/assets/upload")
+        .multipart(&[
+            Part::file("file", "playa.jpg", "image/jpeg", BLUE_JPEG),
+            Part::text("mode", "photos"),
+            Part::text("file_mtime_ms", &taken),
+        ])
+        .send()
+        .await
+        .expect(200);
+    let url = format!("/api/photos/{}/edited-copy", id(&original));
+
+    let copy = app
+        .call("POST", &url)
+        .multipart(&[Part::file("file", "playa (editada).png", "image/png", WHITE_PNG)])
+        .send()
+        .await
+        .expect(200);
+
+    assert_ne!(id(&copy), id(&original));
+    assert_eq!(copy["filename"], "playa (editada).png");
+    assert_eq!(copy["taken_local"], original["taken_local"]);
+    assert_eq!(copy["taken_source"], original["taken_source"]);
+    assert_eq!(copy["folder_id"], original["folder_id"]);
+    assert_eq!(copy["favorite"], false);
+    let unchanged = app.get(&format!("/api/photos/{}", id(&original))).await.expect(200);
+    assert_eq!(unchanged["sha256"], original["sha256"]);
+    assert_eq!(unchanged["deleted_at"], Value::Null);
+
+    let text = app
+        .call("POST", &url)
+        .multipart(&[Part::file("file", "notas.png", "image/png", b"not an image")])
+        .send()
+        .await;
+    assert_eq!(text.code(), 400);
+    let missing = app
+        .call("POST", "/api/photos/asset_missing/edited-copy")
+        .multipart(&[Part::file("file", "x.png", "image/png", WHITE_PNG)])
+        .send()
+        .await;
+    assert_eq!(missing.code(), 404);
+}
