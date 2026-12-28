@@ -84,6 +84,13 @@ When you close the window, Bento keeps backing up and syncing in the background;
 - **Search by meaning** finds things even when you don’t remember the exact words, like “birthday at the beach”. It is optional: turn on the switch in Settings › Smart search, check the size (about 310 MB), the license and where it downloads from, and choose **Download and turn on**. Bento downloads the model in the background (you can pause it, and it resumes by itself if the connection drops), checks it, and then goes through your files little by little without slowing the computer down. Your files never leave the computer; see [Privacy and security](privacy-and-security.md#smart-search).
 - Press <kbd>Space</kbd> on a file to preview it right away: photos, videos (with seeking), PDFs and text.
 
+## Edit a photo
+
+In the photo viewer, choose **Edit** (or press <kbd>E</kbd>) to crop, rotate or flip a photo, point at things with
+arrows, boxes and numbered markers, write on it, or hide something with a block or pixelation. Each mark stays movable
+until you save, and <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes. **Save copy** adds the edited photo next to the original,
+encrypted like the rest; the original never changes. The copy carries no location data.
+
 ## Next steps
 
 - [Add another computer](add-a-device.md)

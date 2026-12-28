@@ -38,6 +38,7 @@ Secrets created at runtime (Telegram session, vault keyring, device private key)
 - `WrappedFileKeyStore` persists each named secret as `data/secure/<name>.bin` = AES-256-GCM(device_wrapping_key, value, aad=name), mode `0600`, atomic replace.
 - Desktop: Electron main generates a 32-byte `BENTO_DEVICE_WRAPPING_KEY` on first launch, stores it with `safeStorage`, and passes it to the engine sidecar in the spawn environment only.
 - Headless: `BENTO_DEVICE_WRAPPING_KEY` env var; if absent, generate `data/secure/wrapping.key` (`0600`) and report a `doctor` warning ("protege esta carpeta").
+- Headless with a passphrase (`bento key protect`, `bento setup --passphrase`): the key lives only as `data/secure/wrapping.key.sealed` = JSON `{version: 1, kdf: "argon2id", m_cost: 65536, t_cost: 3, p_cost: 1, salt, nonce, ciphertext}`, AES-256-GCM under Argon2id(passphrase), AAD `bento/v1/wrapping-key-sealed`. The sealed file is written and verified before the plain file is deleted. The engine takes the passphrase from `BENTO_KEY_PASSPHRASE` (moved out of the environment at start) or the file named by `BENTO_KEY_PASSPHRASE_FILE`; without one it fails closed with `key_locked`, and a wrong one is `key_passphrase_invalid`. `bento daemon start` asks for it on a terminal and hands it to the daemon.
 - Names: `telegram.session`, `vault.keyring`, `device.identity` (X25519 private key + device id), `pairing.pending` (transient).
 
 ## Vault Layout In Telegram
@@ -271,6 +272,10 @@ Host-side signals:
 Why the relay flow stays host-confirmed only: SPAKE2 with the 40-bit code that the host displays and the user types authenticates both ends, and a wrong guess burns the code, so a guest that completes key confirmation already knows it reached the device that showed the code. Its SAS is a secondary check for the host.
 
 ### Phone sign-in ("Entrar con mi teléfono")
+
+> Turned off in the apps for now (`PHONE_MAILBOX_ENABLED` in `bento-http`, `PHONE_MAILBOX_SIGN_IN` in the web client,
+> `PhonePush.ENABLED` on Android): devices neither register in nor read mailboxes, and "Entrar con mi teléfono" goes
+> through the Sync-channel request after connecting Telegram. This section describes the protocol as built.
 
 The new device asks only for the Telegram phone number; the account's other devices get a push "¿Estás entrando en
 Bento?" and the person taps the number shown on the new screen. It reuses the reverse relay flow, so nothing new is

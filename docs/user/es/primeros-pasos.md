@@ -85,6 +85,13 @@ Al cerrar la ventana, Bento sigue respaldando y sincronizando en segundo plano; 
 - **Buscar por significado** encuentra cosas aunque no recuerdes las palabras exactas, como «cumpleaños en la playa». Es opcional: activa el interruptor en Ajustes › Búsqueda inteligente, revisa el tamaño (unos 310 MB), la licencia y desde dónde se descarga, y elige **Descargar y activar**. Bento descarga el modelo en segundo plano (puedes pausarlo y se reanuda solo si se corta la conexión), lo comprueba y después revisa tus archivos poco a poco, sin frenar el equipo. Tus archivos no salen del equipo; consulta [Privacidad y seguridad](privacidad-y-seguridad.md#búsqueda-inteligente).
 - Pulsa <kbd>Espacio</kbd> sobre un archivo para verlo al momento: fotos, vídeos (con avance), PDF y texto.
 
+## Editar una foto
+
+En el visor de fotos, elige **Editar** (o pulsa <kbd>E</kbd>) para recortar, girar o voltear una foto, señalar con
+flechas, recuadros y números, escribir encima o tapar algo con un bloque o pixelado. Cada marca se puede mover hasta
+que guardas, y <kbd>Ctrl</kbd> + <kbd>Z</kbd> deshace. **Guardar copia** añade la foto editada junto a la original,
+cifrada como las demás; la original no cambia. La copia no lleva la ubicación.
+
 ## Siguientes pasos
 
 - [Añadir otro equipo](anadir-dispositivo.md)

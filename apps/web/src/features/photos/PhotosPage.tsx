@@ -1,4 +1,4 @@
-import { ChevronDown, Heart, ImageDown, Images, Import, Search, Send, SquareLibrary, X } from "lucide-react";
+import { ChevronDown, Heart, ImageDown, Images, Import, Play, Search, Send, SquareLibrary, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlbumsApi } from "../../api/albums";
@@ -30,6 +30,8 @@ import { PhotoTimeline } from "./PhotoTimeline";
 import { PhotoUploadButton } from "./PhotoUploadButton";
 import { photoMenuItems, selectionMenuItems } from "./photoMenus";
 import { albumIdOf, timelineEmptyCopy } from "./photosPageModel";
+import { Slideshow } from "./slideshow/Slideshow";
+import type { SlideshowSource } from "./slideshow/slideshowSource";
 import { BulkBar } from "./timeline/BulkBar";
 import { FilterChips } from "./timeline/FilterChips";
 import { MemoriesCard, memoriesEnabled } from "./timeline/MemoriesCard";
@@ -126,6 +128,7 @@ export function PhotosPage({
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [takeoutOpen, setTakeoutOpen] = useState(false);
+  const [slideshow, setSlideshow] = useState<SlideshowSource | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: searchQuery is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
@@ -169,6 +172,12 @@ export function PhotosPage({
         : { assetIds: [...selection.state.ids], folderIds: [] }),
     });
   const { bulkBusy, nextAsset, previousAsset, selectedAsset, selectedIndex, setSelectedAsset } = actions;
+
+  function closeSlideshow(last: PhotoAsset | null) {
+    // Started from the viewer: go back to it on the photo the slideshow ended on.
+    if (slideshow?.kind === "assets" && last) setSelectedAsset(last);
+    setSlideshow(null);
+  }
 
   function openMemory(item: MemoryItem) {
     library.jumpTo(item.cursor);
@@ -316,7 +325,16 @@ export function PhotosPage({
       ) : null}
       {ready && !empty ? (
         <PhotoTimeline
-          header={main && !searching ? <MemoriesCard items={memories} onOpen={openMemory} today={today} /> : null}
+          header={
+            main && !searching ? (
+              <MemoriesCard
+                items={memories}
+                onOpen={openMemory}
+                onPlay={(memory) => setSlideshow({ kind: "memory", memory })}
+                today={today}
+              />
+            ) : null
+          }
           menuFor={menuFor}
           months={searching ? noMonths : index.months}
           onOpen={setSelectedAsset}
@@ -366,6 +384,16 @@ export function PhotosPage({
               />
               <PhotoUploadButton destination={destination} onFiles={uploads.add} />
             </>
+          ) : (isFavorites || albumId) && ready && !empty ? (
+            // Favoritos and an album play whole, beyond the pages loaded in the grid.
+            <Button
+              leadingIcon={<Play />}
+              onClick={() => setSlideshow({ filter, kind: "timeline" })}
+              size="sm"
+              variant="secondary"
+            >
+              {t("slideshow.start")}
+            </Button>
           ) : null
         }
         description={
@@ -444,15 +472,28 @@ export function PhotosPage({
         }}
         onClose={() => setSelectedAsset(null)}
         onDelete={(asset) => void actions.trashIds([asset.id])}
+        onEditedCopy={(copy) => {
+          setSelectedAsset(copy);
+          void refreshAll();
+        }}
         onNext={nextAsset ? () => setSelectedAsset(nextAsset) : undefined}
         onPrevious={previousAsset ? () => setSelectedAsset(previousAsset) : undefined}
         onShare={(asset) =>
           setShareTarget({ hasPlayback: Boolean(asset.playback_url), id: asset.id, name: asset.filename })
         }
+        onSlideshow={
+          selectedIndex >= 0
+            ? (asset) => {
+                setSlideshow({ assets, kind: "assets", startId: asset.id });
+                setSelectedAsset(null);
+              }
+            : undefined
+        }
         onToggleFavorite={(asset) => void actions.toggleFavorite(asset)}
         position={selectedIndex >= 0 ? { index: selectedIndex, total: assets.length } : undefined}
         preload={neighborsToPreload(assets, selectedIndex)}
       />
+      {slideshow ? <Slideshow api={api} onClose={closeSlideshow} source={slideshow} /> : null}
       {transfers.dialogs}
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
       <ImportFromTelegramDialog api={importApi} onClose={() => setImportOpen(false)} open={importOpen} />

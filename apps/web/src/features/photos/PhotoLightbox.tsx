@@ -1,4 +1,17 @@
-import { ChevronLeft, ChevronRight, CirclePlay, Download, Heart, Info, RotateCw, Send, Trash2, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CirclePlay,
+  Download,
+  Heart,
+  Info,
+  MonitorPlay,
+  PenLine,
+  RotateCw,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Asset, PhotosApi } from "../../api/photos";
@@ -12,6 +25,7 @@ import { formatBytes, formatMessage } from "../../lib/format";
 import { isEditableTarget } from "../../lib/shortcuts";
 import { interceptDownloadClick } from "../downloads/assetDownloads";
 import { useCurrentSpace } from "../spaces/SpaceContext";
+import { PhotoEditor } from "./editor/PhotoEditor";
 import { ProcessingStateBadge } from "./ProcessingStateBadge";
 import { EditDateDialog } from "./viewer/EditDateDialog";
 import { InfoPanel } from "./viewer/InfoPanel";
@@ -19,7 +33,8 @@ import { MediaStage } from "./viewer/MediaStage";
 import { adjacentNeighbors, usePlaybackWarmup, usePreloadNeighbors } from "./viewer/usePreloadNeighbors";
 import { useViewerAsset } from "./viewer/useViewerAsset";
 
-export type PhotoLightboxApi = Pick<PhotosApi, "editDate" | "getPhoto" | "rotatePhoto">;
+export type PhotoLightboxApi = Pick<PhotosApi, "editDate" | "getPhoto" | "rotatePhoto"> &
+  Partial<Pick<PhotosApi, "saveEditedCopy">>;
 
 export type PhotoLightboxProps = {
   api?: PhotoLightboxApi;
@@ -28,9 +43,13 @@ export type PhotoLightboxProps = {
   onAssetChange?: (asset: Asset) => void;
   onClose: () => void;
   onDelete?: (asset: Asset) => void;
+  /** Receives the copy the photo editor saved; without it (or without `api.saveEditedCopy`) there is no Edit. */
+  onEditedCopy?: (copy: Asset) => void;
   onNext?: () => void;
   onPrevious?: () => void;
   onShare?: (asset: Asset) => void;
+  /** Starts a slideshow at this asset over the list the viewer pages through. */
+  onSlideshow?: (asset: Asset) => void;
   onToggleFavorite: (asset: Asset) => void;
   position?: { index: number; total: number };
   /**
@@ -73,9 +92,11 @@ function PhotoViewer({
   onAssetChange,
   onClose,
   onDelete,
+  onEditedCopy,
   onNext,
   onPrevious,
   onShare,
+  onSlideshow,
   onToggleFavorite,
   position,
   preload = noPreload,
@@ -85,10 +106,13 @@ function PhotoViewer({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [motionOn, setMotionOn] = useState(false);
   const [settledId, setSettledId] = useState<string | null>(null);
   const { actionError, applyUpdate, asset, rotate, rotating } = useViewerAsset(api, assetProp, infoOpen, onAssetChange);
   const isVideo = asset.kind === "video";
+  const saveEditedCopy = api.saveEditedCopy;
+  const canEdit = !isVideo && Boolean(saveEditedCopy && onEditedCopy);
   usePreloadNeighbors(preload, settledId === asset.id);
   usePlaybackWarmup(adjacentNeighbors(preload, position), settledId === asset.id);
 
@@ -97,8 +121,23 @@ function PhotoViewer({
     setMotionOn(false);
   }, [asset.id]);
 
-  const handlers = useRef({ onClose, onNext, onPrevious, toggleInfo: () => setInfoOpen((open) => !open) });
-  handlers.current = { onClose, onNext, onPrevious, toggleInfo: () => setInfoOpen((open) => !open) };
+  const openEditor = canEdit ? () => setEditorOpen(true) : undefined;
+  const handlers = useRef({
+    editing: editorOpen,
+    onClose,
+    onNext,
+    onPrevious,
+    openEditor,
+    toggleInfo: () => setInfoOpen((open) => !open),
+  });
+  handlers.current = {
+    editing: editorOpen,
+    onClose,
+    onNext,
+    onPrevious,
+    openEditor,
+    toggleInfo: () => setInfoOpen((open) => !open),
+  };
 
   useEffect(() => {
     const returnFocus = document.activeElement as HTMLElement | null;
@@ -107,8 +146,8 @@ function PhotoViewer({
     function onKeyDown(event: KeyboardEvent) {
       const panel = panelRef.current;
       const target = event.target as Node | null;
-      // A dialog opened above (edit date, share) owns the keyboard.
-      if (!panel || (target && !isDocumentLevel(target) && !panel.contains(target))) {
+      // A dialog opened above (edit date, share, the editor) owns the keyboard.
+      if (!panel || handlers.current.editing || (target && !isDocumentLevel(target) && !panel.contains(target))) {
         return;
       }
 
@@ -141,6 +180,9 @@ function PhotoViewer({
       } else if (event.key === "i" || event.key === "I") {
         event.preventDefault();
         handlers.current.toggleInfo();
+      } else if ((event.key === "e" || event.key === "E") && handlers.current.openEditor) {
+        event.preventDefault();
+        handlers.current.openEditor();
       }
     }
 
@@ -216,12 +258,33 @@ function PhotoViewer({
                   variant="overlay"
                 />
               ) : null}
+              {canEdit ? (
+                <IconButton
+                  aria-keyshortcuts="e"
+                  icon={<PenLine />}
+                  label={`${t("editor.open")} · E`}
+                  onClick={() => setEditorOpen(true)}
+                  size="lg"
+                  tooltipSide="bottom"
+                  variant="overlay"
+                />
+              ) : null}
               {!isVideo ? (
                 <IconButton
                   disabled={rotating}
                   icon={<RotateCw />}
                   label={t("viewer.rotate")}
                   onClick={() => void rotate()}
+                  size="lg"
+                  tooltipSide="bottom"
+                  variant="overlay"
+                />
+              ) : null}
+              {onSlideshow ? (
+                <IconButton
+                  icon={<MonitorPlay />}
+                  label={t("slideshow.startFromHere")}
+                  onClick={() => onSlideshow(asset)}
                   size="lg"
                   tooltipSide="bottom"
                   variant="overlay"
@@ -340,6 +403,12 @@ function PhotoViewer({
               <Kbd className={overlayKbd}>i</Kbd>
               {t("viewer.hint.info")}
             </span>
+            {canEdit ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Kbd className={overlayKbd}>E</Kbd>
+                {t("editor.open")}
+              </span>
+            ) : null}
             <span className="inline-flex items-center gap-1.5">
               <Kbd className={overlayKbd}>Esc</Kbd>
               {t("quicklook.hint.close")}
@@ -359,6 +428,20 @@ function PhotoViewer({
       </div>
 
       <EditDateDialog api={api} asset={asset} onOpenChange={setEditOpen} onSaved={applyUpdate} open={editOpen} />
+      {editorOpen && saveEditedCopy && onEditedCopy ? (
+        <PhotoEditor
+          asset={asset}
+          onClose={() => {
+            setEditorOpen(false);
+            panelRef.current?.focus();
+          }}
+          onSave={(image, filename) => saveEditedCopy(asset.id, image, filename)}
+          onSaved={(copy) => {
+            setEditorOpen(false);
+            onEditedCopy(copy);
+          }}
+        />
+      ) : null}
     </div>,
     document.body,
   );

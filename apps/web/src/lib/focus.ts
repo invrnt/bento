@@ -25,3 +25,33 @@ export function useBusyFocus(busy: boolean) {
   }, [busy]);
   return { buttonRef, statusRef };
 }
+
+const tabbableSelector = [
+  "a[href]",
+  "button:not(:disabled)",
+  "input:not(:disabled)",
+  "select:not(:disabled)",
+  "textarea:not(:disabled)",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
+/** Keeps Tab and Shift+Tab inside `root` (a full-screen overlay), wrapping from the last control to the first. */
+export function trapFocus(event: KeyboardEvent, root: HTMLElement): void {
+  const focusable = Array.from(root.querySelectorAll<HTMLElement>(tabbableSelector)).filter(
+    (element) => element.tabIndex !== -1,
+  );
+  if (focusable.length === 0) {
+    event.preventDefault();
+    root.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === root)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
