@@ -1,4 +1,15 @@
-import { ChevronDown, Heart, ImageDown, Images, Import, Search, Send, SquareLibrary, X } from "lucide-react";
+import {
+  BrushCleaning,
+  ChevronDown,
+  Heart,
+  ImageDown,
+  Images,
+  Import,
+  Search,
+  Send,
+  SquareLibrary,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlbumsApi } from "../../api/albums";
@@ -57,6 +68,8 @@ export type PhotosPageProps = {
   importApi?: ImportApi;
   /** Leaves the search results for the timeline (the route drops `?q=`). */
   onClearSearch?: () => void;
+  /** Opens Limpieza (the guided cleanup) from the timeline's toolbar. */
+  onOpenCleanup?: () => void;
   /** Runs the shown query over every space of the person. */
   onSearchAllSpaces?: () => void;
   /** Runs the shown query over all of Bento (the results page). */
@@ -83,6 +96,7 @@ export function PhotosPage({
   fixedFilter,
   importApi,
   onClearSearch,
+  onOpenCleanup,
   onRemovedFromAlbum,
   onSearchAllSpaces,
   onSearchEverywhere,
@@ -339,6 +353,11 @@ export function PhotosPage({
         actions={
           main ? (
             <>
+              {onOpenCleanup ? (
+                <Button leadingIcon={<BrushCleaning aria-hidden="true" />} onClick={onOpenCleanup} variant="ghost">
+                  {t("cleanup.open")}
+                </Button>
+              ) : null}
               <Menu
                 items={[
                   { icon: <Send />, id: "telegram", label: t("import.action"), onSelect: () => setImportOpen(true) },

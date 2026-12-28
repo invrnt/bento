@@ -11,6 +11,16 @@
 
 > **Espacios compartidos.** Cada [espacio compartido](espacios-compartidos.md#papelera-compartida) tiene su propia papelera, común a todas sus personas: cualquiera puede restaurar, y solo quien añadió algo o quien organiza el espacio puede borrarlo para siempre.
 
+## Limpieza
+
+En **Fotos › Limpieza** (ordenador) Bento te propone qué podrías mover a la papelera:
+
+- **Fotos parecidas**: ráfagas, reenvíos y fotos casi iguales. En cada grupo marca como **Mejor** la que sugiere conservar (tus favoritas primero, luego la de más resolución) y deja elegidas las demás.
+- **Capturas de pantalla** de hace más de un mes, agrupadas por mes.
+- **Videos grandes**, del que más ocupa al que menos. Aquí no se elige nada por ti.
+
+Revisa las miniaturas, marca o desmarca lo que quieras y pulsa **Mover a la papelera**: verás cuánto espacio liberas. Nada se borra para siempre y tus favoritas nunca se eligen solas. La primera vez Bento analiza tus fotos en este equipo; con muchas fotos, los grupos van apareciendo mientras lo hace.
+
 ## Espacio en este equipo
 
 Bento no necesita tener toda tu nube en cada equipo:

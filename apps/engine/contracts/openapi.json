@@ -3159,6 +3159,98 @@
         "title": "PhotoBulkResponse",
         "type": "object"
       },
+      "PhotoCleanupGroupResponse": {
+        "properties": {
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/AssetResponse"
+            },
+            "title": "Assets",
+            "type": "array"
+          },
+          "keep_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Asset Id"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "selected_asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Asset Ids",
+            "type": "array"
+          },
+          "selected_bytes": {
+            "title": "Selected Bytes",
+            "type": "integer"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "assets",
+          "keep_asset_id",
+          "selected_asset_ids",
+          "total_bytes",
+          "selected_bytes"
+        ],
+        "title": "PhotoCleanupGroupResponse",
+        "type": "object"
+      },
+      "PhotoCleanupResponse": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoCleanupGroupResponse"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "similar",
+              "screenshots",
+              "large_videos"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "selected_bytes": {
+            "title": "Selected Bytes",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "groups",
+          "selected_bytes",
+          "truncated",
+          "pending"
+        ],
+        "title": "PhotoCleanupResponse",
+        "type": "object"
+      },
       "PhotoDateRequest": {
         "properties": {
           "offset_min": {
@@ -11779,6 +11871,79 @@
           }
         },
         "summary": "Bulk Photo Action"
+      }
+    },
+    "/api/photos/cleanup": {
+      "get": {
+        "description": "Guided cleanup: one review (`kind`: `similar`, `screenshots`, `large_videos`) of the space, in groups with a\nsuggested selection the client moves to the trash with `POST /photos/bulk`. `limit` caps the assets (whole\ngroups; default 500, at most 2000). `similar` analyses a bounded batch of new thumbnails per call: `pending` says\nhow many are left.",
+        "operationId": "photo_cleanup_api_photos_cleanup_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "similar",
+                "screenshots",
+                "large_videos"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 2000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoCleanupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Photo Cleanup"
       }
     },
     "/api/photos/memories": {

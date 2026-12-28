@@ -4,6 +4,7 @@
 pub mod account;
 pub mod activity;
 pub mod backup;
+pub mod cleanup;
 pub mod content;
 mod content_chunks;
 pub mod content_imports;

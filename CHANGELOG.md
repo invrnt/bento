@@ -15,6 +15,13 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: Photos › Clean up ("Limpieza") suggests what could go to the trash: near-identical photos (bursts,
+  re-sends) with the best one kept, screenshots older than a month and your largest videos. You review the thumbnails,
+  see how much space you'd free and move your choice to the Bento trash, where it can still be restored. Favorites are
+  never suggested.
+
 ## [0.7.1] - 2026-12-27
 
 ### Added
