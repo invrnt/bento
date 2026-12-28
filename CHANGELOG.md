@@ -22,6 +22,12 @@ turns `[Unreleased]` into the dated release section.
   pixelation. Everything stays movable with undo until you save. Bento saves a copy next to the original, encrypted
   like any other photo; the original never changes.
 
+### Fixed
+
+- **Backend**: when a photo you edited on your phone replaces the backed-up one, Bento no longer brings back an older
+  copy of either version: a thumbnail, text or smart search result that finished meanwhile, or a favorite or move made
+  at the same moment, is kept, and a version deleted for good meanwhile does not come back.
+
 ## [0.7.1] - 2026-12-27
 
 ### Added
