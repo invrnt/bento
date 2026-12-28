@@ -175,8 +175,8 @@ pub(crate) mod test_fakes {
     use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceScope};
     use bento_ports::manifest::ManifestJournalPort;
     use bento_ports::repositories::{
-        AlbumRepositoryPort, AssetRepositoryPort, AssetSourceRepositoryPort, ClockPort, FolderRepositoryPort,
-        ListItemsOptions,
+        AlbumRepositoryPort, AssetRepositoryPort, AssetSourceRepositoryPort, ClockPort, EditReplacement,
+        FolderRepositoryPort, ListItemsOptions,
     };
 
     pub fn at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
@@ -337,6 +337,40 @@ pub(crate) mod test_fakes {
 
         async fn set_thumbhash(&self, _: &str, _: &str, _: DateTime<Utc>) -> Result<bool, DomainError> {
             unimplemented!("placing photos does not process them")
+        }
+
+        async fn replace_with_edit(
+            &self,
+            old_id: &str,
+            new_id: &str,
+            filename: &str,
+            at: DateTime<Utc>,
+        ) -> Result<Option<EditReplacement>, DomainError> {
+            let mut by_id = self.by_id.lock();
+            let (Some(old), true) = (by_id.get(old_id).cloned(), by_id.contains_key(new_id)) else {
+                return Ok(None);
+            };
+            let new = by_id.get_mut(new_id).expect("checked above");
+            new.folder_id = old.folder_id.clone();
+            new.favorite = old.favorite;
+            new.placement = old.placement;
+            new.metadata.taken_at = old.metadata.taken_at;
+            new.metadata.taken_offset_min = old.metadata.taken_offset_min;
+            new.metadata.taken_local = old.metadata.taken_local.clone();
+            new.metadata.taken_source = old.metadata.taken_source;
+            new.filename = filename.to_string();
+            new.updated_at = at;
+            let asset = new.clone();
+            let stored_old = by_id.get_mut(old_id).expect("checked above");
+            let trashed_old = !stored_old.is_deleted();
+            if trashed_old {
+                stored_old.deleted_at = Some(at);
+            }
+            if trashed_old || stored_old.replaced_by.as_deref() != Some(new_id) {
+                stored_old.replaced_by = Some(new_id.to_string());
+                stored_old.updated_at = at;
+            }
+            Ok(Some(EditReplacement { asset, trashed_old }))
         }
 
         async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
