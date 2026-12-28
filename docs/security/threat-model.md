@@ -1,6 +1,6 @@
 # Threat model
 
-Describes Bento 0.6.x, where [shared spaces](#shared-spaces) are in beta.
+Describes Bento 0.7.x, where [shared spaces](#shared-spaces) are in beta.
 Formats and protocols are specified in [`docs/architecture/telegram-first.md`](../architecture/telegram-first.md).
 The user-facing summary is [privacy and security](../user/en/privacy-and-security.md). Bento has **not** had an
 external security audit; one is planned before 1.0 ([ROADMAP](../../ROADMAP.md)).
@@ -10,7 +10,8 @@ external security audit; one is planned before 1.0 ([ROADMAP](../../ROADMAP.md))
 Bento keeps your files in private channels of your own Telegram account. Before anything leaves a device, Bento
 encrypts it there. Each device (desktop, Android, CLI) is an independent Telegram session with a local SQLite
 library. Devices replicate through an encrypted log in a Telegram channel. Bento runs no servers that hold user
-data. The hosted components are a stateless pairing relay, used for a few minutes while a device is added, and a
+data. The hosted components are a pairing relay, which joins two devices for a few minutes while one is added and,
+for phone sign-in, keeps the push addresses of the devices that asked for it, and a
 receiver of usage statistics: content-free counters and size ranges under a random pseudonym, unencrypted beyond
 HTTPS, which the user can turn off ([field list](../user/en/telemetry.md)). Whoever runs or breaks into that receiver
 learns how much a pseudonymous installation uses each feature, never files, names, keys or the Telegram account.
@@ -87,6 +88,16 @@ relay connection carries only the 4-character room name.
 **Sees:** both devices' IP addresses, the 4-character room name, timing, and the number and size of frames. It
 stores nothing beyond room state, which expires within 10 minutes. It logs only event names, counts and error
 codes.
+
+**Keeps, for phone sign-in ("Entrar con mi teléfono"):** mailboxes addressed by a 16-bit bucket of the hashed phone
+number, which many accounts share. A device that can be asked registers there a random device id, the SHA-256 of its
+mailbox secret and a push address (an FCM token or a UnifiedPush endpoint); the registration lasts 30 days after its
+last renewal and is deleted when the device turns phone sign-in off or the address stops working. A new device
+leaves a request sealed under a key derived from the full phone number, which lasts 10 minutes. The relay learns the
+bucket, request times and push addresses, never the phone number or the device name in clear
+([pairing relay contract](../api/pairing-relay-contract.md#phone-mailboxes)). It can withhold requests or send
+empty wake-ups; a wake-up carries no request, bucket or name. A request only reaches a device that knows the number,
+and approving it still needs the number shown on the new device, typed on an existing one.
 
 **Cannot:** read pairing messages, learn the 40-bit secret, or impersonate a device. An active attacker gets one
 online guess per code (2^-40), and a failed guess burns the code.

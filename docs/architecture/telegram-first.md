@@ -274,7 +274,7 @@ Why the relay flow stays host-confirmed only: SPAKE2 with the 40-bit code that t
 ### Phone sign-in ("Entrar con mi teléfono")
 
 The new device asks only for the Telegram phone number; the account's other devices get a push "¿Estás entrando en
-Bento?" and the person taps the number shown on the new screen. It reuses the reverse relay flow, so nothing new is
+Bento?" and the person types there the number shown on the new screen. It reuses the reverse relay flow, so nothing new is
 trusted: SPAKE2 still authenticates both ends, and the mailbox only carries the code.
 
 1. **Registration.** Each signed-in device with an unlocked vault registers in the relay mailbox of its own account's

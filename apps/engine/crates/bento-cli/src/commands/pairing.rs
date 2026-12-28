@@ -703,7 +703,7 @@ fn number_param() -> crate::catalog::Arg {
     arg(
         &["--number"],
         "The number the new device shows (required when the review asks for it)",
-        "El número que muestra el dispositivo nuevo (obligatorio si la revisión muestra números)",
+        "El número que muestra el dispositivo nuevo (obligatorio si la revisión lo pide)",
         ArgOptions {
             metavar: Some("N"),
             type_: Some("int"),

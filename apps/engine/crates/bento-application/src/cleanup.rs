@@ -2,7 +2,7 @@
 //! hashes in bounded batches the thumbnails that have no difference hash yet. Moving the chosen items to the trash
 //! is the ordinary bulk trash (`PhotosUseCases::bulk`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -20,6 +20,8 @@ pub const MAX_REVIEW_ASSETS: i64 = 2_000;
 pub const DEFAULT_REVIEW_ASSETS: i64 = 500;
 /// The most photos the similar review compares (the newest ones).
 pub const MAX_SIMILAR_CANDIDATES: i64 = 100_000;
+/// How long a thumbnail that could not be fetched is left out of the hashing batches.
+const RETRY_FAILED_AFTER: Duration = Duration::from_secs(10 * 60);
 /// The most screenshots or videos a review reads before grouping.
 const MAX_LISTED_CANDIDATES: i64 = 10_000;
 
@@ -65,8 +67,8 @@ pub struct CleanupUseCases {
     hashes: Arc<dyn ThumbnailHashPort>,
     clock: Arc<dyn ClockPort>,
     budget: HashBudget,
-    /// Thumbnails that could not be fetched in this process: left for the next start instead of blocking the batch.
-    failed: Mutex<HashSet<String>>,
+    /// Thumbnails that could not be fetched, and when: skipped for `RETRY_FAILED_AFTER` instead of blocking the batch.
+    failed: Mutex<HashMap<String, Instant>>,
 }
 
 impl CleanupUseCases {
@@ -80,7 +82,7 @@ impl CleanupUseCases {
             hashes,
             clock,
             budget: HashBudget::default(),
-            failed: Mutex::new(HashSet::new()),
+            failed: Mutex::new(HashMap::new()),
         }
     }
 
@@ -125,10 +127,17 @@ impl CleanupUseCases {
     }
 
     /// Hashes up to one batch of unhashed thumbnails within the time budget; returns how many are left. A thumbnail
-    /// that cannot be read is stored as unreadable (not tried again); one that cannot be fetched now is skipped until
-    /// the engine starts again.
+    /// that cannot be decoded is stored as unreadable (not tried again); one that is not available now (no thumbnail
+    /// yet, or not reachable) is skipped for `RETRY_FAILED_AFTER`.
     async fn hash_next_batch(&self, scope: &SpaceScope) -> Result<i64, DomainError> {
-        let skipped = self.failed.lock().map(|failed| failed.clone()).unwrap_or_default();
+        let skipped: HashSet<String> = self
+            .failed
+            .lock()
+            .map(|mut failed| {
+                failed.retain(|_, at| at.elapsed() < RETRY_FAILED_AFTER);
+                failed.keys().cloned().collect()
+            })
+            .unwrap_or_default();
         let ids: Vec<String> = self
             .repository
             .unhashed_photo_ids(scope, self.budget.batch + skipped.len() as i64)
@@ -148,7 +157,7 @@ impl CleanupUseCases {
                 Err(error) => {
                     tracing::debug!(code = %error.code, "thumbnail hash skipped");
                     if let Ok(mut failed) = self.failed.lock() {
-                        failed.insert(asset_id);
+                        failed.insert(asset_id, Instant::now());
                     }
                 }
             }

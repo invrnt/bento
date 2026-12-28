@@ -8,7 +8,7 @@ Bento está hecho para que tu nube sea ilegible para todos menos para tus equipo
 
 - Todo lo que Bento sube a Telegram se cifra antes en tu equipo, con llaves que solo tienen tus equipos y tu kit de recuperación.
 - Telegram guarda datos ilegibles. Sabe que usas Bento, cuánto ocupa tu nube y cuándo subes o descargas.
-- El relay solo pasa mensajes cifrados entre dos equipos mientras los emparejas y no guarda nada más de 10 minutos.
+- El relay pasa mensajes cifrados entre dos equipos mientras los emparejas y no guarda nada de eso más de 10 minutos. Para «Entrar con mi teléfono» guarda además, hasta 30 días, cómo avisar a tus equipos.
 - Bento no tiene cuentas propias ni servidores con tus archivos. Envía estadísticas de uso seudónimas, sin contenido, que puedes apagar ([qué se envía](telemetria.md)).
 - Si pierdes todos tus equipos y también tu kit de recuperación, nadie puede recuperar tu nube. Tampoco nosotros.
 
@@ -59,7 +59,8 @@ Para que dos equipos se encuentren al emparejarlos, Bento usa un relay: un peque
 
 - **Ve** las direcciones IP de los dos equipos (Cloudflare las procesa para entregar la conexión), los cuatro primeros caracteres del código, que nombran la «sala», la hora, y cuántos mensajes cifrados pasan y de qué tamaño.
 - **No ve** los otros ocho caracteres del código, que nunca salen de tus equipos, ni el contenido de los mensajes, cifrados de extremo a extremo. Tampoco puede hacerse pasar por uno de tus equipos: sin esos ocho caracteres cualquier intento falla y el código se anula.
-- **No guarda** nada: cada sala dura como máximo 10 minutos y después se borra. Sus registros solo contienen nombres de eventos, cantidades y códigos de error. Para frenar abusos cuenta los intentos por un hash de tu dirección IP, y nunca escribe la IP ni su hash en un registro.
+- **No guarda** las salas: cada sala dura como máximo 10 minutos y después se borra. Sus registros solo contienen nombres de eventos, cantidades y códigos de error. Para frenar abusos cuenta los intentos por un hash de tu dirección IP, y nunca escribe la IP ni su hash en un registro.
+- **Para «Entrar con mi teléfono»** cada uno de tus equipos deja en el relay un identificador al azar y, en Android, la dirección para avisarle, bajo un fragmento del hash de tu número de Telegram que comparten muchísimos números. Se guarda hasta 30 días desde que el equipo lo renovó por última vez. La solicitud de un equipo nuevo va cifrada con tu número completo y se borra a los 10 minutos, y el aviso que despierta a tus equipos no lleva nombres ni números.
 
 ## Emparejar equipos con seguridad
 

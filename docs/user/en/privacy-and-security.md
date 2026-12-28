@@ -8,7 +8,7 @@ Bento is built so your cloud is unreadable to everyone but your devices. This gu
 
 - Everything Bento uploads to Telegram is encrypted first on your computer, with keys that only your devices and your recovery kit hold.
 - Telegram stores unreadable data. It knows you use Bento, how much space your cloud takes and when you upload or download.
-- The relay only passes encrypted messages between two devices while you pair them, and keeps nothing for more than 10 minutes.
+- The relay passes encrypted messages between two devices while you pair them and keeps none of it for more than 10 minutes. For “Sign in with my phone” it also keeps, for up to 30 days, how to reach your devices.
 - Bento has no accounts of its own and no servers holding your files. It sends pseudonymous, content-free usage statistics you can turn off ([what is sent](telemetry.md)).
 - If you lose all your devices and your recovery kit too, nobody can recover your cloud. Not even us.
 
@@ -59,7 +59,8 @@ So two devices can find each other while pairing, Bento uses a relay: a small se
 
 - **It sees** the IP addresses of both devices (Cloudflare processes them to deliver the connection), the first four characters of the code, which name the “room”, the time, and how many encrypted messages pass and how large they are.
 - **It does not see** the other eight characters of the code, which never leave your devices, or the contents of the messages, which are end-to-end encrypted. Nor can it impersonate one of your devices: without those eight characters every attempt fails and the code is cancelled.
-- **It keeps nothing**: each room lasts at most 10 minutes and is then erased. Its logs contain only event names, counts and error codes. To limit abuse it counts attempts per hashed IP address and never writes the IP or its hash to a log.
+- **It keeps no rooms**: each room lasts at most 10 minutes and is then erased. Its logs contain only event names, counts and error codes. To limit abuse it counts attempts per hashed IP address and never writes the IP or its hash to a log.
+- **For “Sign in with my phone”** each of your devices leaves on the relay a random identifier and, on Android, the address to wake it, under a fragment of the hash of your Telegram number that a great many numbers share. It is kept for up to 30 days after the device last renewed it. A new device’s request is encrypted with your full number and erased after 10 minutes, and the wake-up sent to your devices carries no names or numbers.
 
 ## Pairing devices safely
 

@@ -68,7 +68,7 @@ export function addDeviceByCode(code: string, client: ApiClient = apiClient): Pr
 
 /**
  * New device, "Sign in with my phone": the devices of the account with this phone number get a request; this device
- * shows the number to tap there once one of them answers.
+ * shows the number to type there once one of them answers.
  */
 export function signInWithPhone(phone: string, client: ApiClient = apiClient): Promise<Pairing> {
   const body: Api.PairingPhoneRequest = { phone };

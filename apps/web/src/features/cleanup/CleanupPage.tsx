@@ -87,7 +87,9 @@ export function CleanupPage({ api, initialKind = "similar", onBack }: CleanupPag
           {formatMessage("cleanup.analysing", { count: review.pending })}
         </p>
       ) : review && review.pending > 0 ? (
-        <p className="text-sm text-ink-muted">{formatMessage("cleanup.analysingPaused", { count: review.pending })}</p>
+        <p className="text-sm text-ink-muted">
+          {formatPlural(review.pending, { one: "cleanup.analysingPaused.one", other: "cleanup.analysingPaused.other" })}
+        </p>
       ) : null}
 
       {cleanup.loading ? (

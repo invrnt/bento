@@ -194,7 +194,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.choose.title": "Your cloud already exists in this account",
   "join.choose.body": "Choose how to give this computer access. Your files stay encrypted until you approve it.",
   "join.choose.request.title": "Ask my other devices for access",
-  "join.choose.request.body": "You approve it by tapping, on your other device, the number you'll see here.",
+  "join.choose.request.body": "You approve it by typing, on your other device, the number you'll see here.",
   "join.choose.recovery.title": "Use my recovery kit",
   "join.choose.recovery.body": "Type the 36-character code from your kit.",
   "join.choose.haveCode": "I have a pairing code",
