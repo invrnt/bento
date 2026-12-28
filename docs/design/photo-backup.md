@@ -2,7 +2,7 @@
 
 Design document for photo backup, organisation and the gallery.
 
-Goal: phone and computer photo backup that a non-technical person trusts on day one, and a gallery that holds its own next to the phone's stock gallery and Google Photos (editing tools aside). Concretely:
+Goal: phone and computer photo backup that a non-technical person trusts on day one, and a gallery that holds its own next to the phone's stock gallery and Google Photos (editing is the [photo editor](photo-editor.md)). Concretely:
 
 1. **Automatic backup** of the folders the person chooses. Camera folders are recommended and preselected. Everything else (WhatsApp, Telegram, memes, downloads, screenshots) is visible but opt-in, so junk is never uploaded by default.
 2. **Manual upload** from every surface (Fotos, Archivos, share sheet, web/desktop drag and drop), with the same background reliability as automatic backup.
@@ -129,7 +129,7 @@ Android first, then web/desktop.
 
 **Viewer**
 - Shared element, progressive quality (thumbnail → preview → original), zoom, swipe-down dismiss, swipe-up info, video with PiP; reverse shared-element into the tile on dismiss; Motion Photo plays on long-press and shows a `Movimiento` toggle; storage line shows `Subiendo… 64 %`; info sheet shows `Añadido desde Pixel de Ana`, the date with its zone and, when `taken_source` is estimated (filename, file mtime, upload), a muted "Fecha estimada por el nombre del archivo · Editar"; "Versión editada · la anterior está en la Papelera" (D4).
-- Rotate 90° as metadata-only orientation override (synced, no re-encode); the only image edit in scope.
+- Rotate 90° as metadata-only orientation override (synced, no re-encode). Crop, markup and redaction are the [photo editor](photo-editor.md), which saves a copy and never changes the original.
 
 **Recuerdos (D6)** — one compact, minimalist card at the top of Fotos on days with photos from the same date in earlier years: "Hace 3 años · 12 fotos". Built on the timeline index, no ML, dismissible, off switch in Ajustes.
 
@@ -242,7 +242,7 @@ Accessibility: every row/switch has a TalkBack label that includes count and siz
 
 ## Non-goals
 
-Photo editing beyond rotate and date/time (no filters, crop, retouch); face recognition and people (product non-goal); place names and reverse geocoding; maps view; video scrubbing thumbnails (deferred); migration, backfill or reorganisation of existing libraries; RAW formats other than DNG; iOS Live Photo pairing (no iOS app); shared albums and partner sharing (`product/telegram-first-experience.md` deferred); deleting phone originals automatically; two-way sync of deletions.
+Photo editing beyond rotate, date/time and the [photo editor](photo-editor.md)'s crop and markup (no filters, retouch); face recognition and people (product non-goal); place names and reverse geocoding; maps view; video scrubbing thumbnails (deferred); migration, backfill or reorganisation of existing libraries; RAW formats other than DNG; iOS Live Photo pairing (no iOS app); shared albums and partner sharing (`product/telegram-first-experience.md` deferred); deleting phone originals automatically; two-way sync of deletions.
 
 ## Risks
 

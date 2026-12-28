@@ -184,6 +184,8 @@ export type PhotosApi = {
   getTimeline(options?: TimelineOptions): Promise<PhotoTimelineResponse>;
   getTimelineIndex(filter?: TimelineFilter): Promise<PhotoTimelineIndex>;
   rotatePhoto(assetId: string, degrees: PhotoRotation): Promise<PhotoAsset>;
+  /** The photo editor's output, saved as a new photo next to `assetId` with its capture time; the original stays. */
+  saveEditedCopy(assetId: string, image: Blob, filename: string): Promise<PhotoAsset>;
   searchPhotos(query: string, options?: { cursor?: string | null; limit?: number }): Promise<SearchPhotosResponse>;
   toggleFavorite(assetId: string, favorite: boolean): Promise<PhotoAsset>;
   uploadPhoto(file: File): Promise<PhotoAsset>;
@@ -267,6 +269,16 @@ export function createPhotosApi(request: ApiRequest = apiClient.request, spaceId
     async rotatePhoto(assetId, degrees) {
       const raw = await request<unknown>(`/photos/${encodeURIComponent(assetId)}/rotate`, {
         body: { degrees },
+        method: "POST",
+      });
+      return normalizePhotoAsset(raw);
+    },
+
+    async saveEditedCopy(assetId, image, filename) {
+      const formData = new FormData();
+      formData.set("file", image, filename);
+      const raw = await request<unknown>(`/photos/${encodeURIComponent(assetId)}/edited-copy`, {
+        body: formData,
         method: "POST",
       });
       return normalizePhotoAsset(raw);

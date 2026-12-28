@@ -46,6 +46,8 @@ Client → server:
 
 ## Phone mailboxes
 
+> The apps do not use mailboxes for now (`architecture/telegram-first.md` § Phone sign-in).
+
 Used by "sign in with my phone" (`architecture/telegram-first.md` § Phone sign-in). A mailbox is addressed by a
 **bucket**: the first 16 bits of `SHA-256("bento/v1/phone-mailbox/bucket\0" || phone digits)`, as 4 lower-case hex
 digits. Many phone numbers share a bucket, so the relay never learns which account a request or a device belongs to.
