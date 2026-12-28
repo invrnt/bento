@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.bento.api.generated.AssetResponse
 import dev.bento.feature.photos.MediaSheet
 
 /** Which viewer-only sheet is open. */
@@ -30,6 +31,9 @@ internal class ViewerScreenState(initialChrome: ViewerChrome) {
     var viewerSheet by mutableStateOf<ViewerSheet?>(if (initialChrome.infoOpen) ViewerSheet.Info else null)
     var offlineNotice by mutableStateOf(false)
     var speed by mutableFloatStateOf(1f)
+
+    /** The photo open in the editor, which covers the viewer until it closes. */
+    var editing by mutableStateOf<AssetResponse?>(null)
 
     // Motion Photo: the `Movimiento` toggle plays the clip looped; a long-press plays it while held.
     var motionOn by mutableStateOf(false)

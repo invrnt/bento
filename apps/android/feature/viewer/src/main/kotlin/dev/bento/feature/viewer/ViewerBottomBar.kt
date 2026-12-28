@@ -54,7 +54,8 @@ internal class ViewerActionHandlers(
     val onSpeed: () -> Unit,
     val onOffline: (AssetResponse, Boolean) -> Unit,
     val onEditDate: () -> Unit,
-    val onRotate: (AssetResponse) -> Unit
+    val onRotate: (AssetResponse) -> Unit,
+    val onEdit: ((AssetResponse) -> Unit)? = null
 )
 
 /** Bottom stack: the offline notice, the snackbar, the copy progress and the fading actions bar. */
@@ -103,7 +104,8 @@ internal fun ViewerBottomBar(
                         onSpeed = { state.viewerSheet = ViewerSheet.Speed },
                         onOffline = bars.onOffline,
                         onEditDate = { state.viewerSheet = ViewerSheet.EditDate },
-                        onRotate = bars.onRotate
+                        onRotate = bars.onRotate,
+                        onEdit = bars.onEdit
                     )
                 )
             }
@@ -111,7 +113,7 @@ internal fun ViewerBottomBar(
     }
 }
 
-/** Compartir · Favorito · Añadir a álbum · Eliminar · overflow (product/android.md §4.4). */
+/** Compartir · Editar (photos) · Favorito · Añadir a álbum · Eliminar · overflow (product/android.md §4.4). */
 @Composable
 private fun BottomActions(
     asset: AssetResponse,
@@ -134,6 +136,16 @@ private fun BottomActions(
         BentoIconButton(BentoIcons.Share2, stringResource(StringsR.string.common_action_share), {
             actions.export(Disclosure.Share) { actions.share(listOf(asset)) }
         }, tint = c.white)
+        val onEdit = handlers.onEdit
+        if (onEdit != null && !MediaFormat.isVideo(asset)) {
+            BentoIconButton(
+                BentoIcons.SlidersHorizontal,
+                stringResource(StringsR.string.editor_open),
+                { onEdit(asset) },
+                modifier = Modifier.testTag(ViewerTestTags.Edit),
+                tint = c.white
+            )
+        }
         BentoFavoriteButton(asset.favorite, { actions.favorite(listOf(asset), it) }, onMedia = true)
         BentoIconButton(BentoIcons.SquareLibrary, stringResource(StringsR.string.common_action_add_to_album), {
             handlers.onSheet(MediaSheet.AddToAlbum(listOf(asset.id)))

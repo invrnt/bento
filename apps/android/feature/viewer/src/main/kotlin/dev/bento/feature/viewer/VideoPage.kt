@@ -77,6 +77,7 @@ object ViewerTestTags {
     const val Pager = "viewer:pager"
     const val Chrome = "viewer:chrome"
     const val Actions = "viewer:actions"
+    const val Edit = "viewer:edit"
     const val Info = "viewer:info"
     const val Offline = "viewer:offline"
     const val Availability = "viewer:availability"

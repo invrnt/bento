@@ -18,7 +18,6 @@ small team has. There are no dates on purpose.
   ([#153](https://github.com/invrnt/bento/issues/153)), confirm the kit by asking for more than its last group
   ([#154](https://github.com/invrnt/bento/issues/154)).
 - Move the desktop build to Electron Forge 8 ([#96](https://github.com/invrnt/bento/issues/96)).
-- The photo editor on Android, with the same tools as desktop ([photo editor](docs/design/photo-editor.md)).
 - Android on physical phones: performance budgets and the overnight and battery behaviour of photo backup
   ([Android performance](docs/dev/android-performance.md#open-items)).
 

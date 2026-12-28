@@ -1,6 +1,8 @@
 package dev.bento.feature.viewer
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,16 +32,19 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.bento.api.ApiException
 import dev.bento.api.AssetPaths
 import dev.bento.api.BentoMediaUris
+import dev.bento.api.BinaryEndpoints
 import dev.bento.api.bentoDataSourceFactory
 import dev.bento.api.di.LoopbackClient
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.AssetResponse
 import dev.bento.data.AlbumsRepository
 import dev.bento.data.DriveRepository
+import dev.bento.data.Invalidations
 import dev.bento.data.OverlayStore
 import dev.bento.data.SpaceRef
 import dev.bento.data.TimelineEntry
 import dev.bento.data.TimelineRepository
+import dev.bento.data.Topic
 import dev.bento.data.Undoable
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.EngineState
@@ -49,7 +54,9 @@ import dev.bento.feature.photos.ViewerSessions
 import dev.bento.feature.photos.ViewerSource
 import dev.bento.feature.photos.date.EditDateResult
 import dev.bento.strings.R as StringsR
+import java.nio.ByteBuffer
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -62,6 +69,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /** Route arguments: the asset, its position in the source, and the grid's session token (null: timeline). */
@@ -94,6 +102,8 @@ class ViewerViewModel @AssistedInject constructor(
     @ApplicationContext private val context: Context,
     @LoopbackClient private val client: OkHttpClient,
     private val engine: BentoEngine,
+    private val binary: BinaryEndpoints,
+    private val invalidations: Invalidations,
     val actions: MediaActions,
     val imageLoader: ImageLoader
 ) : ViewModel() {
@@ -302,6 +312,46 @@ class ViewerViewModel @AssistedInject constructor(
         }
     }
 
+    // --- Editor (docs/design/photo-editor.md) ---------------------------------------------------------------------
+
+    /**
+     * The photo to edit, decoded upright at up to [EDITOR_MAX_SIDE] px on its longer side: the original file when it
+     * can be read, else the preview.
+     */
+    suspend fun loadForEditing(asset: AssetResponse): Bitmap? {
+        val original = runCatching { binary.downloadBytes(asset.id) }.getOrNull()?.let { decodeForEditing(it) }
+        if (original != null) return original
+        val preview = runCatching { binary.previewBytes(asset.id) }.getOrNull() ?: return null
+        return decodeForEditing(preview)
+    }
+
+    /** Stores the edited copy next to the original; the grid refreshes and the snackbar confirms. */
+    suspend fun saveEditedCopy(asset: AssetResponse, bytes: ByteArray, fileName: String, mimeType: String): Boolean =
+        try {
+            binary.saveEditedCopy(asset.id, fileName, mimeType, bytes)
+            invalidations.invalidate(Topic.TIMELINE, Topic.SEARCH)
+            _message.value = UiText(StringsR.string.editor_saved)
+            true
+        } catch (error: ApiException) {
+            false
+        }
+
+    private suspend fun decodeForEditing(bytes: ByteArray): Bitmap? = withContext(Dispatchers.Default) {
+        runCatching {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val longest = maxOf(info.size.width, info.size.height)
+                if (longest > EDITOR_MAX_SIDE) {
+                    val scale = EDITOR_MAX_SIDE.toFloat() / longest
+                    decoder.setTargetSize(
+                        (info.size.width * scale).toInt().coerceAtLeast(1),
+                        (info.size.height * scale).toInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        }.getOrNull()
+    }
+
     // --- Motion Photo --------------------------------------------------------------------------------------------
 
     private var motionExo: ExoPlayer? = null
@@ -464,3 +514,6 @@ internal class IdsPagingSource(
 
     override fun getRefreshKey(state: PagingState<Int, AssetResponse>): Int? = state.anchorPosition
 }
+
+/** Longest side the editor works at (a 12 MP photo stays sharp; memory stays bounded). */
+private const val EDITOR_MAX_SIDE = 3072

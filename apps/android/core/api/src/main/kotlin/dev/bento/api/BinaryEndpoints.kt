@@ -6,6 +6,7 @@ import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import okio.source
 
@@ -55,6 +56,32 @@ class BinaryEndpoints(private val http: BentoHttp) {
         val text = http.execute("POST", "/api/assets/upload", body = body) { it.body.string() }
         return BentoJson.decodeFromString(AssetResponse.serializer(), text)
     }
+
+    /**
+     * `POST /api/photos/{id}/edited-copy` (multipart `file`): stores an edited photo as a new photo next to
+     * [originalId] (same capture time, space and manual folder). The original is never changed.
+     */
+    suspend fun saveEditedCopy(
+        originalId: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray
+    ): AssetResponse {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName, bytes.toRequestBody(mimeType.toMediaTypeOrNull()))
+            .build()
+        val path = "/api/photos/${http.encodePath(originalId)}/edited-copy"
+        val text = http.execute("POST", path, body = body) { it.body.string() }
+        return BentoJson.decodeFromString(AssetResponse.serializer(), text)
+    }
+
+    /** The original file's bytes (`/download`), e.g. to edit a photo at full quality. */
+    suspend fun downloadBytes(assetId: String): ByteArray =
+        http.execute("GET", AssetPaths.download(assetId)) { it.body.bytes() }
+
+    /** The preview JPEG's bytes (at most 1600 px). */
+    suspend fun previewBytes(assetId: String): ByteArray =
+        http.execute("GET", AssetPaths.preview(assetId)) { it.body.bytes() }
 
     /** Raw bytes of a thumbnail (tests and widgets; the UI uses Coil). */
     suspend fun thumbnailBytes(assetId: String, size: ThumbnailSize = ThumbnailSize.SMALL): ByteArray =

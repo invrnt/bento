@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Photo editor (docs/design/photo-editor.md). Keep parity with values-en/strings_editor.xml. -->
+<resources>
+    <string name="editor_open">Editar</string>
+    <string name="editor_title">Editar foto</string>
+    <string name="editor_loading">Abriendo la foto…</string>
+    <string name="editor_load_error">No se pudo abrir esta foto para editarla.</string>
+    <string name="editor_cancel">Cancelar</string>
+    <string name="editor_save">Guardar copia</string>
+    <string name="editor_saving">Guardando…</string>
+    <string name="editor_saved">Copia guardada junto al original</string>
+    <string name="editor_save_error">No se pudo guardar la copia. Inténtalo otra vez.</string>
+    <string name="editor_undo">Deshacer</string>
+    <string name="editor_redo">Rehacer</string>
+    <string name="editor_delete">Quitar</string>
+    <string name="editor_discard_title">¿Salir sin guardar?</string>
+    <string name="editor_discard_body">Perderás los cambios. La foto original no cambia.</string>
+    <string name="editor_discard">Salir sin guardar</string>
+    <string name="editor_keep_editing">Seguir editando</string>
+    <string name="editor_filename_suffix">editada</string>
+    <string name="editor_tool_select">Seleccionar y mover</string>
+    <string name="editor_tool_crop">Recortar y girar</string>
+    <string name="editor_tool_arrow">Flecha</string>
+    <string name="editor_tool_line">Línea</string>
+    <string name="editor_tool_rect">Rectángulo</string>
+    <string name="editor_tool_ellipse">Elipse</string>
+    <string name="editor_tool_pen">Trazo libre</string>
+    <string name="editor_tool_highlighter">Resaltador</string>
+    <string name="editor_tool_text">Texto</string>
+    <string name="editor_tool_marker">Número</string>
+    <string name="editor_tool_redact">Tapar</string>
+    <string name="editor_color_0">Rojo</string>
+    <string name="editor_color_1">Naranja</string>
+    <string name="editor_color_2">Amarillo</string>
+    <string name="editor_color_3">Verde</string>
+    <string name="editor_color_4">Azul</string>
+    <string name="editor_color_5">Blanco</string>
+    <string name="editor_color_6">Negro</string>
+    <string name="editor_size_0">Fino</string>
+    <string name="editor_size_1">Medio</string>
+    <string name="editor_size_2">Grueso</string>
+    <string name="editor_fill">Relleno</string>
+    <string name="editor_redact_solid">Bloque</string>
+    <string name="editor_redact_pixelate">Pixelar</string>
+    <string name="editor_crop_free">Libre</string>
+    <string name="editor_crop_original">Original</string>
+    <string name="editor_crop_square">Cuadrado</string>
+    <string name="editor_crop_reset">Restablecer</string>
+    <string name="editor_rotate_left">Girar a la izquierda</string>
+    <string name="editor_rotate_right">Girar a la derecha</string>
+    <string name="editor_flip">Voltear</string>
+    <string name="editor_text_title">Añadir texto</string>
+    <string name="editor_text_placeholder">Escribe…</string>
+    <string name="editor_text_done">Listo</string>
+</resources>
