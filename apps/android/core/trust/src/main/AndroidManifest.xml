@@ -2,4 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- SEC-09: ObscuredTouchGuard hides other apps' overlays over approvals, removals and recovery (API 31+). -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- DeviceAuth: BiometricPrompt before this phone approves a new device. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 </manifest>
