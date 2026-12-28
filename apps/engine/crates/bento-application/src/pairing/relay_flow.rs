@@ -99,10 +99,16 @@ impl PairingCore {
             return Err(Abort::with(PairingState::Failed, "pairing_protocol").into());
         };
         self.check_relay_guest(&channel, &crypto, &join, &context).await?;
-        session.data.lock().peer = Some(PairingPeer {
+        let peer = PairingPeer {
             device_name: join.device_name.clone(),
             platform: join.platform.as_str().to_owned(),
-        });
+        };
+        let expected = session.data.lock().expected_peer.clone();
+        if expected.is_some_and(|expected| expected != peer) {
+            // A phone request names its device before the handshake; a different name now could carry the number.
+            return Err(Abort::with(PairingState::Failed, "pairing_protocol").into());
+        }
+        session.data.lock().peer = Some(peer);
         let sas = sas_of(&crypto)?;
         if session.data.lock().confirm_number {
             let number = crypto.lock().sas_number()?;

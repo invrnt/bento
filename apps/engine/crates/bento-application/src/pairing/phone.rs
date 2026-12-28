@@ -411,8 +411,11 @@ impl PairingService {
         if core.phone_paused() {
             return Err(domain_error("pairing_request_not_found", "Pairing request not found"));
         }
-        let (view, session) = self.add_device_with(request.code, true).await?;
-        session.data.lock().from_phone_request = true;
+        let expected = PairingPeer {
+            device_name: request.device_name,
+            platform: request.platform.as_str().to_owned(),
+        };
+        let (view, session) = self.add_device_with(request.code, true, Some(expected)).await?;
         core.index
             .lock()
             .subscribers

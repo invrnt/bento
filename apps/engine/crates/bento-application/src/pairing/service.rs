@@ -92,7 +92,7 @@ impl PairingService {
     /// SPAKE2 but never shown; the explicit approval with matching emojis stays mandatory.
     pub async fn add_device(&self, code_text: &str) -> Result<PairingView, DomainError> {
         let code = PairingCode::parse(code_text)?;
-        self.add_device_with(code, false).await.map(|(view, _)| view)
+        self.add_device_with(code, false, None).await.map(|(view, _)| view)
     }
 
     /// `add_device` for a code; `confirm_number` (phone requests) confirms with the number instead of emojis.
@@ -100,6 +100,7 @@ impl PairingService {
         &self,
         code: PairingCode,
         confirm_number: bool,
+        phone_request: Option<PairingPeer>,
     ) -> Result<(PairingView, Arc<super::session::Session>), DomainError> {
         let core = &self.core;
         core.prune();
@@ -122,6 +123,8 @@ impl PairingService {
             let mut data = session.data.lock();
             data.channel = Some(Arc::clone(&channel));
             data.confirm_number = confirm_number;
+            data.from_phone_request = phone_request.is_some();
+            data.expected_peer = phone_request;
         }
         let (flow_core, flow_session) = (core.arc(), Arc::clone(&session));
         core.start(

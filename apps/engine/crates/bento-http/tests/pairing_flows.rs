@@ -51,6 +51,7 @@ use bento_ports::device::{NotifierEvent, NotifierPort};
 use bento_ports::key_store::{DEVICE_IDENTITY, KeyStorePort, VAULT_KEYRING};
 use bento_ports::pairing::{DeviceRepositoryPort, MailboxItem, PhoneMailboxPort, PushTarget};
 use bento_ports::security::FallbackTranscript;
+use bento_ports::security::PhoneMailboxCryptoPort;
 use bento_ports::telegram::{OnChannel, TelegramAccountPort, VaultTransportPort};
 use bento_ports::vault::{HeaderMutation, VaultContext, VaultSessionPort};
 
@@ -1962,6 +1963,15 @@ async fn phone_devices(
     relay: &RelayDouble,
     notifier: Option<Arc<RecordingNotifier>>,
 ) -> (PairingDevice, PairingDevice) {
+    let (host, guest, _) = phone_devices_with_mailbox(root, relay, notifier).await;
+    (host, guest)
+}
+
+async fn phone_devices_with_mailbox(
+    root: &Path,
+    relay: &RelayDouble,
+    notifier: Option<Arc<RecordingNotifier>>,
+) -> (PairingDevice, PairingDevice, Arc<MemoryMailbox>) {
     let mailbox = Arc::new(MemoryMailbox::default());
     let host = make_pairing_device(
         root,
@@ -1978,13 +1988,13 @@ async fn phone_devices(
         "guest",
         DeviceOptions {
             relay_url: relay.url.clone(),
-            mailbox: Some(mailbox),
+            mailbox: Some(mailbox.clone()),
             ..DeviceOptions::default()
         },
     );
     host.sign_in().await;
     host.vault.create_vault(VAULT_ID).await;
-    (host, guest)
+    (host, guest, mailbox)
 }
 
 /// Lists requests until the phone request shows up (the host reads the mailbox at most every few seconds).
@@ -2076,6 +2086,40 @@ async fn phone_sign_in_wrong_number_refuses_both_sides() {
         guest.pairing.sign_in_with_phone(ACCOUNT_PHONE).await.unwrap();
         let requests = host.pairing.wake_for_phone_requests().await.unwrap();
         assert!(requests.iter().all(|request| !request.id.starts_with("phone_")));
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn phone_sign_in_refuses_a_guest_that_joins_under_another_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = RelayDouble::start().await;
+    let (host, guest, mailbox) = phone_devices_with_mailbox(tmp.path(), &relay, None).await;
+    closing(&[&host, &guest], async {
+        let started = guest.pairing.sign_in_with_phone(ACCOUNT_PHONE).await.unwrap();
+        // The sealed request names one device; the guest then joins the room under another name.
+        let code = started.session.code.clone().expect("the room's code");
+        let crypto = PhoneMailboxCrypto::with_iterations(10);
+        let digits = "573000000001";
+        let payload = json!({"v": 1, "code": code.format(), "device_name": "Otro nombre", "platform": "linux"});
+        let sealed = crypto.seal(digits, payload.to_string().as_bytes()).unwrap();
+        for items in mailbox.requests.lock().unwrap().values_mut() {
+            for item in items.iter_mut() {
+                item.sealed = sealed.clone();
+            }
+        }
+        let requests = host.pairing.wake_for_phone_requests().await.unwrap();
+        let request = requests
+            .iter()
+            .find(|request| request.id.starts_with("phone_"))
+            .expect("a phone request");
+        assert_eq!(request.device_name, "Otro nombre");
+        let review = host.pairing.review_request(&request.id).await.unwrap();
+        let host_view = wait_for_terminal(&host.pairing, &review.session.id).await;
+        assert_eq!(host_view.session.state, PairingState::Failed);
+        assert_eq!(host_view.session.error_code.as_deref(), Some("pairing_protocol"));
+        assert!(!host_view.session.number_entry);
+        assert!(!guest.runtime.account.status().await.unwrap().authorized());
     })
     .await;
 }

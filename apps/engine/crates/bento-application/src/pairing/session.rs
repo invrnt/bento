@@ -202,6 +202,9 @@ pub(crate) struct SessionData {
     pub picked_number: Option<u8>,
     /// Host: this session reviews a phone sign-in request (a wrong number pauses those requests).
     pub from_phone_request: bool,
+    /// Host of a phone request: the name and platform sealed in the mailbox request, sent before any number existed.
+    /// The guest must join under them, so the name on the review screen cannot carry the number.
+    pub expected_peer: Option<PairingPeer>,
     pub host_approved: bool,
     /// Relay sessions confirmed with the number instead of emojis (phone sign-in on both sides).
     pub confirm_number: bool,
@@ -291,6 +294,7 @@ impl Session {
                 number_entry: false,
                 picked_number: None,
                 from_phone_request: false,
+                expected_peer: None,
                 host_approved: false,
                 confirm_number: false,
                 expected_phone: None,
