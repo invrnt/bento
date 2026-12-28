@@ -14,8 +14,6 @@ small team has. There are no dates on purpose.
 - Signed Windows and macOS packages. Windows signing waits on the SignPath Foundation program and macOS has no
   certificate yet, so both are unsigned and the system warns before the first launch
   ([#67](https://github.com/invrnt/bento/issues/67), [code signing policy](CODE_SIGNING.md)).
-- Recovery kit and key hardening: rotate vault keys when a new recovery kit is created
-  ([#153](https://github.com/invrnt/bento/issues/153)).
 - Move the desktop build to Electron Forge 8 ([#96](https://github.com/invrnt/bento/issues/96)).
 - Android on physical phones: performance budgets and the overnight and battery behaviour of photo backup
   ([Android performance](docs/dev/android-performance.md#open-items)).

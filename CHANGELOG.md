@@ -43,6 +43,9 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**, **Android**, **CLI**: confirming a saved recovery kit now hides the code and asks for all of it back,
   and Bento checks that it opens your cloud. Before, only the last group was asked, so a kit copied with a mistake
   could pass and fail on the day it was needed ([#154](https://github.com/invrnt/bento/issues/154)).
+- **Desktop**, **Android**, **CLI**: a new recovery kit now also changes your cloud's keys and your keys in your
+  shared spaces, as removing a device does, and hands them to your other devices. A copy of the old kit can no longer
+  open anything added after it was replaced ([#153](https://github.com/invrnt/bento/issues/153)).
 
 ## [0.7.1] - 2026-12-27
 
