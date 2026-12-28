@@ -12119,6 +12119,36 @@
         "summary": "Edit Photo Date"
       }
     },
+    "/api/photos/{asset_id}/edited-copy": {
+      "post": {
+        "description": "The photo editor's output (`docs/design/photo-editor.md`): multipart `file` (PNG, JPEG or WebP) saved as a new\nphoto next to `asset_id`, in its space and folder (a MANUAL original keeps the copy in its folder) and with its\ncapture time. The original is never changed. Returns the copy.",
+        "operationId": "upload_edited_copy_api_photos__asset_id__edited_copy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Upload Edited Copy"
+      }
+    },
     "/api/photos/{asset_id}/favorite": {
       "post": {
         "operationId": "set_photo_favorite_api_photos__asset_id__favorite_post",

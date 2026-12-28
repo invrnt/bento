@@ -19,6 +19,7 @@ small team has. There are no dates on purpose.
   ([#154](https://github.com/invrnt/bento/issues/154)) and protect the Telegram session on machines without a system
   keychain ([#155](https://github.com/invrnt/bento/issues/155)).
 - Move the desktop build to Electron Forge 8 ([#96](https://github.com/invrnt/bento/issues/96)).
+- The photo editor on Android, with the same tools as desktop ([photo editor](docs/design/photo-editor.md)).
 - Android on physical phones: performance budgets and the overnight and battery behaviour of photo backup
   ([Android performance](docs/dev/android-performance.md#open-items)).
 
@@ -55,8 +56,8 @@ design documents first.
   API terms require ([Telegram-first design](docs/design/telegram-first.md)).
 - Face recognition, automatic captions, place names and a map view
   ([photo backup non-goals](docs/design/photo-backup.md#non-goals)).
-- Photo editing beyond rotating and fixing the date and time
-  ([photo backup non-goals](docs/design/photo-backup.md#non-goals)).
+- Photo filters and retouching: the [photo editor](docs/design/photo-editor.md) crops, turns and marks up a copy, and
+  stops there.
 - Deleting originals from the phone automatically, and two-way sync of deletions
   ([photo backup non-goals](docs/design/photo-backup.md#non-goals)).
 - A hosted web app that works without Bento running on one of your devices

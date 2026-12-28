@@ -255,7 +255,7 @@ pub trait BackupAssetsPort: Send + Sync {
 /// to the Papelera with `replaced_by`.
 #[async_trait]
 pub trait PhotoVersionsPort: Send + Sync {
-    async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Asset, DomainError>;
+    async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Option<Asset>, DomainError>;
 }
 
 /// Streams phone media once: copied into a staging file while hashed.
@@ -299,7 +299,7 @@ impl BackupIngestionPort for AssetIngestionService {
 
 #[async_trait]
 impl PhotoVersionsPort for PhotoVersionService {
-    async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Asset, DomainError> {
+    async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Option<Asset>, DomainError> {
         PhotoVersionService::replace_with_edit(self, old, new).await
     }
 }
@@ -4055,11 +4055,11 @@ mod tests {
 
     #[async_trait]
     impl PhotoVersionsPort for Versions {
-        async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Asset, DomainError> {
+        async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Option<Asset>, DomainError> {
             self.calls.lock().push((old.id.clone(), new.id.clone()));
             let trashed = stored_asset(&old.id, &old.metadata.sha256, true);
             self.assets.by_id.lock().insert(old.id.clone(), trashed);
-            Ok(new.clone())
+            Ok(Some(new.clone()))
         }
     }
 
