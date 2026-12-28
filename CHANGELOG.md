@@ -20,6 +20,10 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**, **Android**, **Relay**: sign in with your phone. A new computer asks only for your Telegram number;
   your phone gets "Are you signing in to Bento?" as a push (UnifiedPush, or Firebase Cloud Messaging) and you type the
   number the computer shows. The relay keeps each request encrypted for 10 minutes in a mailbox shared by many numbers.
+- **Desktop**, **Backend**: edit photos. Press Edit (or `E`) in the viewer to crop, rotate and flip, and to add arrows,
+  lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide something with a solid block or
+  pixelation. Everything stays movable with undo until you save. Bento saves a copy next to the original, encrypted
+  like any other photo; the original never changes.
 
 ### Changed
 
