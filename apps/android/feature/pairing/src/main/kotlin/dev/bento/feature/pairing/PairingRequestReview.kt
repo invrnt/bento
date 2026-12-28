@@ -243,7 +243,11 @@ fun PairingRequestContent(
                 )
             }
         ) {
-            PairingNumberEntry(entry, enabled = !state.acting, onSubmit = { onPickNumber(entry.text.toString().toLong()) })
+            PairingNumberEntry(
+                entry,
+                enabled = !state.acting,
+                onSubmit = { onPickNumber(entry.text.toString().toLong()) }
+            )
             Spacer(Modifier.height(16.dp))
             Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.pairing_host_number_warning))
             if (state.problem != null) {
