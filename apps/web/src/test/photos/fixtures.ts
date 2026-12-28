@@ -48,6 +48,7 @@ export function makePhotosApi(overrides: Partial<PhotosApi> = {}): PhotosApi {
     getTimeline: vi.fn().mockResolvedValue({ groups: [], next_cursor: null }),
     getTimelineIndex: vi.fn().mockResolvedValue({ months: [] }),
     rotatePhoto: vi.fn().mockResolvedValue(makePhotoAsset()),
+    saveEditedCopy: vi.fn().mockResolvedValue(makePhotoAsset({ id: "ast_copy" })),
     searchPhotos: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     toggleFavorite: vi.fn().mockResolvedValue(makePhotoAsset()),
     uploadPhoto: vi.fn().mockResolvedValue(makePhotoAsset()),
