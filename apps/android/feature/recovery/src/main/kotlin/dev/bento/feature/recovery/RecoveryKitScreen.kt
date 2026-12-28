@@ -161,15 +161,7 @@ fun RecoveryKitContent(
     initiallyChecking: Boolean = false
 ) {
     var checking by rememberSaveable { mutableStateOf(initiallyChecking) }
-    val title = when (ui.occasion) {
-        KitOccasion.FirstRun -> StringsR.string.recovery_kit_title
-        KitOccasion.NewAfterRemoval, KitOccasion.Rotated -> StringsR.string.recovery_kit_new_title
-    }
-    val body = when (ui.occasion) {
-        KitOccasion.FirstRun -> StringsR.string.recovery_kit_why
-        KitOccasion.NewAfterRemoval -> StringsR.string.recovery_kit_new_after_removal
-        KitOccasion.Rotated -> StringsR.string.recovery_kit_new_body
-    }
+    val (title, body) = kitTexts(ui.occasion)
     LaunchedEffect(typed) { snapshotFlow { typed.text.toString() }.collect { onTypedChange() } }
     SetupScaffold(
         title = stringResource(title),
@@ -225,13 +217,7 @@ fun RecoveryKitContent(
                 label = stringResource(StringsR.string.recovery_code_label),
                 length = RecoveryCodes.LENGTH,
                 hint = stringResource(StringsR.string.recovery_confirm_hint),
-                error = when (ui.confirm.error) {
-                    KitConfirmError.Mismatch -> ui.confirm.mismatchedGroup?.let {
-                        stringResource(StringsR.string.recovery_confirm_mismatch_group, it)
-                    } ?: stringResource(StringsR.string.recovery_confirm_mismatch)
-                    KitConfirmError.Failed -> stringResource(StringsR.string.recovery_confirm_failed)
-                    null -> null
-                },
+                error = confirmErrorText(ui.confirm),
                 onComplete = onConfirm
             )
         } else {
@@ -251,6 +237,33 @@ fun RecoveryKitContent(
             if (sharedSpacesOn()) SpacesText(StringsR.string.spaces_recovery_kit)
         }
     }
+}
+
+/** The title and body of the kit screen for each occasion. */
+private fun kitTexts(occasion: KitOccasion): Pair<Int, Int> = when (occasion) {
+    KitOccasion.FirstRun -> StringsR.string.recovery_kit_title to StringsR.string.recovery_kit_why
+
+    KitOccasion.NewAfterRemoval ->
+        StringsR.string.recovery_kit_new_title to StringsR.string.recovery_kit_new_after_removal
+
+    KitOccasion.Rotated -> StringsR.string.recovery_kit_new_title to StringsR.string.recovery_kit_new_body
+}
+
+/** What the code field says after a failed confirmation: the group that differs, when there is one. */
+@Composable
+private fun confirmErrorText(confirm: KitConfirmState): String? = when (confirm.error) {
+    KitConfirmError.Mismatch -> {
+        val group = confirm.mismatchedGroup
+        if (group != null) {
+            stringResource(StringsR.string.recovery_confirm_mismatch_group, group)
+        } else {
+            stringResource(StringsR.string.recovery_confirm_mismatch)
+        }
+    }
+
+    KitConfirmError.Failed -> stringResource(StringsR.string.recovery_confirm_failed)
+
+    null -> null
 }
 
 @Composable
