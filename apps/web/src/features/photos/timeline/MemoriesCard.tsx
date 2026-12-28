@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { MonitorPlay, X } from "lucide-react";
 import { useState } from "react";
 
 import { assetThumbnailUrl } from "../../../api/photos";
@@ -46,11 +46,13 @@ function writeDismissedDay(day: string) {
 export type MemoriesCardProps = {
   items: MemoryItem[];
   onOpen: (item: MemoryItem) => void;
+  /** Plays the first memory as a slideshow. */
+  onPlay?: (item: MemoryItem) => void;
   today: string;
 };
 
 /** One quiet line at the top of Fotos: "Hace 3 años · 12 fotos". Dismissed per day. */
-export function MemoriesCard({ items, onOpen, today }: MemoriesCardProps) {
+export function MemoriesCard({ items, onOpen, onPlay, today }: MemoriesCardProps) {
   const [dismissed, setDismissed] = useState(() => readDismissedDay() === today);
 
   if (dismissed || items.length === 0) {
@@ -94,6 +96,17 @@ export function MemoriesCard({ items, onOpen, today }: MemoriesCardProps) {
             : formatMessage("memories.years", { years: formatNumber(item.years_ago) })}
         </button>
       ))}
+      {onPlay ? (
+        <button
+          aria-label={t("slideshow.playMemory")}
+          className="focus-ring inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+          onClick={() => onPlay(first)}
+          type="button"
+        >
+          <MonitorPlay aria-hidden="true" className="size-4" />
+          <span className="hidden sm:inline">{t("slideshow.start")}</span>
+        </button>
+      ) : null}
       <IconButton
         icon={<X />}
         label={t("memories.dismiss")}
