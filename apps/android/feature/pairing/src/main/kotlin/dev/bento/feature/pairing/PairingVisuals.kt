@@ -2,7 +2,6 @@ package dev.bento.feature.pairing
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,21 +9,34 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bento.api.generated.PairingVaultResponse
@@ -43,54 +55,83 @@ fun PairingSas(emojis: List<String>, modifier: Modifier = Modifier) {
     SasEmojiRow(emojis, modifier.padding(vertical = 8.dp))
 }
 
-/** The two-digit number a new device shows, big, for the person to find on their other device. */
+/** The two-digit number a new device shows, big, for the person to type on their other device. */
 @Composable
 fun PairingNumber(number: Long, modifier: Modifier = Modifier) {
     val label = stringResource(StringsR.string.pairing_number_label, number.toString())
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         NumberTile(
             number,
-            Modifier.semantics { contentDescription = label }.testTag("pairing-number"),
-            large = true
+            Modifier.semantics { contentDescription = label }.testTag("pairing-number")
         )
     }
 }
 
-/** Three numbers to tap, one of them the new device's; order and decoys come from the engine. */
+/**
+ * The new device's number, typed: guessing it blind works once in ninety, where picking among a few would not.
+ * Digits only, two at most; [onSubmit] (the keyboard's Done) only with both.
+ */
 @Composable
-fun PairingNumberChoices(
-    choices: List<Long>,
+fun PairingNumberEntry(
+    state: TextFieldState,
     enabled: Boolean,
-    onPick: (Long) -> Unit,
+    onSubmit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
-    ) {
-        choices.forEach { number ->
-            val label = stringResource(StringsR.string.pairing_host_number_choose, number.toString())
-            NumberTile(
-                number,
-                Modifier
-                    .clip(BentoShapes.xl)
-                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = label) { onPick(number) }
-                    .semantics { contentDescription = label }
-                    .testTag("pairing-choice-$number")
-            )
-        }
+    val c = BentoTheme.colors
+    val label = stringResource(StringsR.string.pairing_host_number_field)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Box(modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        BasicTextField(
+            state = state,
+            modifier = Modifier
+                .focusRequester(focus)
+                .semantics { contentDescription = label }
+                .testTag("pairing-number-entry"),
+            enabled = enabled,
+            inputTransformation = TwoDigits,
+            textStyle = BentoTheme.typography.monoLarge.copy(
+                color = c.ink,
+                fontSize = 52.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+                textAlign = TextAlign.Center
+            ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            onKeyboardAction = { if (state.text.length == 2) onSubmit() },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            cursorBrush = SolidColor(c.accent),
+            decorator = { field ->
+                Box(
+                    Modifier
+                        .clip(BentoShapes.xl)
+                        .background(c.subtle)
+                        .border(1.dp, c.line, BentoShapes.xl)
+                        .width(128.dp)
+                        .sizeIn(minHeight = 96.dp)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) { field() }
+            }
+        )
     }
 }
 
+private val TwoDigits = InputTransformation {
+    val digits = asCharSequence().filter(Char::isDigit).take(2).toString()
+    if (digits != asCharSequence().toString()) replace(0, length, digits)
+}
+
 @Composable
-private fun NumberTile(number: Long, modifier: Modifier = Modifier, large: Boolean = false) {
+private fun NumberTile(number: Long, modifier: Modifier = Modifier) {
     val c = BentoTheme.colors
     Box(
         modifier
             .clip(BentoShapes.xl)
             .background(c.subtle)
             .border(1.dp, c.line, BentoShapes.xl)
-            .sizeIn(minWidth = if (large) 128.dp else 88.dp, minHeight = if (large) 96.dp else 80.dp)
+            .sizeIn(minWidth = 128.dp, minHeight = 96.dp)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -98,7 +139,7 @@ private fun NumberTile(number: Long, modifier: Modifier = Modifier, large: Boole
             number.toString(),
             color = c.ink,
             style = BentoTheme.typography.monoLarge.copy(
-                fontSize = if (large) 52.sp else 40.sp,
+                fontSize = 52.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFeatureSettings = "tnum"
             ),

@@ -117,7 +117,7 @@ Phone sign-in (`architecture/telegram-first.md` § Phone sign-in):
 | POST | `/pairing/phone/wake` | – | `{items}` like `GET /pairing/requests`, after reading the mailbox now (what a push wake-up calls). |
 
 Phone requests appear in `GET /pairing/requests` with ids starting `phone_`; `review` joins the new device's room and
-returns a host `Pairing` with `number_choices`, `approve` needs `{number}`, `reject` drops the request on this device.
+returns a host `Pairing` with `number_entry`, `approve` needs `{number}`, `reject` drops the request on this device. A wrong number or `reject` on a phone request makes this device ignore phone requests for 15 minutes (the list and `wake` return none of them, `review` answers `404 pairing_request_not_found`).
 
 Fallback requests seen by hosts:
 
@@ -125,7 +125,7 @@ Fallback requests seen by hosts:
 |---|---|---|
 | GET | `/pairing/requests` | `{items: [{id, device_name, platform, created_at}]}` |
 | POST | `/pairing/requests/{id}/review` | `Pairing` with `sas`, or `failed` with `pairing_request_taken` when the guest already answered another device's offer; `409 pairing_device_removed` for a removed device id |
-| POST | `/pairing/requests/{id}/approve` · `/reject` | `Pairing`. `approve` takes an optional body `{number}`; it is required when the session has `number_choices` (`400 validation_failed` without it). A wrong number rejects the request for good: the host posts `pair_reject {reason: "number_mismatch"}` and both sides end `failed` with `pairing_number_mismatch`. `/pairing/{id}/approve` accepts the same body. |
+| POST | `/pairing/requests/{id}/approve` · `/reject` | `Pairing`. `approve` takes an optional body `{number}`; it is required when the session has `number_entry` (`400 validation_failed` without it). A wrong number rejects the request for good: the host posts `pair_reject {reason: "number_mismatch"}` and both sides end `failed` with `pairing_number_mismatch`. `/pairing/{id}/approve` accepts the same body. |
 
 A host session that sees another device's answer (a reveal for another offer, or a grant/reject it did not post) ends `failed` with `pairing_request_taken`; the UI says "Otro dispositivo respondió a esta solicitud. Si no fuiste tú, cancela en el equipo nuevo."
 
@@ -138,10 +138,10 @@ A host session that sees another device's answer (a reveal for another offer, or
  "expires_at": "ISO", "peer": {"device_name": "…", "platform": "linux|macos|windows"} | null,
  "sas": ["🐙", "🌵", "🎈", "🚀"] | null, "telegram_qr": QR | null, "error": Error | null,
  "vault": {"created_at": "ISO" | null, "devices_count": 3 | null} | null,
- "number": 47 | null, "number_choices": [12, 47, 83] | null, "host_approved": false, "via_phone": false}
+ "number": 47 | null, "number_entry": false, "host_approved": false, "via_phone": false}
 ```
 
-`number` (10–99) is set on both sides of a fallback session whose guest asked for number confirmation (`pair_request` with `"confirm": "number"`), once the offer is answered. The guest shows it; the host gets it with two decoys in `number_choices`, shuffled, and must approve with the one the person taps. `host_approved` is true on the guest once a grant that opens under the answered offer's key has arrived; the guest then asks "¿Fuiste tú?" before `POST /pairing/{id}/confirm`.
+`number` (10–99) is set on the guest of a fallback session that asked for number confirmation (`pair_request` with `"confirm": "number"`), once the offer is answered, and the guest shows it. The host never gets it: `number_entry` is true and it must approve with the number the person types from the new device's screen. `host_approved` is true on the guest once a grant that opens under the answered offer's key has arrived; the guest then asks "¿Fuiste tú?" before `POST /pairing/{id}/confirm`.
 
 `code`/`link`/`qr` are set while a session that *shows* a code is live: a `/pairing/host` session (link `bento://join…` or `web_link`) or a `/pairing/show-code` guest (link `bento://add…`, never a web link, so a phone's system camera does not open it as a join). A `/pairing/add-device` host never echoes the code it scanned.
 

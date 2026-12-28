@@ -9,7 +9,7 @@ export const pairing = (overrides: Partial<Pairing> = {}): Pairing => ({
   id: "pr_1",
   link: null,
   number: null,
-  number_choices: null,
+  number_entry: false,
   peer: null,
   qr: null,
   role: "guest",

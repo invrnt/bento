@@ -5,7 +5,7 @@ import { tf } from "../onboarding/format";
 const tile =
   "grid h-20 min-w-24 place-items-center rounded-2xl border border-line bg-subtle px-4 font-mono text-[2.5rem] font-semibold leading-none tabular-nums text-ink shadow-xs";
 
-/** The two-digit number a new device shows, big, for the person to find on their other device. */
+/** The two-digit number a new device shows, big, for the person to type on their other device. */
 export function PairingNumber({ className, number }: { className?: string; number: number }) {
   return (
     <div className={cx("flex justify-center", className)}>
@@ -21,34 +21,51 @@ export function PairingNumber({ className, number }: { className?: string; numbe
   );
 }
 
-/** Three numbers to tap, one of them the new device's. Order and decoys come from the API. */
-export function NumberChoices({
-  choices,
+/**
+ * The new device's number, typed: guessing it blind works once in ninety, where picking among a few would not.
+ * Only two digits; approving waits for both.
+ */
+export function NumberEntry({
   disabled,
-  onPick,
+  onChange,
+  onSubmit,
+  value,
 }: {
-  choices: number[];
   disabled?: boolean;
-  onPick: (number: number) => void;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  value: string;
 }) {
   return (
-    <fieldset className="flex flex-wrap justify-center gap-3" data-testid="pairing-number-choices">
-      <legend className="sr-only">{t("hostPair.number.choices")}</legend>
-      {choices.map((number) => (
-        <button
-          aria-label={tf("hostPair.number.choose", { number: String(number) })}
-          className={cx(
-            tile,
-            "cursor-pointer transition-colors hover:border-accent hover:bg-accent-soft focus-ring disabled:cursor-not-allowed disabled:opacity-60",
-          )}
-          disabled={disabled}
-          key={number}
-          onClick={() => onPick(number)}
-          type="button"
-        >
-          {number}
-        </button>
-      ))}
-    </fieldset>
+    <form
+      className="flex justify-center"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (value.length === 2) onSubmit();
+      }}
+    >
+      <label className="sr-only" htmlFor="pairing-number-entry">
+        {t("hostPair.number.field")}
+      </label>
+      <input
+        autoComplete="off"
+        className={cx(
+          tile,
+          "w-32 text-center placeholder:text-ink-subtle/50 focus-ring disabled:cursor-not-allowed disabled:opacity-60",
+        )}
+        data-autofocus
+        data-testid="pairing-number-entry"
+        disabled={disabled}
+        id="pairing-number-entry"
+        inputMode="numeric"
+        maxLength={2}
+        onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, 2))}
+        pattern="[0-9]*"
+        placeholder="··"
+        spellCheck={false}
+        type="text"
+        value={value}
+      />
+    </form>
   );
 }

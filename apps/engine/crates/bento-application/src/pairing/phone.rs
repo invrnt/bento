@@ -50,6 +50,9 @@ const FETCH_INTERVAL_SECONDS: f64 = 15.0;
 const RENEW_AFTER_HOURS: i64 = 24;
 const MIN_PHONE_DIGITS: usize = 6;
 const MAX_PHONE_DIGITS: usize = 15;
+/// After a wrong number or "It wasn't me", this device ignores phone sign-in requests for this long: someone who only
+/// knows the phone number cannot keep asking. The new device can still be added with its QR code.
+pub const PHONE_PAUSE_SECONDS: f64 = 15.0 * 60.0;
 
 /// What phone sign-in needs; `PairingDeps.phone = None` turns it off.
 #[derive(Clone)]
@@ -88,6 +91,8 @@ pub(crate) struct PhoneState {
     pub requests: HashMap<String, PhoneRequest>,
     /// Reviewed, dismissed or unreadable mailbox requests, by request id.
     pub done: HashSet<String>,
+    /// Phone sign-in requests are ignored until then (`PHONE_PAUSE_SECONDS`).
+    pub paused_until: Option<Instant>,
 }
 
 /// `GET/PUT /pairing/phone/registration`.
@@ -239,6 +244,22 @@ impl PairingCore {
         Ok(bucket)
     }
 
+    /// A wrong number or "It wasn't me": drop the open phone requests and ignore new ones for a while.
+    pub(crate) fn pause_phone_requests(&self) {
+        let mut state = self.phone_state.lock();
+        state.paused_until = Some(Self::now() + seconds(PHONE_PAUSE_SECONDS));
+        let open: Vec<String> = state.requests.drain().map(|(id, _)| id).collect();
+        state.done.extend(open);
+        tracing::info!(target: LOG_TARGET, "phone sign-in requests paused");
+    }
+
+    fn phone_paused(&self) -> bool {
+        self.phone_state
+            .lock()
+            .paused_until
+            .is_some_and(|until| Self::now() < until)
+    }
+
     /// Fetch and open this account's mailbox requests (at most every `FETCH_INTERVAL_SECONDS`), announcing new
     /// ones. Failures are logged and leave the known requests as they were.
     async fn refresh_phone_requests(&self, force: bool) {
@@ -246,6 +267,9 @@ impl PairingCore {
             return;
         };
         let _guard = self.phone_lock.lock().await;
+        if self.phone_paused() {
+            return;
+        }
         if !force
             && self
                 .phone_state
@@ -339,6 +363,9 @@ impl PairingService {
         }
         core.refresh_phone_requests(false).await;
         core.prune_phone_requests();
+        if core.phone_paused() {
+            return Vec::new();
+        }
         let state = core.phone_state.lock();
         let mut items: Vec<PairingRequestView> = state
             .requests
@@ -381,7 +408,14 @@ impl PairingService {
         let Some(request) = request else {
             return Err(domain_error("pairing_request_not_found", "Pairing request not found"));
         };
-        let (view, session) = self.add_device_with(request.code, true).await?;
+        if core.phone_paused() {
+            return Err(domain_error("pairing_request_not_found", "Pairing request not found"));
+        }
+        let expected = PairingPeer {
+            device_name: request.device_name,
+            platform: request.platform.as_str().to_owned(),
+        };
+        let (view, session) = self.add_device_with(request.code, true, Some(expected)).await?;
         core.index
             .lock()
             .subscribers
@@ -396,6 +430,7 @@ impl PairingService {
         let session = core.index.lock().subscribers.get(request_id).cloned();
         if let Some(session) = &session {
             if session.state() == PairingState::AwaitingApproval {
+                core.pause_phone_requests();
                 return self.reject(&session.id).await;
             }
         }
@@ -431,6 +466,8 @@ impl PairingService {
                 session.cancel.cancel();
             }
         }
+        // "It wasn't me": someone else knows this number; stop listening to it for a while.
+        core.pause_phone_requests();
         Ok(core.view(&session))
     }
 

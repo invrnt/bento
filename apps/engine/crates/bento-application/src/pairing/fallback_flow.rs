@@ -15,9 +15,6 @@ use bento_ports::device::pairing_request;
 use bento_ports::security::{FallbackPairingKeysPort, FallbackTranscript};
 use bento_ports::vault::VaultContext;
 
-use rand::RngExt as _;
-use rand::seq::SliceRandom as _;
-
 use super::codec::{
     DEVICE_REMOVED_REASON, MAX_FALLBACK_MESSAGE_BYTES, MAX_FALLBACK_TEXT_CHARS, MAX_PENDING_GRANTS,
     NUMBER_MISMATCH_REASON, domain_error, pairing_error,
@@ -52,21 +49,6 @@ fn single(name: &str, value: Value) -> Map<String, Value> {
 
 fn sas_vec((first, second, third, fourth): (String, String, String, String)) -> Vec<String> {
     vec![first, second, third, fourth]
-}
-
-/// `number` and two other two-digit numbers, shuffled. The decoys are local randomness: they say nothing about the
-/// exchange, so only someone who sees the new device's screen picks the right one (otherwise one time in three).
-pub(crate) fn number_choices(number: u8) -> Vec<u8> {
-    let mut rng = rand::rng();
-    let mut choices = vec![number];
-    while choices.len() < 3 {
-        let decoy: u8 = rng.random_range(10..=99);
-        if !choices.contains(&decoy) {
-            choices.push(decoy);
-        }
-    }
-    choices.shuffle(&mut rng);
-    choices
 }
 
 /// The guest's view of the exchange: its device key, its ephemeral key, and the offer it answered.
@@ -330,7 +312,7 @@ impl PairingCore {
                 let number = keys.sas_number_with(&guest_eph, &transcript)?;
                 let mut data = session.data.lock();
                 data.sas_number = Some(number);
-                data.number_choices = Some(number_choices(number));
+                data.number_entry = true;
             }
             self.set(&session, PairingState::AwaitingApproval, Some(sas))?;
         }

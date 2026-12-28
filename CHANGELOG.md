@@ -17,6 +17,9 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **Desktop**, **Android**, **Relay**: sign in with your phone. A new computer asks only for your Telegram number;
+  your phone gets "Are you signing in to Bento?" as a push (UnifiedPush, or Firebase Cloud Messaging) and you type the
+  number the computer shows. The relay keeps each request encrypted for 10 minutes in a mailbox shared by many numbers.
 - **CLI**: `bento serve webdav` opens your library as a read-only network drive in Windows Explorer, macOS Finder,
   Linux file managers and rclone: `Files` mirrors your drive and `Photos` lists your photos by year and month. It
   listens only on this computer unless you add `--allow-remote`, which requires a generated password.
@@ -30,6 +33,12 @@ turns `[Unreleased]` into the dated release section.
   re-sends) with the best one kept, screenshots older than a month and your largest videos. You review the thumbnails,
   see how much space you'd free and move your choice to the Bento trash, where it can still be restored. Favorites are
   never suggested.
+
+### Changed
+
+- **Desktop**, **Android**, **CLI**: approving a new device with a number now means typing the two-digit number the
+  new device shows, instead of picking it. After a wrong number or "It wasn't me" on a phone sign-in, that device
+  ignores phone sign-ins for 15 minutes; codes and QR keep working.
 
 ### Fixed
 

@@ -19,7 +19,7 @@ const hosted = (overrides: Partial<Pairing> = {}): Pairing => ({
   id: "pair_h",
   link: "bento://join?v=1&c=K7Q2-MXR9-T4WA",
   number: null,
-  number_choices: null,
+  number_entry: false,
   peer: null,
   qr: qrMatrix,
   role: "host",
@@ -200,7 +200,7 @@ describe("fallback join requests", () => {
     expect(api.callsTo("POST /pairing/requests/req_1/approve")).toHaveLength(1);
   });
 
-  it("asks to tap the new device's number, approves with it and warns about scams", async () => {
+  it("asks to type the new device's number, approves with it and warns about scams", async () => {
     const api = fakeApi({
       "GET /pairing/pair_n": hosted({ id: "pair_n", peer, state: "completed", transport: "telegram" }),
       "GET /pairing/requests": {
@@ -209,8 +209,7 @@ describe("fallback join requests", () => {
       "POST /pairing/requests/req_n/approve": hosted({ id: "pair_n", peer, state: "approving", transport: "telegram" }),
       "POST /pairing/requests/req_n/review": hosted({
         id: "pair_n",
-        number: 47,
-        number_choices: [12, 47, 83],
+        number_entry: true,
         peer,
         sas,
         state: "awaiting_approval",
@@ -221,13 +220,18 @@ describe("fallback join requests", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Revisar" }));
 
     const dialog = await screen.findByRole("dialog", { name: "¿Eres tú entrando en «Portátil de Ana · Linux»?" });
-    expect(within(dialog).getByText("Toca el número que ves en la pantalla de ese equipo.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Escribe el número que ves en la pantalla de ese equipo.")).toBeInTheDocument();
     expect(within(dialog).getByText(/Bento nunca te pedirá este número/)).toBeInTheDocument();
     expect(within(dialog).queryByRole("img", { name: /Emojis de verificación/ })).not.toBeInTheDocument();
-    const choices = within(dialog).getAllByRole("button", { name: /^Elegir / });
-    expect(choices.map((button) => button.textContent)).toEqual(["12", "47", "83"]);
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Elegir 47" }));
+    // The host never shows the number: the person reads it on the new device.
+    expect(within(dialog).queryByText("47")).not.toBeInTheDocument();
+    const field = within(dialog).getByLabelText("Número de dos cifras");
+    const approve = within(dialog).getByRole("button", { name: "Aprobar" });
+    fireEvent.change(field, { target: { value: "4" } });
+    expect(approve).toBeDisabled();
+    fireEvent.change(field, { target: { value: "4a7" } });
+    expect(field).toHaveValue("47");
+    fireEvent.click(approve);
     expect(await screen.findByText("Dispositivo añadido")).toBeInTheDocument();
     expect(api.callsTo("POST /pairing/requests/req_n/approve")).toHaveLength(1);
     expect(api.callsTo("POST /pairing/requests/req_n/approve")[0].body).toEqual({ number: 47 });
@@ -236,8 +240,7 @@ describe("fallback join requests", () => {
   it("refuses the request with «No fui yo» and explains a wrong number", async () => {
     const reviewed = hosted({
       id: "pair_w",
-      number: 47,
-      number_choices: [12, 47, 83],
+      number_entry: true,
       peer,
       sas,
       state: "awaiting_approval",
@@ -260,9 +263,10 @@ describe("fallback join requests", () => {
     render(<PairingRequestsBanner client={api.client} pollIntervalMs={60_000} />);
     fireEvent.click(await screen.findByRole("button", { name: "Revisar" }));
     const dialog = await screen.findByRole("dialog", { name: "¿Eres tú entrando en «Portátil de Ana · Linux»?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Elegir 83" }));
+    fireEvent.change(within(dialog).getByLabelText("Número de dos cifras"), { target: { value: "83" } });
+    fireEvent.submit(within(dialog).getByLabelText("Número de dos cifras"));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Se eligió otro número, así que no se compartió nada.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ese no era el número, así que no se compartió nada.");
     expect(api.callsTo("POST /pairing/requests/req_w/approve")[0].body).toEqual({ number: 83 });
   });
 

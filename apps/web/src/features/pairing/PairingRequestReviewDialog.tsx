@@ -1,4 +1,5 @@
 import { CircleCheck, MonitorSmartphone, ShieldAlert, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 import type { ApiClient } from "../../api/client";
 import type { PairingRequest } from "../../api/pairing";
 import { Button } from "../../components/Button";
@@ -9,13 +10,13 @@ import { LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { deviceDisplayName } from "../devices/deviceLabels";
 import { tf } from "../onboarding/format";
-import { NumberChoices } from "./PairingNumber";
+import { NumberEntry } from "./PairingNumber";
 import { SasEmojis, SasHint } from "./SasEmojis";
 import { reviewProblemKey, reviewStatus, usePairingRequestReview } from "./usePairingRequests";
 
 /**
- * A join request. A new device that shows a number: "¿Eres tú…?" with three numbers to tap, one of them the new
- * device's (a wrong tap refuses the request). Older devices: the emojis to compare, then approve or reject.
+ * A join request. A new device that shows a number: "¿Eres tú…?" and the number from its screen, typed (a wrong one
+ * refuses the request). Older devices: the emojis to compare, then approve or reject.
  */
 export function PairingRequestReviewDialog({
   client,
@@ -33,21 +34,28 @@ export function PairingRequestReviewDialog({
   const name = deviceDisplayName(request.device_name, request.platform);
   const state = pairing?.state;
   const { done, ended, working } = reviewStatus(state);
-  const choices = pairing?.number_choices ?? null;
+  const [typed, setTyped] = useState("");
   const asking = !loading && !done && !ended && pairing?.sas;
 
-  if (choices && asking) {
+  if (pairing?.number_entry && asking) {
+    const busy = acting !== null || working;
+    const approve = () => void decide(true, Number(typed));
     return (
       <Dialog
         actions={
-          <Button
-            data-autofocus
-            disabled={acting !== null || working}
-            loading={acting === "reject"}
-            onClick={() => void decide(false)}
-          >
-            {t("hostPair.number.notMe")}
-          </Button>
+          <>
+            <Button disabled={busy} loading={acting === "reject"} onClick={() => void decide(false)}>
+              {t("hostPair.number.notMe")}
+            </Button>
+            <Button
+              disabled={busy || typed.length !== 2}
+              loading={acting === "approve" || working}
+              onClick={approve}
+              variant="primary"
+            >
+              {t("hostPair.number.approve")}
+            </Button>
+          </>
         }
         icon={<MonitorSmartphone />}
         onOpenChange={(open) => !open && onClose(false)}
@@ -57,11 +65,7 @@ export function PairingRequestReviewDialog({
       >
         <div aria-live="polite" className="grid gap-5">
           <p className="text-center text-base text-ink-muted">{t("hostPair.number.body")}</p>
-          <NumberChoices
-            choices={choices}
-            disabled={acting !== null || working}
-            onPick={(number) => void decide(true, number)}
-          />
+          <NumberEntry disabled={busy} onChange={setTyped} onSubmit={approve} value={typed} />
           {working ? (
             <p className="flex items-center justify-center gap-2.5 text-sm text-ink-muted" role="status">
               <Spinner className="size-3.5 text-accent-ink" />
