@@ -7,6 +7,7 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promi
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyAndroidRelease, assertProductionReady, assetLinksJson } from "./lib/android.mjs";
+import { parseChangelog, renderReleases } from "./lib/changelog.mjs";
 import { minifyCss, minifyHtml } from "./lib/minify.mjs";
 import { applyRelease, validateConfig } from "./lib/release.mjs";
 import { buildSitemap, validateIndexNowKey } from "./lib/seo.mjs";
@@ -35,6 +36,7 @@ export async function build({
     throw new Error("site.config.json: the android block is required (package and signing certificate fingerprints)");
   if (production) assertProductionReady(android);
   await rm(output, { recursive: true, force: true });
+  const releases = parseChangelog(await readFile(path.join(repository, "CHANGELOG.md"), "utf8"));
   const files = await walk(source);
   let written = 0;
   for (const file of files) {
@@ -42,7 +44,7 @@ export async function build({
     const target = path.join(output, relative);
     await mkdir(path.dirname(target), { recursive: true });
     if (file.endsWith(".html")) {
-      const html = await readFile(file, "utf8");
+      const html = withReleases(await readFile(file, "utf8"), releases);
       const resolved = applyOrigin(
         applyAndroidRelease(applyRelease(html, resolvedConfig), resolvedConfig.repository, android),
         origin,
@@ -83,6 +85,13 @@ export async function build({
     androidRelease: android.release?.tag ?? null,
     androidFingerprints: android.sha256CertFingerprints.length,
   };
+}
+
+/** Fills `<!-- releases -->` (the release notes pages) from CHANGELOG.md, in the page's language. */
+function withReleases(html, releases) {
+  if (!html.includes("<!-- releases -->")) return html;
+  const lang = html.match(/<html lang="([a-z]+)"/u)?.[1] ?? "es";
+  return html.replace("<!-- releases -->", renderReleases(releases, lang));
 }
 
 // Link previews (Open Graph), canonicals and hreflang need absolute URLs. Until the public

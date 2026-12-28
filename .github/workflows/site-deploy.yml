@@ -13,6 +13,7 @@ on:
     paths:
       - "apps/site/**"
       - "scripts/install/install-desktop.*" # served as bentocloud.app/install.{sh,ps1}
+      - "CHANGELOG.md" # drawn as bentocloud.app/releases/
       - ".github/workflows/site-deploy.yml"
   workflow_dispatch:
 

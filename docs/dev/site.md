@@ -6,8 +6,9 @@
 
 | Path | What it is |
 |---|---|
-| `src/index.html`, `src/{android,cloud,google-photos,google-takeout,join,security,privacy,terms}/index.html` | Spanish pages (default). |
+| `src/index.html`, `src/{android,cloud,google-photos,google-takeout,join,releases,security,privacy,terms}/index.html` | Spanish pages (default). |
 | `src/en/**` | English pages; every Spanish page has one. |
+| `src/releases/`, `src/en/releases/` | Release notes. The build replaces `<!-- releases -->` with `CHANGELOG.md` drawn as one bento box per version (`scripts/lib/changelog.mjs`), so a release needs no site edit. Entries stay in English; component names and categories follow the page's language. |
 | `src/404.html` | Not-found page. Its presence also stops Pages from treating the site as a single-page app. |
 | `src/assets/site.css` | Styles. Tokens mirror `apps/web/src/styles/tokens.css` (`test/tokens.test.mjs` fails when they drift); light/dark follows `prefers-color-scheme`. |
 | `src/assets/join-code.js`, `src/assets/join.js`, `src/assets/platform.js` | Pairing-code parser, the `/join` page behaviour and the Android/desktop switch (progressive enhancement). |

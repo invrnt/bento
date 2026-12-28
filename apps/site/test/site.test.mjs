@@ -85,6 +85,7 @@ describe("site structure", () => {
       "/en/invite/",
       "/en/join/",
       "/en/privacy/",
+      "/en/releases/",
       "/en/security/",
       "/en/terms/",
       "/google-photos/",
@@ -92,6 +93,7 @@ describe("site structure", () => {
       "/invite/",
       "/join/",
       "/privacy/",
+      "/releases/",
       "/security/",
       "/terms/",
     ]);

@@ -7,6 +7,7 @@ export const SITEMAP_PAIRS = [
   { es: "/google-photos/", en: "/en/google-photos/", priority: "0.8" },
   { es: "/google-takeout/", en: "/en/google-takeout/", priority: "0.8" },
   { es: "/security/", en: "/en/security/", priority: "0.8" },
+  { es: "/releases/", en: "/en/releases/", priority: "0.6" },
   { es: "/cloud/", en: "/en/cloud/", priority: "0.6" },
   { es: "/privacy/", en: "/en/privacy/", priority: "0.5" },
   { es: "/terms/", en: "/en/terms/", priority: "0.5" },
