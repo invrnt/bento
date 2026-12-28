@@ -20,7 +20,12 @@ pub const LOG_NAMES: [&str; 3] = ["daemon", "api", "worker"];
 /// How much of the end of each log file `daemon logs` reads.
 const TAIL_BYTES: u64 = 256 * 1024;
 const FOLLOW_INTERVAL: f64 = 0.5;
-pub const DOCTOR_DETAILS: [&str; 3] = ["file_based_wrapping_key", "not_configured", "configured"];
+pub const DOCTOR_DETAILS: [&str; 4] = [
+    "file_based_wrapping_key",
+    "passphrase_protected_key",
+    "not_configured",
+    "configured",
+];
 
 /// Display text of a value; a missing key reads as `None`.
 fn display_str(value: Option<&Value>) -> String {
@@ -237,6 +242,10 @@ pub async fn d_install(ctx: &mut Context) -> Result<i32, CliError> {
             out.line(&format!("  {}", display_str(Some(&command))));
         }
     });
+    if crate::commands::key::key_state(&ctx.profile.data_dir()) == "protected" {
+        let text = ctx.t.t("service.key_protected");
+        ctx.out.note(&text);
+    }
     Ok(0)
 }
 
@@ -447,8 +456,10 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                 item.insert("free_bytes".into(), json!(free));
                 checks.push(item);
             }
-            if data_dir.join("secure").join("wrapping.key").exists() {
-                checks.push(check("device_key", "warning", "file_based_wrapping_key"));
+            match crate::commands::key::key_state(&data_dir) {
+                "protected" => checks.push(check("device_key", "ok", "passphrase_protected_key")),
+                "file" => checks.push(check("device_key", "warning", "file_based_wrapping_key")),
+                _ => {}
             }
         }
         let mut item = check("profile", "ok", &ctx.profile.name);

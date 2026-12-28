@@ -15,6 +15,13 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Security
+
+- **CLI**: on computers without a system keychain, protect this device's key with a passphrase (`bento key protect`
+  or `bento setup --passphrase`), so a copy of the data folder no longer opens your Bento and your Telegram. Bento
+  asks for it when it starts; `bento setup` and `bento doctor` now warn when the key sits unprotected next to the
+  data ([#155](https://github.com/invrnt/bento/issues/155)).
+
 ## [0.7.1] - 2026-12-27
 
 ### Added

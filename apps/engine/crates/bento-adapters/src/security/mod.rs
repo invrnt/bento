@@ -1,6 +1,7 @@
 //! AES-GCM, streaming blob AEAD, vault crypto, pairing crypto and the
 //! device key store. Byte-compatible with earlier Bento versions; `apps/engine/conformance/*.json` pins the formats.
 pub mod aes_gcm;
+pub mod key_passphrase;
 pub mod key_store;
 pub mod noop;
 pub mod pairing_crypto;

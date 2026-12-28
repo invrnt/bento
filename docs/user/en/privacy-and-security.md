@@ -28,7 +28,7 @@ Before uploading anything, Bento encrypts on your computer:
 - **AES-256-GCM**, a standard authenticated cipher: besides hiding the contents, it detects any modification. If someone alters, reorders or truncates an encrypted file, Bento rejects it.
 - Each cloud has a **random 256-bit master key**. Separate keys are derived from it for files, sync and each other use, and every file is encrypted with its own key.
 - Files are encrypted in 1 MiB blocks, so Bento can play a video or resume a download without fetching the whole file. When it finishes, it checks the SHA-256 fingerprint of the complete file.
-- On each device, the Telegram session and the keys are stored encrypted with a device key protected by the system’s secure store (Keychain on macOS, Windows data protection, Secret Service or KWallet on Linux). If the system has no secure store, Bento uses a protected file inside its data folder and tells you.
+- On each device, the Telegram session and the keys are stored encrypted with a device key protected by the system’s secure store (Keychain on macOS, Windows data protection, Secret Service or KWallet on Linux). If the system has no secure store, Bento uses a protected file inside its data folder and tells you; on the command line you can [protect it with a passphrase](cli.md#protect-the-key-with-a-passphrase).
 
 ## What Telegram sees
 
