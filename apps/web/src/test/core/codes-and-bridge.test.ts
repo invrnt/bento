@@ -16,6 +16,7 @@ import { decideGate } from "../../features/onboarding/useAppGate";
 import { formatPairingInput, isCompletePairingCode, pairingCodeFromLocation } from "../../features/pairing/pairingCode";
 import { pairingProblem } from "../../features/pairing/pairingErrors";
 import {
+  firstMismatchedGroup,
   formatRecoveryInput,
   isCompleteRecoveryCode,
   matchesRecoveryCode,
@@ -83,6 +84,8 @@ describe("recovery codes", () => {
     expect(matchesRecoveryCode(recoveryCode, "R2KD")).toBe(false);
     // A mistake before the last group, which only carries the checksum, is caught too.
     expect(matchesRecoveryCode(recoveryCode, recoveryCode.replace("K7QM", "K7QN"))).toBe(false);
+    expect(firstMismatchedGroup(recoveryCode, recoveryCode.replace("ZX4D", "ZX4O"))).toBe(5);
+    expect(firstMismatchedGroup(recoveryCode, recoveryCode.toLowerCase())).toBeNull();
   });
 
   it("formats while typing, ignores the bento-recovery prefix casing and caps the length", () => {

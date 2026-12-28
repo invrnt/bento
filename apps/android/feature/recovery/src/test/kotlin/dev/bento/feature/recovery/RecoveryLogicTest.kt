@@ -29,6 +29,8 @@ class RecoveryLogicTest {
         // A mistake before the last group, which only carries the checksum, is caught too.
         assertFalse(RecoveryCodes.matches(code, "K7QN" + code.drop(4)))
         assertFalse(RecoveryCodes.matches("", "YPRT"))
+        assertEquals(5, RecoveryCodes.firstMismatchedGroup(code, code.replaceRange(16, 20, "0F4X")))
+        assertNull(RecoveryCodes.firstMismatchedGroup(code, code.lowercase()))
     }
 
     @Test

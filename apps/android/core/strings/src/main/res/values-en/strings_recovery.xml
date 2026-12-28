@@ -23,6 +23,7 @@
     <string name="recovery_confirm_hint">Type all 36 characters, as you saved them.</string>
     <string name="recovery_confirm_back">Show the code again</string>
     <string name="recovery_confirm_submit">Confirm</string>
+    <string name="recovery_confirm_mismatch_group">Group %1$d doesn’t match your kit. Check it.</string>
     <string name="recovery_confirm_mismatch">That code doesn’t match your kit. Check every group.</string>
     <string name="recovery_confirm_failed">Couldn’t confirm. Try again.</string>
     <string name="recovery_later">Later</string>

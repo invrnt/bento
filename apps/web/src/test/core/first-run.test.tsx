@@ -106,7 +106,7 @@ describe("first run", () => {
     const typed = screen.getByLabelText("Código de recuperación");
     fireEvent.change(typed, { target: { value: recoveryCode.replace("K7QM", "K7QN") } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    expect(await screen.findByText("Ese código no coincide con el de tu kit. Revisa cada grupo.")).toBeInTheDocument();
+    expect(await screen.findByText("El grupo 1 no coincide con el de tu kit. Revísalo.")).toBeInTheDocument();
     expect(api.callsTo("POST /vault/recovery-code/confirm")).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Ver el código otra vez" }));

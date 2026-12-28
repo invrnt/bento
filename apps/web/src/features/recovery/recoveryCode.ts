@@ -42,6 +42,14 @@ export function matchesRecoveryCode(code: string, typed: string): boolean {
   return expected.length > 0 && normalizeRecoveryInput(typed.replace(/^\s*bento-recovery:/i, "")) === expected;
 }
 
+/** 1-based number of the first group of `typed` that differs from `code`, or null when every group matches. */
+export function firstMismatchedGroup(code: string, typed: string): number | null {
+  const expected = recoveryGroups(code);
+  const actual = recoveryGroups(typed.replace(/^\s*bento-recovery:/i, ""));
+  const index = expected.findIndex((group, at) => actual[at] !== group);
+  return index < 0 ? null : index + 1;
+}
+
 /**
  * Optional `recovery_qr` matrix next to a freshly returned recovery code
  * (requested from the API; absent today, so the printed kit shows no QR).

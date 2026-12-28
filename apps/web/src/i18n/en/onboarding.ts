@@ -387,6 +387,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "recovery.confirm.hint": "With or without dashes. If you paste it, paste it from where you saved it.",
   "recovery.confirm.back": "Show the code again",
   "recovery.confirm.submit": "Confirm",
+  "recovery.confirm.mismatchGroup": "Group {group} doesn't match your kit. Check it.",
   "recovery.confirm.mismatch": "That code doesn't match your kit. Check every group.",
   "recovery.confirm.failed": "Couldn't confirm. Try again.",
   "recovery.later": "Later",

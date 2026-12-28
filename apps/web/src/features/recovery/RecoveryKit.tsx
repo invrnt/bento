@@ -15,7 +15,7 @@ import { tf } from "../onboarding/format";
 import { useSpaces } from "../spaces/spacesStore";
 import { RecoveryCodeForm } from "./RecoveryCodeForm";
 import { RecoveryKitSheet } from "./RecoveryKitSheet";
-import { formatRecoveryCode, matchesRecoveryCode, recoveryGroups } from "./recoveryCode";
+import { firstMismatchedGroup, formatRecoveryCode, matchesRecoveryCode, recoveryGroups } from "./recoveryCode";
 
 export type RecoveryKitProps = {
   accountName?: string | null;
@@ -85,7 +85,8 @@ export function RecoveryKit({
 
   async function confirm(typed: string) {
     if (!matchesRecoveryCode(code, typed)) {
-      setError(t("recovery.confirm.mismatch"));
+      const group = firstMismatchedGroup(code, typed);
+      setError(group ? tf("recovery.confirm.mismatchGroup", { group: String(group) }) : t("recovery.confirm.mismatch"));
       return;
     }
     setConfirming(true);

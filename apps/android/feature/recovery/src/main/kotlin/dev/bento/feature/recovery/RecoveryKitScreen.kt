@@ -226,7 +226,9 @@ fun RecoveryKitContent(
                 length = RecoveryCodes.LENGTH,
                 hint = stringResource(StringsR.string.recovery_confirm_hint),
                 error = when (ui.confirm.error) {
-                    KitConfirmError.Mismatch -> stringResource(StringsR.string.recovery_confirm_mismatch)
+                    KitConfirmError.Mismatch -> ui.confirm.mismatchedGroup?.let {
+                        stringResource(StringsR.string.recovery_confirm_mismatch_group, it)
+                    } ?: stringResource(StringsR.string.recovery_confirm_mismatch)
                     KitConfirmError.Failed -> stringResource(StringsR.string.recovery_confirm_failed)
                     null -> null
                 },

@@ -61,7 +61,11 @@ class RecoveryScreenshotTest {
     @Test fun kitCopied() = kit(RecoveryKitUi(code, KitOccasion.FirstRun, notice = KitNotice.Copied))
 
     @Test fun kitMismatch() = kit(
-        RecoveryKitUi(code, KitOccasion.FirstRun, confirm = KitConfirmState(error = KitConfirmError.Mismatch)),
+        RecoveryKitUi(
+            code,
+            KitOccasion.FirstRun,
+            confirm = KitConfirmState(error = KitConfirmError.Mismatch, mismatchedGroup = 1)
+        ),
         typed = "K7QN" + code.drop(4),
         checking = true
     )

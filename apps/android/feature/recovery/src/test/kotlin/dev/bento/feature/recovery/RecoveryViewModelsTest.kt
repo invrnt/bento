@@ -28,6 +28,7 @@ class RecoveryViewModelsTest {
         vm.confirm(code, "AAAA" + code.drop(4))
         advanceUntilIdle()
         assertEquals(KitConfirmError.Mismatch, vm.state.value.error)
+        assertEquals(1, vm.state.value.mismatchedGroup)
         assertEquals(0, api.calls.size)
     }
 

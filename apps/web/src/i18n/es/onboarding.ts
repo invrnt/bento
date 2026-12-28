@@ -392,6 +392,7 @@ export const esOnboarding = {
   "recovery.confirm.hint": "Con o sin guiones. Si lo pegas, pégalo desde donde lo guardaste.",
   "recovery.confirm.back": "Ver el código otra vez",
   "recovery.confirm.submit": "Confirmar",
+  "recovery.confirm.mismatchGroup": "El grupo {group} no coincide con el de tu kit. Revísalo.",
   "recovery.confirm.mismatch": "Ese código no coincide con el de tu kit. Revisa cada grupo.",
   "recovery.confirm.failed": "No se pudo confirmar. Inténtalo otra vez.",
   "recovery.later": "Más tarde",
