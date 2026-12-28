@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android**: Bento 0.8.0 closed by itself a few seconds after opening, once it made its first secure connection
+  (usage statistics, or the phone sign-in mailbox). The engine now checks HTTPS certificates against the roots Bento
+  ships with, as the relay connection already did.
+
 ## [0.8.0] - 2026-12-28
 
 Includes everything from 0.7.0 and 0.7.1, which were tagged but never published.

@@ -49,7 +49,7 @@ pub struct HttpPhoneMailbox {
 
 impl HttpPhoneMailbox {
     pub fn new(relay_url: &str) -> Self {
-        let client = reqwest::Client::builder()
+        let client = crate::http_client::client_builder()
             .timeout(TIMEOUT)
             .user_agent("Bento")
             .build()

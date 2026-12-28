@@ -64,7 +64,7 @@ pub struct HttpTelemetryTransport {
 
 impl HttpTelemetryTransport {
     pub fn new(endpoint: Option<String>) -> Result<Self, DomainError> {
-        let client = reqwest::Client::builder()
+        let client = crate::http_client::client_builder()
             .timeout(REQUEST_TIMEOUT)
             .user_agent("Bento")
             .redirect(reqwest::redirect::Policy::none())

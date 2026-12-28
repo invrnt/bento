@@ -387,7 +387,7 @@ fn https_request(
             .build()
             .map_err(|_| LocalHttpError::new("The embedding server is unreachable (RuntimeError)", None))?;
         runtime.block_on(async move {
-            let client = reqwest::Client::builder()
+            let client = crate::http_client::client_builder()
                 .timeout(timeout)
                 .build()
                 .map_err(|_| LocalHttpError::new("The embedding server is unreachable (SSLError)", None))?;
