@@ -27,6 +27,12 @@ turns `[Unreleased]` into the dated release section.
   new device shows, instead of picking it. After a wrong number or "It wasn't me" on a phone sign-in, that device
   ignores phone sign-ins for 15 minutes; codes and QR keep working.
 
+### Fixed
+
+- **Backend**: when a photo you edited on your phone replaces the backed-up one, Bento no longer brings back an older
+  copy of either version: a thumbnail, text or smart search result that finished meanwhile, or a favorite or move made
+  at the same moment, is kept, and a version deleted for good meanwhile does not come back.
+
 ## [0.7.1] - 2026-12-27
 
 ### Added
