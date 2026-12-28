@@ -17,10 +17,10 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
-- **Desktop**, **Android**, **Backend**: edit photos. Press Edit (or `E` on desktop) in the viewer to crop, rotate and flip, and to add arrows,
-  lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide something with a solid block or
-  pixelation. Everything stays movable with undo until you save. Bento saves a copy next to the original, encrypted
-  like any other photo; the original never changes.
+- **Desktop**, **Android**, **Backend**: edit photos. Press Edit (or `E` on desktop) in the viewer to crop, rotate and
+  flip, and to add arrows, lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide
+  something with a solid block or pixelation. Everything stays movable with undo until you save. Bento saves a copy
+  next to the original, encrypted like any other photo; the original never changes.
 
 ### Fixed
 
