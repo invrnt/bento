@@ -27,6 +27,8 @@
 - Alternative to Google Photos, with its limits (EN): https://bentocloud.app/en/google-photos/
 - Import a Google Photos Takeout (ES): https://bentocloud.app/google-takeout/
 - Import a Google Photos Takeout (EN): https://bentocloud.app/en/google-takeout/
+- Release notes, every version (ES): https://bentocloud.app/releases/
+- Release notes, every version (EN): https://bentocloud.app/en/releases/
 - Bento Cloud waitlist, a paid hosted option that does not exist yet (ES): https://bentocloud.app/cloud/
 - Bento Cloud waitlist, a paid hosted option that does not exist yet (EN): https://bentocloud.app/en/cloud/
 

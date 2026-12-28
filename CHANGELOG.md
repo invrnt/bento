@@ -31,6 +31,7 @@ turns `[Unreleased]` into the dated release section.
   [usage statistics](docs/user/en/telemetry.md), and the app shows exactly what it sent.
 - **CLI**: a skill that teaches Claude Code, Codex and other AI assistants to use Bento: `npx skills add invrnt/bento`.
 - **Site**: a 22-second demo video on the home page, with Spanish subtitles, at `bentocloud.app/#demo`.
+- **Site**: a release notes page, in Spanish and English, that draws each version of this changelog as a bento box.
 - **Site**: two new pages, in Spanish and English: when Bento is a good alternative to Google Photos (and when it is
   not), and how to import a Google Takeout.
 
