@@ -535,7 +535,7 @@ async fn request(
         message: format!("The embedding server is unreachable ({error})"),
         status: None,
     };
-    let mut builder = reqwest::Client::builder()
+    let mut builder = crate::http_client::client_builder()
         .no_proxy()
         .timeout(Duration::from_secs_f64(timeout));
     let url = if let Some(socket) = base_url.strip_prefix(UNIX_SCHEME) {

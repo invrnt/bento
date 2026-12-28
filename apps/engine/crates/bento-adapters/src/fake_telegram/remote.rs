@@ -1632,7 +1632,7 @@ impl RemoteFakeTelegramCloud {
             .enable_all()
             .build()
             .map_err(super::model::io_error)?;
-        let client = reqwest::Client::builder()
+        let client = crate::http_client::client_builder()
             .timeout(timeout)
             .build()
             .map_err(|_| unreachable_remote())?;

@@ -611,7 +611,7 @@ impl WebSocketPairingRelay {
 }
 
 async fn health_ok(url: &str, timeout: f64) -> bool {
-    let client = match reqwest::Client::builder()
+    let client = match crate::http_client::client_builder()
         .timeout(seconds(timeout))
         .user_agent("Bento")
         .build()

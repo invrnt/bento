@@ -10,6 +10,7 @@ pub mod device_state;
 pub mod device_zone;
 pub mod embeddings;
 pub mod fake_telegram;
+pub mod http_client;
 pub mod jobs;
 pub mod manifest;
 pub mod media;

@@ -69,10 +69,15 @@ unicode-normalization = { workspace = true }
 qrcode = { workspace = true }
 resvg = { workspace = true }
 
+# Certificate roots for HTTPS on Android (src/http_client.rs).
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-root-certs = { workspace = true }
+
 [target.'cfg(windows)'.dependencies]
 iana-time-zone = { workspace = true }
 
 [dev-dependencies]
+webpki-root-certs = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]
