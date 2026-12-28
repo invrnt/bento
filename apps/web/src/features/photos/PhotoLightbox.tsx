@@ -5,6 +5,7 @@ import {
   Download,
   Heart,
   Info,
+  MonitorPlay,
   PenLine,
   RotateCw,
   Send,
@@ -47,6 +48,8 @@ export type PhotoLightboxProps = {
   onNext?: () => void;
   onPrevious?: () => void;
   onShare?: (asset: Asset) => void;
+  /** Starts a slideshow at this asset over the list the viewer pages through. */
+  onSlideshow?: (asset: Asset) => void;
   onToggleFavorite: (asset: Asset) => void;
   position?: { index: number; total: number };
   /**
@@ -93,6 +96,7 @@ function PhotoViewer({
   onNext,
   onPrevious,
   onShare,
+  onSlideshow,
   onToggleFavorite,
   position,
   preload = noPreload,
@@ -271,6 +275,16 @@ function PhotoViewer({
                   icon={<RotateCw />}
                   label={t("viewer.rotate")}
                   onClick={() => void rotate()}
+                  size="lg"
+                  tooltipSide="bottom"
+                  variant="overlay"
+                />
+              ) : null}
+              {onSlideshow ? (
+                <IconButton
+                  icon={<MonitorPlay />}
+                  label={t("slideshow.startFromHere")}
+                  onClick={() => onSlideshow(asset)}
                   size="lg"
                   tooltipSide="bottom"
                   variant="overlay"
