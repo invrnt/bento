@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "11961684536",
+    "project_id": "bento-nube",
+    "storage_bucket": "bento-nube.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:11961684536:android:3779e60b8bc4aab9a40ccd",
+        "android_client_info": {
+          "package_name": "dev.bento.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAvIh26lSRwEq30Ciyjn7w2KkrmwVlhtmI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
