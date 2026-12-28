@@ -62,7 +62,7 @@ An independent security review covered crypto, key store, pairing, relay and IPC
 - Emoji comparison (SAS) relies on the user; a careless confirmation can admit an attacker in the fallback flow.
 - A device that is still active can register a ghost device before its removal; mitigated by the new-device review prompt and selective removal, not prevented.
 - Anyone with the account session can deny service (delete/edit channel messages, answer pairing requests first); confidentiality is preserved.
-- Concurrent key rotations by two devices can diverge; rare (manual removals on two devices at once).
+- Concurrent key rotations by two devices can diverge; rare (manual removals or new recovery kits on two devices at once).
 - An external audit of the crypto and pairing protocols is pending before 1.0.
 
 **Deferred features**: [`product/telegram-first-experience.md`](../product/telegram-first-experience.md) § Deferred.

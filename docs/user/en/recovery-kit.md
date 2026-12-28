@@ -30,7 +30,7 @@ Bento does not store the code on your computers or on any server. Nobody, not ev
 In Settings › Account and cloud › Recovery kit you can:
 
 - **Verify** that the code you saved is the right one.
-- **Create a new one**, for example if you think someone has seen it. Bento deletes the copy of your keys that the old one opened, so it stops working. A new kit does not change the keys themselves; if someone may also have had access to your Telegram, see the [threat model](../../security/threat-model.md).
+- **Create a new one**, for example if you think someone has seen it. Bento changes your cloud’s keys and your keys in your shared spaces, hands the new ones to your other devices (they update on their own) and deletes the copy of your keys that the old kit opened, so it stops working. Even if a copy of that old kit survived somewhere, it cannot open anything added from then on. What was already in your cloud is not encrypted again, as when you [remove a device](add-a-device.md#remove-a-device).
 
 Bento also creates a new kit, mandatorily, every time you [remove a device](add-a-device.md#remove-a-device), because it changes your cloud’s keys.
 

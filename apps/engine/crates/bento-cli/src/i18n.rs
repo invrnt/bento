@@ -647,7 +647,7 @@ pub static ES: &[(&str, &str)] = &[
     ),
     (
         "recovery.confirm_rotate",
-        "¿Generar un código de recuperación nuevo? El anterior dejará de funcionar.",
+        "¿Generar un kit de recuperación nuevo? El anterior dejará de funcionar y cambiarán las claves de la bóveda y de tus espacios compartidos; tus otros equipos se actualizan solos.",
     ),
     ("recovery.rotated", "Código de recuperación nuevo generado."),
     ("recovery.valid", "El código es válido."),
@@ -1629,7 +1629,7 @@ pub static EN: &[(&str, &str)] = &[
     ),
     (
         "recovery.confirm_rotate",
-        "Generate a new recovery code? The old one will stop working.",
+        "Generate a new recovery kit? The old one will stop working, and the keys of your vault and shared spaces will change; your other devices update on their own.",
     ),
     ("recovery.rotated", "New recovery code generated."),
     ("recovery.valid", "The code is valid."),

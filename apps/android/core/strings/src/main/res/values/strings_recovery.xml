@@ -68,8 +68,8 @@
     <string name="recovery_stale_body">Las claves de tu nube cambiaron (por ejemplo, al quitar un dispositivo) y el código que guardaste ya no la abre.</string>
     <string name="recovery_not_saved_body">Aún no confirmaste que guardaste tu kit. Genera uno nuevo y guárdalo para no perder el acceso.</string>
     <string name="recovery_rotate_title">¿Generar un nuevo código?</string>
-    <string name="recovery_rotate_body_saved">Tu código actual dejará de funcionar y tendrás que guardar el kit nuevo.</string>
-    <string name="recovery_rotate_body_unsaved">Bento creará un código nuevo para tu kit y cualquier código anterior dejará de funcionar.</string>
+    <string name="recovery_rotate_body_saved">Tu código actual dejará de funcionar y tendrás que guardar el kit nuevo. También cambian las claves de tu nube y de tus espacios compartidos; tus otros equipos se actualizan solos.</string>
+    <string name="recovery_rotate_body_unsaved">Bento creará un código nuevo para tu kit y cualquier código anterior dejará de funcionar. También cambian las claves de tu nube y de tus espacios compartidos; tus otros equipos se actualizan solos.</string>
     <string name="recovery_rotate_confirm">Generar código</string>
     <string name="recovery_rotate_failed">No se pudo generar un código nuevo. Inténtalo otra vez.</string>
     <string name="recovery_verify_title">Verificar código</string>

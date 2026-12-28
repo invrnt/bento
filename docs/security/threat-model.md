@@ -149,9 +149,11 @@ new key epoch, granted only to the remaining devices, with a new recovery code.
 They get nothing without access to your Telegram account: the kit only unwraps a copy of the keyring that lives
 in Telegram. With account access, they get everything.
 
-Generating a new kit makes the old code useless only once the old header message is gone. Deletion is best effort,
-and the keys themselves are **not** rotated by a new kit. If a kit may have been exposed together with account
-access, rotating keys (today: by removing a device) is the stronger response.
+Generating a new kit rotates the keys, as removing a device does but with nobody removed: a new vault key epoch is
+granted to every active device, this person's member keys are renewed in every shared space, and the new header is
+wrapped by the new code only. The old code still opens a copy of an old header that survived (deletion is best
+effort), but that copy holds only the old epochs: nothing written after the new kit. Old data is not re-encrypted, so
+a kit exposed together with account access still reveals what was stored before it was replaced.
 
 ### 8. A current device or key holder acting maliciously
 

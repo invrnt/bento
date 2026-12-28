@@ -672,6 +672,7 @@ pub struct MemoryVault {
     pub installed: Mutex<Vec<(VaultLayout, VaultKeyring)>>,
     account: Option<Arc<StubAccount>>,
     fail_header: AtomicBool,
+    reads_header: AtomicBool,
     last_header: Mutex<Option<VaultHeader>>,
     install_open: watch::Sender<bool>,
 }
@@ -689,6 +690,7 @@ impl MemoryVault {
             installed: Mutex::new(Vec::new()),
             account,
             fail_header: AtomicBool::new(false),
+            reads_header: AtomicBool::new(false),
             last_header: Mutex::new(None),
             install_open: watch::channel(true).0,
         }
@@ -713,6 +715,25 @@ impl MemoryVault {
 
     pub fn fail_header_update(&self, fail: bool) {
         self.fail_header.store(fail, Ordering::SeqCst);
+    }
+
+    /// From now on `read_header` returns the last published header while it is at the current epoch, starting with
+    /// one published here (otherwise it always returns `None`).
+    pub fn pin_header(&self) {
+        let keyring = self.keyring().expect("a keyring to pin a header with");
+        let crypto = FakeVaultCrypto;
+        *self.last_header.lock() = Some(VaultHeader {
+            vault_id: LAYOUT_VAULT_ID.to_owned(),
+            created_at: Utc::now(),
+            layout: layout(),
+            current_epoch: keyring.current_epoch,
+            recovery: crypto
+                .wrap_for_recovery(&keyring, &crypto.generate_recovery_code())
+                .unwrap(),
+            snapshot: None,
+            mac: Some("old".to_owned()),
+        });
+        self.reads_header.store(true, Ordering::SeqCst);
     }
 
     pub fn last_header(&self) -> Option<VaultHeader> {
@@ -776,7 +797,11 @@ impl VaultSessionPort for MemoryVault {
     }
 
     async fn read_header(&self) -> Result<Option<VaultHeader>, DomainError> {
-        Ok(None)
+        if !self.reads_header.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        let epoch = self.keyring().map(|keyring| keyring.current_epoch);
+        Ok(self.last_header().filter(|header| Some(header.current_epoch) == epoch))
     }
 
     async fn update_header(&self, mutate: HeaderMutation<'_>) -> Result<VaultHeader, DomainError> {
