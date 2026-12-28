@@ -148,20 +148,21 @@
     <string name="pairing_platform_android">Android</string>
     <string name="pairing_platform_other">Other device</string>
     <string name="pairing_host_number_title">Is it you signing in on “%1$s”?</string>
-    <string name="pairing_host_number_body">Tap the number you see on that computer’s screen.</string>
-    <string name="pairing_host_number_choose">Pick %1$s</string>
+    <string name="pairing_host_number_body">Type the number you see on that computer’s screen.</string>
+    <string name="pairing_host_number_field">Two-digit number</string>
+    <string name="pairing_host_number_approve">Approve</string>
     <string name="pairing_host_number_not_me">It wasn’t me</string>
     <string name="pairing_host_number_warning">Bento will never ask you for this number. If someone reads it to you by phone or chat, it’s a scam: tap “It wasn’t me”.</string>
     <string name="pairing_host_number_auth_title">Confirm it’s you</string>
     <string name="pairing_host_number_auth_subtitle">You’re giving “%1$s” access to your cloud.</string>
-    <string name="pairing_number_title">Tap this number on your other device</string>
-    <string name="pairing_number_body">Open Bento on your computer or another device where you already use it. It will ask if it’s you: tap the number you see here.</string>
+    <string name="pairing_number_title">Type this number on your other device</string>
+    <string name="pairing_number_body">Open Bento on your computer or another device where you already use it. It will ask if it’s you: type the number you see here.</string>
     <string name="pairing_number_label">Number to confirm: %1$s</string>
     <string name="pairing_number_waiting">Waiting for you to confirm…</string>
     <string name="pairing_number_emojis">Does your other device show emojis?</string>
     <string name="pairing_number_approved_title">Was it you?</string>
-    <string name="pairing_number_approved_body">Your other device approved the sign-in. Confirm only if you just tapped %1$s there; if not, someone else answered.</string>
+    <string name="pairing_number_approved_body">Your other device approved the sign-in. Confirm only if you just typed %1$s there; if not, someone else answered.</string>
     <string name="pairing_number_yes">Yes, it was me</string>
     <string name="pairing_number_no">It wasn’t me</string>
-    <string name="pairing_problem_number_mismatch">A different number was picked, so nothing was shared. If it was you, try again and tap the number shown on the new device.</string>
+    <string name="pairing_problem_number_mismatch">That wasn’t the number, so nothing was shared. If it was you, try again from the new device. To sign in with your phone again, wait 15 minutes or use the QR code.</string>
 </resources>

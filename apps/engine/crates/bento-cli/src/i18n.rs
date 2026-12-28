@@ -675,7 +675,7 @@ pub static ES: &[(&str, &str)] = &[
     ("pair.sas_question", "¿Coinciden los emojis?"),
     (
         "pair.number_host",
-        "El dispositivo nuevo muestra uno de estos números:  {choices}",
+        "El dispositivo nuevo muestra un número de dos cifras.",
     ),
     (
         "pair.number_question",
@@ -683,9 +683,9 @@ pub static ES: &[(&str, &str)] = &[
     ),
     (
         "pair.number_guest",
-        "Tu otro dispositivo te pedirá elegir un número: elige {number}  (emojis: {sas})",
+        "Tu otro dispositivo te pedirá un número: escribe {number}  (emojis: {sas})",
     ),
-    ("pair.number_confirm", "¿Elegiste {number} en tu otro dispositivo?"),
+    ("pair.number_confirm", "¿Escribiste {number} en tu otro dispositivo?"),
     ("pair.host_done", "Listo: «{peer}» ya tiene acceso a tu nube."),
     (
         "pair.follow_hint",
@@ -1652,19 +1652,16 @@ pub static EN: &[(&str, &str)] = &[
     ("pair.sas_guest", "On your other device, confirm that you see:  {sas}"),
     ("pair.sas_fallback", "Your other device must show:  {sas}"),
     ("pair.sas_question", "Do the emojis match?"),
-    (
-        "pair.number_host",
-        "The new device shows one of these numbers:  {choices}",
-    ),
+    ("pair.number_host", "The new device shows a two-digit number."),
     (
         "pair.number_question",
         "Type the number you see on the new device (empty to refuse)",
     ),
     (
         "pair.number_guest",
-        "Your other device will ask you to pick a number: pick {number}  (emojis: {sas})",
+        "Your other device will ask for a number: type {number}  (emojis: {sas})",
     ),
-    ("pair.number_confirm", "Did you pick {number} on your other device?"),
+    ("pair.number_confirm", "Did you type {number} on your other device?"),
     ("pair.host_done", "Done: “{peer}” now has access to your cloud."),
     (
         "pair.follow_hint",

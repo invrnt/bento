@@ -17,7 +17,6 @@ use bento_ports::vault::VaultContext;
 
 use super::codec::{DEVICE_REMOVED_REASON, NUMBER_MISMATCH_REASON, generate_pairing_code, pairing_error};
 use super::core::{PairingCore, seconds};
-use super::fallback_flow::number_choices;
 use super::messages::{
     JoinRequest, MessageType, PeerMessage, VaultGrant, join_request_message, parse_peer_message, reason_message,
     simple_message, vault_grant_message,
@@ -109,7 +108,7 @@ impl PairingCore {
             let number = crypto.lock().sas_number()?;
             let mut data = session.data.lock();
             data.sas_number = Some(number);
-            data.number_choices = Some(number_choices(number));
+            data.number_entry = true;
         }
         self.set(&session, PairingState::AwaitingApproval, Some(sas))?;
 

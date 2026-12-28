@@ -637,13 +637,11 @@ async fn fallback_pairing_over_http() {
     hosting
         .call_with("POST", &format!("/api/pairing/{reviewed_id}/confirm"), None, 409)
         .await;
-    // Number confirmation: the guest shows the number, the host picks it among three.
+    // Number confirmation: the guest shows the number, the host asks for it and never shows it.
     let number = guest_view["number"].as_u64().expect("the guest shows a number");
-    assert_eq!(reviewed["number"], number);
-    let choices = reviewed["number_choices"].as_array().unwrap();
-    assert_eq!(choices.len(), 3);
-    assert!(choices.contains(&json!(number)));
-    assert!(guest_view["number_choices"].is_null());
+    assert!(reviewed["number"].is_null());
+    assert_eq!(reviewed["number_entry"], true);
+    assert_eq!(guest_view["number_entry"], false);
     hosting
         .call_with("POST", &format!("/api/pairing/requests/{item_id}/approve"), None, 400)
         .await;

@@ -135,8 +135,8 @@ impl PairingService {
         self.approve_with_number(pairing_id, None).await
     }
 
-    /// Host approval. A session that shows number choices needs the number the person picked: the right one
-    /// approves; any other refuses the request and tells the new device (`pairing_number_mismatch`).
+    /// Host approval. A session with `number_entry` needs the number the person typed from the new device's screen:
+    /// the right one approves; any other refuses the request and tells the new device (`pairing_number_mismatch`).
     pub async fn approve_with_number(&self, pairing_id: &str, number: Option<u8>) -> Result<PairingView, DomainError> {
         let core = &self.core;
         let session = core.require_session(pairing_id)?;
@@ -145,14 +145,21 @@ impl PairingService {
         }
         let expected = {
             let data = session.data.lock();
-            data.number_choices.as_ref().and(data.sas_number)
+            if data.number_entry { data.sas_number } else { None }
         };
         if let Some(expected) = expected {
             let Some(number) = number else {
-                return Err(validation_failed("Pick the number shown on the new device"));
+                return Err(validation_failed("Type the number shown on the new device"));
             };
             if number != expected {
-                session.data.lock().picked_number = Some(number);
+                let from_phone = {
+                    let mut data = session.data.lock();
+                    data.picked_number = Some(number);
+                    data.from_phone_request
+                };
+                if from_phone {
+                    core.pause_phone_requests();
+                }
                 let mut changed = session.changed.subscribe();
                 session.push(Event::Command(CommandKind::Mismatch));
                 let _ = tokio::time::timeout(seconds(core.timeouts.cleanup), changed.changed()).await;
@@ -1154,7 +1161,8 @@ mod tests {
             host_view.session.sas, guest_view.session.sas,
             "both devices show the same emojis"
         );
-        assert_eq!(host_view.session.sas_number, guest_view.session.sas_number);
+        assert_eq!(host_view.session.sas_number, None, "the host never shows the number");
+        assert!(host_view.session.number_entry);
         assert!(guest_view.session.sas_number.is_some());
 
         host.service

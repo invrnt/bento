@@ -66,7 +66,7 @@ object TrustFixtures {
         expiresAt: String = "2099-01-01T00:00:00+00:00",
         telegramQr: Boolean = false,
         number: Long? = null,
-        numberChoices: List<Long>? = null,
+        numberEntry: Boolean = false,
         hostApproved: Boolean = false
     ): String {
         val sasJson = sas?.joinToString(",", "[", "]") { "\"$it\"" } ?: "null"
@@ -78,11 +78,7 @@ object TrustFixtures {
             """"link":$link,"web_link":null,"qr":${if (code != null) QR else "null"},""" +
             """"expires_at":"$expiresAt","peer":$peerJson,"sas":$sasJson,""" +
             """"telegram_qr":${if (telegramQr) QR else "null"},"error":$err,"vault":$vaultJson,""" +
-            """"number":${number ?: "null"},"number_choices":${numberChoices?.joinToString(
-                ",",
-                "[",
-                "]"
-            ) ?: "null"},""" +
+            """"number":${number ?: "null"},"number_entry":$numberEntry,""" +
             """"host_approved":$hostApproved}"""
     }
 

@@ -5,10 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.PairingResponse
 import dev.bento.designsystem.theme.BentoTheme
@@ -224,16 +228,10 @@ class PairingUiTest {
     }
 
     @Test
-    fun hostPicksTheNumberShownOnTheNewDevice() {
+    fun hostTypesTheNumberShownOnTheNewDevice() {
         val picks = mutableListOf<Long>()
         val pairing = p(
-            TrustFixtures.pairing(
-                "awaiting_approval",
-                role = "host",
-                transport = "telegram",
-                number = 47,
-                numberChoices = listOf(12, 47, 83)
-            )
+            TrustFixtures.pairing("awaiting_approval", role = "host", transport = "telegram", numberEntry = true)
         )
         compose.setContent {
             BentoTheme {
@@ -248,9 +246,13 @@ class PairingUiTest {
         }
         compose.onNodeWithText("¿Eres tú entrando en «Portátil de Ana", substring = true).assertExists()
         compose.onNodeWithText("No fui yo").assertExists()
-        compose.onNodeWithContentDescription("Elegir 47").performClick()
-        compose.onNodeWithContentDescription("Elegir 83").performClick()
-        assertEquals(listOf(47L, 83L), picks)
+        val field = compose.onNodeWithTag("pairing-number-entry")
+        field.performTextInput("4")
+        compose.onNodeWithText("Aprobar").assertIsNotEnabled()
+        field.performTextInput("x7")
+        field.assertTextEquals("47")
+        compose.onNodeWithText("Aprobar").performClick()
+        assertEquals(listOf(47L), picks)
     }
 
     @Test
@@ -265,7 +267,7 @@ class PairingUiTest {
                 )
             }
         }
-        compose.onNodeWithText("Se eligió otro número", substring = true).assertExists()
+        compose.onNodeWithText("Ese no era el número", substring = true).assertExists()
     }
 
     @Test

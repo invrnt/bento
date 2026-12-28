@@ -67,7 +67,7 @@ export function usePairingRequestReview(
       .finally(() => setLoading(false));
   }, [client, request.id]);
 
-  /** `number`: the one the person tapped, when the review asks to pick the new device's number. */
+  /** `number`: the one the person typed, when the review asks for the new device's number. */
   async function decide(approve: boolean, number?: number) {
     setActing(approve ? "approve" : "reject");
     setFailure(null);

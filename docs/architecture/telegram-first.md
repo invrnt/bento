@@ -261,7 +261,7 @@ Everyone with write access to the Sync channel can take part: Telegram itself, a
 6. After the confirmation the guest opens only grants whose AES-GCM verifies under the grant key of the confirmed offer (anyone with channel access can post a grant, so the others are ignored), then checks that the pinned header is at the granted keyring's current epoch (`header.current_epoch == keyring.current_epoch`; a removed device can MAC and pin older-epoch headers), that the keyring MACs it, and that it still names the same layout and `created_at` it showed, and installs. Requests expire after 15 minutes; the guest deletes its own pairing messages after completion.
 7. Edited pairing messages (request, offer, reveal, grant, reject) are ignored by host and guest: Bento never edits them, and an edit could swap an offer's key after the guest compared emojis.
 
-Number confirmation ("Aprobar desde mi teléfono"). Current guests send `confirm: "number"` in the request. Both sides then also derive a two-digit number, `10 + (u64_be(HKDF(X25519(eph_host, eph_guest), salt = the step-4 transcript hash, info = "bento/v1/pairing/fallback-number", length = 8)) mod 90)`. The guest shows only the number; the host shows it among two random decoys and the person taps the one on the new device's screen (Android asks for the screen lock or fingerprint first). The right number posts the grant as in step 5; a wrong one posts `pair_reject {reason: "number_mismatch"}`, and both sides end `failed` with `pairing_number_mismatch`, so a second guess needs a new request. The guest learns of the approval when a grant opens under the answered offer's key (`host_approved`) and still asks "¿Fuiste tú?" before installing it, which keeps step 5's guarantee that the guest confirms itself: an attacker who intercepts the request (Telegram, or a removed device that still has a session) would have to make the person tap a number they cannot see, 1 in 90 per attempt, and every failed attempt is visible as a rejected request. A person tapping blindly picks right 1 time in 3, which is why the host screen warns that Bento never asks for the number and the request starts only on the new device. Hosts without number support ignore `confirm` and review with emojis; the guest keeps the emojis one tap away for them.
+Number confirmation ("Aprobar desde mi teléfono"). Current guests send `confirm: "number"` in the request. Both sides then also derive a two-digit number, `10 + (u64_be(HKDF(X25519(eph_host, eph_guest), salt = the step-4 transcript hash, info = "bento/v1/pairing/fallback-number", length = 8)) mod 90)`. The guest shows the number; the host never shows it: the person reads it on the new device's screen and types it on the host (Android asks for the screen lock or fingerprint first). The right number posts the grant as in step 5; a wrong one posts `pair_reject {reason: "number_mismatch"}`, and both sides end `failed` with `pairing_number_mismatch`, so a second guess needs a new request. The guest learns of the approval when a grant opens under the answered offer's key (`host_approved`) and still asks "¿Fuiste tú?" before installing it, which keeps step 5's guarantee that the guest confirms itself: an attacker who intercepts the request (Telegram, or a removed device that still has a session) would have to make the person type a number they cannot see, 1 in 90 per attempt, and every failed attempt is visible as a rejected request. The host screen also warns that Bento never asks for the number, and the request starts only on the new device. Hosts without number support ignore `confirm` and review with emojis; the guest keeps the emojis one tap away for them.
 
 Host-side signals:
 
@@ -271,10 +271,6 @@ Host-side signals:
 Why the relay flow stays host-confirmed only: SPAKE2 with the 40-bit code that the host displays and the user types authenticates both ends, and a wrong guess burns the code, so a guest that completes key confirmation already knows it reached the device that showed the code. Its SAS is a secondary check for the host.
 
 ### Phone sign-in ("Entrar con mi teléfono")
-
-> Turned off in the apps for now (`PHONE_MAILBOX_ENABLED` in `bento-http`, `PHONE_MAILBOX_SIGN_IN` in the web client,
-> `PhonePush.enabled` on Android): devices neither register in nor read mailboxes, and "Entrar con mi teléfono" goes
-> through the Sync-channel request after connecting Telegram. This section describes the protocol as built.
 
 The new device asks only for the Telegram phone number; the account's other devices get a push "¿Estás entrando en
 Bento?" and the person taps the number shown on the new screen. It reuses the reverse relay flow, so nothing new is
@@ -292,8 +288,8 @@ trusted: SPAKE2 still authenticates both ends, and the mailbox only carries the 
    own account's number; each becomes a host request with id `phone_…` and the usual `pairing_request` notification.
 4. **Review.** "Revisar" joins the room as host (`/pairing/add-device` with number confirmation). Both sides derive a
    two-digit number from the SPAKE2 key, `10 + (u64_be(HKDF(K, info = "bento/v1/pairing/number", length = 8)) mod
-   90)`. The new device shows it; the host shows it among two decoys and the person taps it (Android asks for the screen
-   lock first). A wrong number sends a rejection with `number_mismatch` and both sides end `failed` with
+   90)`. The new device shows it; the host never does, and the person types it there (Android asks for the screen lock
+   first). A wrong number sends a rejection with `number_mismatch` and both sides end `failed` with
    `pairing_number_mismatch`.
 5. **Telegram.** The host signs the new device in through its login token as in step 6 of the relay flow. Before it
    installs anything the new device checks that the signed-in account's number is the one typed; otherwise it signs out
@@ -302,9 +298,10 @@ trusted: SPAKE2 still authenticates both ends, and the mailbox only carries the 
 Without a mailbox (relay down or too old: `503 pairing_relay_unavailable`) the new device falls back to connecting
 Telegram itself and the Sync-channel request with number confirmation.
 
-Threats: anyone who knows a number can send its devices a request, which is why the request starts only on the new
-device, the host screen warns that Bento never asks for the number, and each wrong tap ends the request (1 in 3 for a
-blind tap, a visible rejected request every time). The relay sees a 16-bit bucket shared by many accounts, request
+Threats: anyone who knows a number can send its devices a request. Approving needs the number on the new device's
+screen, typed (1 in 90 blind); the host screen warns that Bento never asks for the number; and a wrong number or "No fui
+yo" ends the request and makes that device ignore phone requests for 15 minutes (`PHONE_PAUSE_SECONDS`), so repeated
+requests cannot wear the person down. Codes, QR and the Sync-channel request keep working meanwhile. The relay sees a 16-bit bucket shared by many accounts, request
 times and push addresses; an operator who reads its storage could try the bucket's numbers against a sealed request
 (slowed by PBKDF2, 200 000 iterations, and bounded by the 10-minute lifetime), and would gain only a pairing code that
 still needs the person's tap. This is the one place where the relay keeps data longer than a pairing: push addresses

@@ -2642,7 +2642,7 @@
         "type": "object"
       },
       "PairingApproveRequest": {
-        "description": "The number the person picked. Required when the session shows number_choices; a wrong one refuses the request (pairing_number_mismatch).",
+        "description": "The number the person picked. Required when the session shows number_entry; a wrong one refuses the request (pairing_number_mismatch).",
         "properties": {
           "number": {
             "anyOf": [
@@ -2830,24 +2830,14 @@
               }
             ],
             "default": null,
-            "description": "Sync-channel pairing with number confirmation: the number the new device shows (guest) or the one to find among number_choices (host).",
+            "description": "Guest only, with number confirmation: the number the new device shows. The host never gets it.",
             "title": "Number"
           },
-          "number_choices": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "integer"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Host only: the number and two decoys, in the order to show them. Approving needs the picked number.",
-            "title": "Number Choices"
+          "number_entry": {
+            "default": false,
+            "description": "Host only: approving needs {number}, typed by the person from the new device's screen; a wrong one refuses the request.",
+            "title": "Number Entry",
+            "type": "boolean"
           },
           "peer": {
             "anyOf": [

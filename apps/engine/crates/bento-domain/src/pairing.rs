@@ -259,12 +259,12 @@ pub struct PairingSession {
     #[serde(default)]
     pub vault: Option<PairingVaultInfo>,
     /// Sync-channel pairing with number confirmation: the two-digit number both devices derive from the exchange.
-    /// The guest shows it; the host asks the person to pick it among `number_choices`.
+    /// The guest shows it; the host never does: the person types it there (`number_entry`).
     #[serde(default)]
     pub sas_number: Option<u8>,
-    /// Host only: `sas_number` and two decoys, in random order.
+    /// Host only: approving needs the number shown on the new device, typed by the person.
     #[serde(default)]
-    pub number_choices: Option<Vec<u8>>,
+    pub number_entry: bool,
     /// Guest only: a grant from the device behind `sas_number` arrived; the person still confirms it was them.
     #[serde(default)]
     pub host_approved: bool,
@@ -295,7 +295,7 @@ impl PairingSession {
             error_code: None,
             vault: None,
             sas_number: None,
-            number_choices: None,
+            number_entry: false,
             host_approved: false,
             via_phone: false,
         }

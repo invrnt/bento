@@ -571,13 +571,9 @@ impl PairingDevice {
     }
 }
 
-/// The number the host's review derived for a Sync-channel request (what the person reads on the new device).
-async fn number_of(host: &PairingDevice, request_id: &str) -> Option<u8> {
-    host.pairing
-        .review_request(request_id)
-        .await
-        .ok()
-        .and_then(|view| view.session.sas_number)
+/// The number the new device shows (what the person reads there and types on the host).
+async fn number_of(guest: &PairingDevice, guest_id: &str) -> Option<u8> {
+    guest.get(guest_id).await.session.sas_number
 }
 
 fn make_pairing_device(root: &Path, name: &str, options: DeviceOptions) -> PairingDevice {
@@ -825,15 +821,12 @@ async fn fallback_pairing_end_to_end() {
         );
         assert_eq!(reviewed.session.vault, None, "only the guest shows vault details");
 
-        // Number confirmation: the guest shows the number, the host offers it among three choices.
+        // Number confirmation: the guest shows the number, the host asks for it and never shows it.
         let number = guest_view.session.sas_number.expect("the guest shows a number");
         assert!((10..=99).contains(&number));
-        assert_eq!(reviewed.session.sas_number, Some(number));
-        let choices = reviewed.session.number_choices.clone().expect("the host shows choices");
-        assert_eq!(choices.len(), 3);
-        assert!(choices.contains(&number));
-        assert_eq!(choices.iter().collect::<std::collections::HashSet<_>>().len(), 3);
-        assert_eq!(guest_view.session.number_choices, None, "only the host shows choices");
+        assert_eq!(reviewed.session.sas_number, None, "the host never shows the number");
+        assert!(reviewed.session.number_entry, "the host asks for the number");
+        assert!(!guest_view.session.number_entry, "only the host asks for it");
         let missing = host.pairing.approve_request(&requests[0].id, None).await.unwrap_err();
         assert_eq!(missing.code, "validation_failed");
         assert!(!guest_view.session.host_approved);
@@ -898,15 +891,14 @@ async fn fallback_wrong_number_refuses_the_request() {
         let requests = host.pairing.list_requests().await.unwrap();
         let reviewed = host.pairing.review_request(&requests[0].id).await.unwrap();
         assert_eq!(reviewed.session.state, PairingState::AwaitingApproval);
-        let number = reviewed.session.sas_number.unwrap();
-        let wrong = reviewed
+        assert!(reviewed.session.number_entry);
+        let number = guest
+            .wait_for(&guest_id, PairingState::AwaitingApproval)
+            .await
             .session
-            .number_choices
-            .clone()
-            .unwrap()
-            .into_iter()
-            .find(|choice| *choice != number)
+            .sas_number
             .unwrap();
+        let wrong = if number == 99 { 98 } else { number + 1 };
 
         let refused = host
             .pairing
@@ -1109,7 +1101,7 @@ async fn guest_ignores_a_grant_forged_by_a_channel_writer() {
             .await
             .unwrap();
         host.pairing
-            .approve_with_number(&reviewed.session.id, reviewed.session.sas_number)
+            .approve_with_number(&reviewed.session.id, number_of(&guest, &guest_id).await)
             .await
             .unwrap();
         guest.wait_for(&guest_id, PairingState::Completed).await;
@@ -1281,7 +1273,7 @@ async fn guest_may_confirm_before_the_host_approves() {
         assert_eq!(guest.get(&guest_id).await.session.state, PairingState::Approving);
 
         host.pairing
-            .approve_request(&requests[0].id, number_of(&host, &requests[0].id).await)
+            .approve_request(&requests[0].id, number_of(&guest, &guest_id).await)
             .await
             .unwrap();
         guest.wait_for(&guest_id, PairingState::Completed).await;
@@ -1372,7 +1364,7 @@ async fn guest_refuses_a_grant_whose_keyring_is_newer_than_the_pinned_header() {
         host.pairing.review_request(&requests[0].id).await.unwrap();
         guest.wait_for(&guest_id, PairingState::AwaitingApproval).await;
         host.pairing
-            .approve_request(&requests[0].id, number_of(&host, &requests[0].id).await)
+            .approve_request(&requests[0].id, number_of(&guest, &guest_id).await)
             .await
             .unwrap();
         guest.pairing.confirm(&guest_id).await.unwrap();
@@ -2015,11 +2007,9 @@ async fn reviewed(host: &PairingDevice, guest: &PairingDevice, guest_id: &str) -
     let number = guest_view.session.sas_number.expect("the guest shows a number");
     assert!((10..=99).contains(&number));
     assert!(guest_view.session.via_phone);
-    assert_eq!(guest_view.session.number_choices, None);
-    assert_eq!(host_view.session.sas_number, Some(number));
-    let choices = host_view.session.number_choices.clone().expect("three choices");
-    assert_eq!(choices.len(), 3);
-    assert!(choices.contains(&number));
+    assert!(!guest_view.session.number_entry);
+    assert_eq!(host_view.session.sas_number, None, "the host never shows the number");
+    assert!(host_view.session.number_entry, "the host asks for the number");
     // The approve-by-request route reaches the reviewed session.
     assert_eq!(
         host.pairing.approve_request(&request_id, None).await.unwrap_err().code,
@@ -2081,6 +2071,11 @@ async fn phone_sign_in_wrong_number_refuses_both_sides() {
         );
         assert!(!guest.runtime.account.status().await.unwrap().authorized());
         assert_eq!(guest.vault.status().await.unwrap().state, VaultState::SignedOut);
+
+        // A wrong number pauses phone requests on that device: someone who only knows the number cannot retry.
+        guest.pairing.sign_in_with_phone(ACCOUNT_PHONE).await.unwrap();
+        let requests = host.pairing.wake_for_phone_requests().await.unwrap();
+        assert!(requests.iter().all(|request| !request.id.starts_with("phone_")));
     })
     .await;
 }
@@ -2141,6 +2136,10 @@ async fn phone_request_can_be_dismissed_before_review() {
             host.pairing.review_request(&request_id).await.unwrap_err().code,
             "pairing_request_not_found"
         );
+        // "It wasn't me" pauses phone requests on that device too.
+        guest.pairing.sign_in_with_phone(ACCOUNT_PHONE).await.unwrap();
+        let requests = host.pairing.wake_for_phone_requests().await.unwrap();
+        assert!(requests.iter().all(|request| !request.id.starts_with("phone_")));
     })
     .await;
 }

@@ -3,6 +3,7 @@ package dev.bento.feature.pairing
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -164,7 +165,7 @@ fun PairingRequestContent(
         )
     }
     val blocking = setOf(PairingProblem.RequestTaken, PairingProblem.DeviceRemoved, PairingProblem.NumberMismatch)
-    val choices = pairing?.numberChoices
+    val entry = rememberTextFieldState()
     when {
         state.loading -> SetupScaffold(
             title = stringResource(StringsR.string.pairing_request_review_title),
@@ -218,12 +219,21 @@ fun PairingRequestContent(
             modifier = modifier
         ) { StatusLine(stringResource(StringsR.string.pairing_host_approving, name)) }
 
-        choices != null && pairing.state == "awaiting_approval" -> SetupScaffold(
+        pairing?.numberEntry == true && pairing.state == "awaiting_approval" -> SetupScaffold(
             title = stringResource(StringsR.string.pairing_host_number_title, name),
             body = stringResource(StringsR.string.pairing_host_number_body),
             onBack = onClose,
             modifier = modifier,
             actions = {
+                BentoButton(
+                    stringResource(StringsR.string.pairing_host_number_approve),
+                    { onPickNumber(entry.text.toString().toLong()) },
+                    Modifier.fillMaxWidth(),
+                    variant = BentoButtonVariant.Primary,
+                    size = BentoButtonSize.Large,
+                    loading = state.acting,
+                    enabled = entry.text.length == 2
+                )
                 BentoButton(
                     stringResource(StringsR.string.pairing_host_number_not_me),
                     onReject,
@@ -233,7 +243,7 @@ fun PairingRequestContent(
                 )
             }
         ) {
-            PairingNumberChoices(choices, enabled = !state.acting, onPick = onPickNumber)
+            PairingNumberEntry(entry, enabled = !state.acting, onSubmit = { onPickNumber(entry.text.toString().toLong()) })
             Spacer(Modifier.height(16.dp))
             Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.pairing_host_number_warning))
             if (state.problem != null) {

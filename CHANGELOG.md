@@ -15,6 +15,18 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**, **Android**, **Relay**: sign in with your phone. A new computer asks only for your Telegram number;
+  your phone gets "Are you signing in to Bento?" as a push (UnifiedPush, or Firebase Cloud Messaging) and you type the
+  number the computer shows. The relay keeps each request encrypted for 10 minutes in a mailbox shared by many numbers.
+
+### Changed
+
+- **Desktop**, **Android**, **CLI**: approving a new device with a number now means typing the two-digit number the
+  new device shows, instead of picking it. After a wrong number or "It wasn't me" on a phone sign-in, that device
+  ignores phone sign-ins for 15 minutes; codes and QR keep working.
+
 ## [0.7.1] - 2026-12-27
 
 ### Added

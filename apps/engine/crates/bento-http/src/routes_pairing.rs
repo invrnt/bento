@@ -46,10 +46,6 @@ use crate::routes_system::support::{
 
 // Composition ----------------------------------------------------------------------------------
 
-/// Sign-in with my phone through relay mailboxes. Off: devices neither register in nor read their number's mailbox,
-/// and "Sign in with my phone" falls back to signing in to Telegram first and asking over the Sync channel.
-const PHONE_MAILBOX_ENABLED: bool = false;
-
 fn live_services() -> &'static Mutex<Vec<Weak<PairingService>>> {
     static LIVE: OnceLock<Mutex<Vec<Weak<PairingService>>>> = OnceLock::new();
     LIVE.get_or_init(|| Mutex::new(Vec::new()))
@@ -106,7 +102,7 @@ pub fn build_pairing_components(state: &AppState) -> Result<PairingComponents, D
         timeouts: None,
         clock: None,
         notifier: Some(services.notifier.clone()),
-        phone: PHONE_MAILBOX_ENABLED.then(|| PhoneDeps {
+        phone: Some(PhoneDeps {
             mailbox: Arc::new(HttpPhoneMailbox::new(&settings.relay_url)),
             crypto: Arc::new(PhoneMailboxCrypto::new()),
             key_store: key_store.clone(),
@@ -239,10 +235,10 @@ pub struct PairingResponse {
     pub telegram_qr: Option<QrMatrix>,
     pub error: Option<PairingErrorResponse>,
     pub vault: Option<PairingVaultResponse>,
-    /// Sync-channel pairing with number confirmation: the number to show (guest) or to find (host).
+    /// Guest only, with number confirmation: the number to show. The host never gets it.
     pub number: Option<u8>,
-    /// Host only: the number and two decoys, in the order to show them.
-    pub number_choices: Option<Vec<u8>>,
+    /// Host only: approving needs `{number}`, typed by the person from the new device's screen.
+    pub number_entry: bool,
     /// Guest only: the other device approved; the person confirms here that it was them.
     pub host_approved: bool,
     /// Guest only: started from "Sign in with my phone".
@@ -279,7 +275,7 @@ pub struct PhoneRegistrationResponse {
     pub push: bool,
 }
 
-/// Optional body of the approve routes: the number the person picked, required when the session shows choices.
+/// Optional body of the approve routes: the number the person typed, required when the session shows `number_entry`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct PairingApproveRequest {
     #[serde(default)]
@@ -591,7 +587,7 @@ pub fn pairing_response(view: &PairingView, site_url: &str) -> PairingResponse {
             devices_count: vault.devices_count,
         }),
         number: session.sas_number,
-        number_choices: session.number_choices.clone(),
+        number_entry: session.number_entry,
         host_approved: session.host_approved,
         via_phone: session.via_phone,
     }

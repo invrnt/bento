@@ -27,7 +27,7 @@ export function JoinCodeStep({
   onCodeChange: (value: string) => void;
   onJoin: () => void;
   onNoDevice: () => void;
-  /** "Aprobar desde mi teléfono": connect Telegram here, then tap a number on the other device. */
+  /** "Aprobar desde mi teléfono": connect Telegram here, then type its number on the other device. */
   onPhoneApproval?: () => void;
   onShowCode: () => void;
   problem: PairingProblem | null;

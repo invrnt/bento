@@ -21,9 +21,6 @@ import { usePairingSession } from "../usePairingSession";
 import type { JoinMode, JoinStep } from "./joinFlow";
 import { firstJoinStep, reachedBootstrap, retryStep, shownCodeScanned, stepAfterSignIn } from "./joinFlow";
 
-/** Sign-in with only the Telegram number, through relay mailboxes. Off: the engine has it off too. */
-const PHONE_MAILBOX_SIGN_IN = false;
-
 export type JoinFlowOptions = {
   alreadyMember: boolean;
   client: ApiClient;
@@ -177,15 +174,8 @@ export function useJoinFlow({
     }
   }
 
-  /**
-   * "Entrar con mi teléfono": connect Telegram here, then the other devices approve with a number. With
-   * PHONE_MAILBOX_SIGN_IN it asks for the Telegram number instead and reaches them through the relay.
-   */
+  /** "Entrar con mi teléfono": ask for the Telegram number; its devices approve with a number. */
   function approveFromPhone() {
-    if (!PHONE_MAILBOX_SIGN_IN) {
-      approveAfterTelegram();
-      return;
-    }
     setPhoneProblem(null);
     leavePairing("phone");
   }
@@ -196,7 +186,7 @@ export function useJoinFlow({
     leavePairing("signin");
   }
 
-  /** The devices of this number get a request; this device then shows the number to tap there. */
+  /** The devices of this number get a request; this device then shows the number to type there. */
   async function signInPhone(phone: string) {
     if (phoneSending) return;
     setPhoneSending(true);
