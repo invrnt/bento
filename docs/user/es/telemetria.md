@@ -34,7 +34,7 @@ Un envío típico se ve así:
   "schema": 1,
   "install": "3f0c…64 caracteres…9a1e",
   "day": "2027-01-10",
-  "app_version": "0.7.0",
+  "app_version": "0.8.0",
   "channel": "stable",
   "platform": "windows",
   "runtime": "desktop",
