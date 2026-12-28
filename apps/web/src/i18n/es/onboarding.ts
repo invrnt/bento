@@ -425,7 +425,8 @@ export const esOnboarding = {
   "recovery.rotate.bodySaved": "Tu código actual dejará de funcionar. Tendrás que guardar el nuevo kit.",
   "recovery.rotate.bodyUnsaved":
     "Bento creará un código nuevo para tu kit. Cualquier código anterior dejará de funcionar.",
-  "recovery.rotate.note": "También cambian las claves de tu bóveda y de tus espacios compartidos; tus otros equipos se actualizan solos. El código solo se muestra una vez: ten a mano dónde guardarlo.",
+  "recovery.rotate.note":
+    "También cambian las claves de tu bóveda y de tus espacios compartidos; tus otros equipos se actualizan solos. El código solo se muestra una vez: ten a mano dónde guardarlo.",
   "recovery.rotate.confirm": "Generar código",
   "recovery.rotate.failed": "No se pudo generar un código nuevo. Inténtalo otra vez.",
   "recovery.kit.title": "Guarda tu kit de recuperación",
