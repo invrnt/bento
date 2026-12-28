@@ -81,7 +81,7 @@ class PhonePush(
     private val playServices: PlayServices
 ) {
     fun start() {
-        if (!enabled) return
+        if (!ENABLED) return
         if (useUnifiedPush()) return
         val firebase = settings.firebase ?: return
         if (playServices.status() != PlayServicesStatus.Available) return
@@ -103,7 +103,7 @@ class PhonePush(
 
     companion object {
         /** Off while sign-in through relay mailboxes is off in the engine: nothing to be woken up for. */
-        internal val enabled = false
+        const val ENABLED = false
     }
 
     /** Only a distributor that needs no choice: a picker would interrupt whatever the person opened the app for. */
