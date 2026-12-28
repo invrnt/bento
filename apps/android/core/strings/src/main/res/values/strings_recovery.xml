@@ -19,10 +19,13 @@
     <string name="recovery_pdf_failed">No se pudo guardar el PDF. Inténtalo otra vez.</string>
     <string name="recovery_print_failed">No se pudo abrir la impresión. Guarda el PDF en su lugar.</string>
     <string name="recovery_keep_safe">Guárdalo fuera de este teléfono. Cualquiera que tenga tu Telegram y este código puede abrir tu nube.</string>
-    <string name="recovery_confirm_label">Último grupo del código</string>
-    <string name="recovery_confirm_hint">Escríbelo para confirmar que guardaste el kit.</string>
+    <string name="recovery_confirm_saved">Ya lo guardé</string>
+    <string name="recovery_confirm_intro">Escribe el código desde donde lo guardaste: el papel, el PDF o tu gestor de contraseñas. Así sabemos que está bien copiado antes de que lo necesites.</string>
+    <string name="recovery_confirm_hint">Escribe los 36 caracteres, tal como los guardaste.</string>
+    <string name="recovery_confirm_back">Ver el código otra vez</string>
     <string name="recovery_confirm_submit">Confirmar</string>
-    <string name="recovery_confirm_mismatch">Ese grupo no coincide. Revisa el último grupo del código.</string>
+    <string name="recovery_confirm_mismatch_group">El grupo %1$d no coincide con el de tu kit. Revísalo.</string>
+    <string name="recovery_confirm_mismatch">Ese código no coincide con el de tu kit. Revisa cada grupo.</string>
     <string name="recovery_confirm_failed">No se pudo confirmar. Inténtalo otra vez.</string>
     <string name="recovery_later">Más tarde</string>
 

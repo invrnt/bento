@@ -36,13 +36,18 @@ export function isCompleteRecoveryCode(value: string): boolean {
   return normalizeRecoveryInput(value).length === recoveryCodeLength;
 }
 
-export function lastRecoveryGroup(code: string): string {
-  return recoveryGroups(code).at(-1) ?? "";
+/** Whether `typed` is the whole of `code`, ignoring case, separators and the I/L/O aliases. */
+export function matchesRecoveryCode(code: string, typed: string): boolean {
+  const expected = normalizeRecoveryInput(code);
+  return expected.length > 0 && normalizeRecoveryInput(typed.replace(/^\s*bento-recovery:/i, "")) === expected;
 }
 
-export function matchesLastGroup(code: string, typed: string): boolean {
-  const expected = lastRecoveryGroup(code);
-  return expected.length > 0 && normalizeRecoveryInput(typed) === expected;
+/** 1-based number of the first group of `typed` that differs from `code`, or null when every group matches. */
+export function firstMismatchedGroup(code: string, typed: string): number | null {
+  const expected = recoveryGroups(code);
+  const actual = recoveryGroups(typed.replace(/^\s*bento-recovery:/i, ""));
+  const index = expected.findIndex((group, at) => actual[at] !== group);
+  return index < 0 ? null : index + 1;
 }
 
 /**

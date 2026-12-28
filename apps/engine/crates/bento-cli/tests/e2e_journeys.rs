@@ -72,23 +72,18 @@ async fn journey_20_first_run_qr_vault_upload_and_streaming(world: &World, story
     story.vault_id = s(&created["vault"]["vault_id"]);
     story.recovery_code = recovery_code.clone();
     assert!(attention_kinds(&a).await.contains("recovery_kit"));
-    let wrong_group = if recovery_code.ends_with("ZZZZ") {
-        "YYYY"
-    } else {
-        "ZZZZ"
-    };
+    let other_code = bento_adapters::security::vault_crypto::VaultCrypto::default().generate_recovery_code();
     let mismatch = a
         .request(
             Method::POST,
             "/vault/recovery-code/confirm",
-            Some(json!({"last_group": wrong_group})),
+            Some(json!({"recovery_code": other_code})),
             &[400],
         )
         .await;
-    assert_eq!(mismatch.json()["error"]["code"], "recovery_group_mismatch");
-    let last_group = recovery_code.rsplit('-').next().unwrap();
+    assert_eq!(mismatch.json()["error"]["code"], "recovery_code_mismatch");
     let saved = a
-        .post("/vault/recovery-code/confirm", json!({"last_group": last_group}))
+        .post("/vault/recovery-code/confirm", json!({"recovery_code": recovery_code}))
         .await;
     assert_eq!(saved["recovery_kit_saved"], true);
     assert!(!attention_kinds(&a).await.contains("recovery_kit"));

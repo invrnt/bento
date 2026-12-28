@@ -2,7 +2,6 @@ package dev.bento.trust
 
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.CreatedVaultResponse
-import dev.bento.api.generated.LastGroupRequest
 import dev.bento.api.generated.RecoveryCodeRequest
 import dev.bento.api.generated.RecoveryCodeResponse
 import dev.bento.api.generated.VaultStatusResponse
@@ -24,8 +23,9 @@ class VaultRepository @Inject constructor(private val api: BentoEndpoints) {
 
     suspend fun rotate(): RecoveryCodeResponse = api.rotateRecoveryCode()
 
-    suspend fun confirmKit(lastGroup: String): VaultStatusResponse = api.confirmRecoveryKit(
-        LastGroupRequest(lastGroup = lastGroup)
+    /** The engine marks the kit as saved only when the whole [code] opens the current kit. */
+    suspend fun confirmKit(code: String): VaultStatusResponse = api.confirmRecoveryKit(
+        RecoveryCodeRequest(recoveryCode = code)
     )
 
     suspend fun verify(code: String): Boolean = api.verifyRecoveryCode(RecoveryCodeRequest(recoveryCode = code)).valid

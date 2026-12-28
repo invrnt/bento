@@ -40,6 +40,9 @@ turns `[Unreleased]` into the dated release section.
   or `bento setup --passphrase`), so a copy of the data folder no longer opens your Bento and your Telegram. Bento
   asks for it when it starts; `bento setup` and `bento doctor` now warn when the key sits unprotected next to the
   data ([#155](https://github.com/invrnt/bento/issues/155)).
+- **Desktop**, **Android**, **CLI**: confirming a saved recovery kit now hides the code and asks for all of it back,
+  and Bento checks that it opens your cloud. Before, only the last group was asked, so a kit copied with a mistake
+  could pass and fail on the day it was needed ([#154](https://github.com/invrnt/bento/issues/154)).
 
 ## [0.7.1] - 2026-12-27
 

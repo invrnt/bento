@@ -176,7 +176,7 @@ internal suspend fun signInWithFakeCloud(api: BentoEndpoints) {
     }
     if (api.vaultStatus().state == "no_vault") {
         val created = api.createVault()
-        api.confirmRecoveryKit(dev.bento.api.generated.LastGroupRequest(created.recoveryCode.substringAfterLast('-')))
+        api.confirmRecoveryKit(dev.bento.api.generated.RecoveryCodeRequest(created.recoveryCode))
     }
 }
 

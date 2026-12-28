@@ -386,10 +386,14 @@ export const esOnboarding = {
   "recovery.pdfFailed": "No se pudo guardar el PDF. Inténtalo otra vez.",
   "recovery.keepSafe":
     "Guárdalo fuera de este equipo. Cualquiera que tenga tu Telegram y este código puede abrir tu nube.",
-  "recovery.confirm.label": "Último grupo del código",
-  "recovery.confirm.hint": "Escríbelo para confirmar que guardaste el kit.",
+  "recovery.confirm.saved": "Ya lo guardé",
+  "recovery.confirm.intro":
+    "Escribe el código desde donde lo guardaste: el papel, el PDF o tu gestor de contraseñas. Así sabemos que está bien copiado antes de que lo necesites.",
+  "recovery.confirm.hint": "Con o sin guiones. Si lo pegas, pégalo desde donde lo guardaste.",
+  "recovery.confirm.back": "Ver el código otra vez",
   "recovery.confirm.submit": "Confirmar",
-  "recovery.confirm.mismatch": "Ese grupo no coincide. Revisa el último grupo del código.",
+  "recovery.confirm.mismatchGroup": "El grupo {group} no coincide con el de tu kit. Revísalo.",
+  "recovery.confirm.mismatch": "Ese código no coincide con el de tu kit. Revisa cada grupo.",
   "recovery.confirm.failed": "No se pudo confirmar. Inténtalo otra vez.",
   "recovery.later": "Más tarde",
   "recovery.enter.label": "Código de recuperación",

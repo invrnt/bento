@@ -322,8 +322,6 @@ you to compare again.
 10. The library and the local blob cache are not encrypted by Bento; at-rest protection relies on disk encryption
     (adversary 4).
 11. The headless API without `BENTO_API_TOKEN` trusts every local process and OS user (adversary 9).
-12. Confirming a saved recovery kit only asks for its last group, so a kit copied with mistakes can pass the check
-    ([#154](https://github.com/invrnt/bento/issues/154)).
 
 ## Reporting
 

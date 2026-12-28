@@ -45,7 +45,7 @@ Error codes: `telegram_not_available` (no build credentials), `telegram_login_ex
 | POST | `/vault` | – | `{vault: VaultStatus, recovery_code: "XXXX-…"}` creates the vault on the first device |
 | POST | `/vault/unlock` | `{recovery_code}` | `VaultStatus` unlocks an existing vault on this device |
 | POST | `/vault/recovery-code` | – | `{recovery_code}` rotates the recovery code (old one stops working) |
-| POST | `/vault/recovery-code/confirm` | `{last_group}` | `VaultStatus` marks the kit as saved when the last group matches |
+| POST | `/vault/recovery-code/confirm` | `{recovery_code}` | `VaultStatus` marks the kit as saved when the whole code opens the current kit (`recovery_code_invalid` for a typo the checksum catches, `recovery_code_mismatch` for another code) |
 | POST | `/vault/recovery-code/verify` | `{recovery_code}` | `{valid: bool}` |
 
 `VaultStatus`:

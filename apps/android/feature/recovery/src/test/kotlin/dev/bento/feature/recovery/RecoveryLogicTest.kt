@@ -18,16 +18,19 @@ class RecoveryLogicTest {
     fun groupsAndLastGroup() {
         val groups = RecoveryCodes.groups(RecoveryCodes.format(code))
         assertEquals(9, groups.size)
-        assertEquals("YPRT", RecoveryCodes.lastGroup(code))
         assertEquals("K7QM-3XRA-9TQW-PEBZ-0F4H-CNDV-8GMJ-2KS6-YPRT", RecoveryCodes.format(code))
     }
 
     @Test
-    fun lastGroupMatchIsCaseAndAliasInsensitive() {
-        assertTrue(RecoveryCodes.matchesLastGroup(code, "yprt"))
-        assertTrue(RecoveryCodes.matchesLastGroup("${code.dropLast(4)}10AB", "lOab")) // l→1, O→0
-        assertFalse(RecoveryCodes.matchesLastGroup(code, "YPRX"))
-        assertFalse(RecoveryCodes.matchesLastGroup("", "YPRT"))
+    fun wholeCodeMatchIsCaseSeparatorAndAliasInsensitive() {
+        assertTrue(RecoveryCodes.matches(code, RecoveryCodes.format(code).lowercase()))
+        assertTrue(RecoveryCodes.matches("${code.dropLast(4)}10AB", "${code.dropLast(4).lowercase()} lOab")) // l→1, O→0
+        assertFalse(RecoveryCodes.matches(code, "YPRT"))
+        // A mistake before the last group, which only carries the checksum, is caught too.
+        assertFalse(RecoveryCodes.matches(code, "K7QN" + code.drop(4)))
+        assertFalse(RecoveryCodes.matches("", "YPRT"))
+        assertEquals(5, RecoveryCodes.firstMismatchedGroup(code, code.replaceRange(16, 20, "0F4X")))
+        assertNull(RecoveryCodes.firstMismatchedGroup(code, code.lowercase()))
     }
 
     @Test

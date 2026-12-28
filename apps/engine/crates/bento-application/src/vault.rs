@@ -54,9 +54,9 @@ pub const LAYOUT_KEY: &str = VAULT_LAYOUT;
 pub const CREATED_AT_KEY: &str = "vault.created_at";
 pub const OTHER_VAULTS_KEY: &str = "vault.other_vaults";
 pub const RECOVERY_KIT_SAVED_KEY: &str = "vault.recovery_kit_saved";
-pub const RECOVERY_KIT_CHECK_KEY: &str = "vault.recovery_kit_check";
-/// Nonce of the recovery wrap whose code this device showed, so a confirmation never marks a newer code.
-pub const RECOVERY_KIT_WRAP_KEY: &str = "vault.recovery_kit_wrap";
+/// Left by versions that confirmed a kit with its last group (a check of that group, and the nonce of its wrap);
+/// deleted whenever a kit is recorded.
+const LEGACY_RECOVERY_KIT_KEYS: [&str; 2] = ["vault.recovery_kit_check", "vault.recovery_kit_wrap"];
 /// Sync message id below which superseded headers of the vault were already deleted by this device.
 pub const HEADER_CLEANUP_KEY_PREFIX: &str = "vault.header_cleanup_after.";
 /// ISO time of an `install()` the sync engine has not pulled after yet (`"0"` once it has).
@@ -74,7 +74,7 @@ pub const HEADER_SCAN_PAGE: i64 = 100;
 pub const HEADER_SCAN_MAX_PAGES: usize = 50;
 pub const DELETE_CHUNK: usize = 100;
 
-pub const RECOVERY_GROUP_MISMATCH: &str = "recovery_group_mismatch";
+pub const RECOVERY_CODE_MISMATCH: &str = "recovery_code_mismatch";
 
 /// Device-local string values in `sync_state`.
 #[async_trait]
@@ -92,14 +92,14 @@ pub trait StorageBackendPreferencePort: Send + Sync {
     async fn prefer_telegram(&self) -> Result<(), DomainError>;
 }
 
-/// The last group typed does not match the newest recovery code.
+/// The code typed is well formed but does not open the newest recovery kit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("The last group does not match the newest recovery code")]
-pub struct RecoveryGroupMismatchError;
+#[error("The code does not match the newest recovery kit")]
+pub struct RecoveryCodeMismatchError;
 
-impl From<RecoveryGroupMismatchError> for DomainError {
-    fn from(error: RecoveryGroupMismatchError) -> Self {
-        DomainError::simple(RECOVERY_GROUP_MISMATCH, error.to_string())
+impl From<RecoveryCodeMismatchError> for DomainError {
+    fn from(error: RecoveryCodeMismatchError) -> Self {
+        DomainError::simple(RECOVERY_CODE_MISMATCH, error.to_string())
     }
 }
 
@@ -684,11 +684,10 @@ impl VaultService {
         *self.header_cleanup.lock() = Some(handle);
     }
 
-    /// Record the check of a recovery code this process generated elsewhere (key rotation), so the person can
-    /// confirm that kit with its last group.
-    pub async fn remember_recovery_kit(&self, recovery_code: &str, wrap: &RecoveryWrap) -> Result<(), DomainError> {
-        let context = self.require().await?;
-        self.remember_kit(&context.layout.vault_id, recovery_code, wrap).await?;
+    /// Record a recovery kit this process generated elsewhere (key rotation): it starts out as not saved.
+    pub async fn remember_recovery_kit(&self, wrap: &RecoveryWrap) -> Result<(), DomainError> {
+        self.require().await?;
+        self.remember_kit(wrap).await?;
         self.caches.lock().kit = None;
         Ok(())
     }
@@ -810,8 +809,7 @@ impl VaultService {
         };
         self.state.set_value(OTHER_VAULTS_KEY, &others.to_string()).await?;
         self.state.set_value(BOOTSTRAP_PENDING_KEY, "0").await?;
-        self.remember_kit(&keyring.vault_id, &recovery_code, &header.recovery)
-            .await?;
+        self.remember_kit(&header.recovery).await?;
         self.save_layout(&layout, &account).await?;
         self.creation_step(VaultCreationStep::Header, VaultCreationState::Done);
         self.creation_step(VaultCreationStep::Device, VaultCreationState::Running);
@@ -837,7 +835,7 @@ impl VaultService {
             .set_value(OTHER_VAULTS_KEY, &discovery.others.to_string())
             .await?;
         self.install(&layout, &keyring).await?;
-        self.remember_kit(&header.vault_id, &code, &header.recovery).await?;
+        self.remember_kit(&header.recovery).await?;
         if header.recovery.confirmed_at.is_none() {
             // Opening the vault with the code proves it was saved; tell every device. Unlock succeeded anyway.
             let confirming = self.confirming(Some(header.recovery.nonce.clone()));
@@ -864,31 +862,36 @@ impl VaultService {
             header
         })
         .await?;
-        self.remember_kit(&context.layout.vault_id, &code, &wrap).await?;
+        self.remember_kit(&wrap).await?;
         self.caches.lock().kit = None;
         Ok(code)
     }
 
-    /// Mark the kit as saved, for every device, when the person types the last group of the newest code.
+    /// Mark the kit as saved, for every device, when the person types the whole newest code back.
     ///
-    /// The mark lives in the MAC-covered header (`recovery.confirmed_at`). It is only set while the header still
-    /// carries the wrap whose code this device showed: a code rotated elsewhere in the meantime stays unconfirmed.
-    pub async fn confirm_recovery_kit(&self, last_group: &str) -> Result<VaultStatus, DomainError> {
+    /// The code must open the recovery wrap of the current header, so a kit copied down with a mistake in any group
+    /// fails here instead of on the day it is needed. Nothing about the code is kept on the device for this check.
+    /// The mark lives in the MAC-covered header (`recovery.confirmed_at`) and is only set while the header still
+    /// carries the wrap the code opened: a code rotated elsewhere in the meantime stays unconfirmed.
+    pub async fn confirm_recovery_kit(&self, recovery_code: &str) -> Result<VaultStatus, DomainError> {
         let context = self.require().await?;
-        let expected = self.state.get_value(RECOVERY_KIT_CHECK_KEY).await?;
-        let matches = expected
-            .map(|expected| {
-                constant_time_eq(
-                    expected.as_bytes(),
-                    kit_check(&context.layout.vault_id, last_group).as_bytes(),
-                )
-            })
-            .unwrap_or(false);
-        if !matches {
-            return Err(RecoveryGroupMismatchError.into());
+        // A typo the checksum catches is `recovery_code_invalid`, as when unlocking.
+        let code = self.crypto.normalize_recovery_code(recovery_code)?;
+        let ports = self.require_ports()?;
+        let Some(header) = self.verified_header(&ports, &context.layout, &context.keyring).await? else {
+            // No current-epoch header: the kit is stale and only a new one can be confirmed.
+            self.caches.lock().kit = None;
+            return Err(DomainError::integrity("vault_header_stale"));
+        };
+        match self
+            .crypto
+            .unwrap_with_recovery(&header.recovery, &code, &header.vault_id)
+        {
+            Ok(_) => {}
+            Err(error) if is_unwrap_failure(&error) => return Err(RecoveryCodeMismatchError.into()),
+            Err(error) => return Err(error),
         }
-        let nonce = self.state.get_value(RECOVERY_KIT_WRAP_KEY).await?;
-        let confirming = self.confirming(nonce);
+        let confirming = self.confirming(Some(header.recovery.nonce.clone()));
         self.update_header(&confirming).await?;
         self.status().await
     }
@@ -1233,13 +1236,10 @@ impl VaultService {
         Ok(unsigned)
     }
 
-    async fn remember_kit(&self, vault_id: &str, recovery_code: &str, wrap: &RecoveryWrap) -> Result<(), DomainError> {
-        let normalized = self.crypto.normalize_recovery_code(recovery_code)?;
-        let last_group = normalized.rsplit('-').next().unwrap_or("").to_string();
-        self.state
-            .set_value(RECOVERY_KIT_CHECK_KEY, &kit_check(vault_id, &last_group))
-            .await?;
-        self.state.set_value(RECOVERY_KIT_WRAP_KEY, &wrap.nonce).await?;
+    async fn remember_kit(&self, wrap: &RecoveryWrap) -> Result<(), DomainError> {
+        for key in LEGACY_RECOVERY_KIT_KEYS {
+            self.state.delete_value(key).await?;
+        }
         self.state
             .set_value(
                 RECOVERY_KIT_SAVED_KEY,
@@ -1424,8 +1424,8 @@ impl VaultSessionPort for VaultService {
 
 #[async_trait]
 impl RecoveryKitRecorderPort for VaultService {
-    async fn remember_recovery_kit(&self, recovery_code: &str, wrap: &RecoveryWrap) -> Result<(), DomainError> {
-        VaultService::remember_recovery_kit(self, recovery_code, wrap).await
+    async fn remember_recovery_kit(&self, wrap: &RecoveryWrap) -> Result<(), DomainError> {
+        VaultService::remember_recovery_kit(self, wrap).await
     }
 }
 
@@ -1609,25 +1609,6 @@ fn int_field(value: Option<&Value>) -> Option<i64> {
         Value::Bool(flag) => Some(i64::from(*flag)),
         _ => None,
     }
-}
-
-/// The stored check of a recovery code's last group (never the group itself).
-pub fn kit_check(vault_id: &str, last_group: &str) -> String {
-    let normalized: String = last_group
-        .split_whitespace()
-        .collect::<String>()
-        .replace('-', "")
-        .to_uppercase()
-        .chars()
-        .map(|c| match c {
-            'O' => '0',
-            'I' | 'L' => '1',
-            other => other,
-        })
-        .collect();
-    hex::encode(Sha256::digest(
-        format!("bento/v1/recovery-kit-check:{vault_id}:{normalized}").as_bytes(),
-    ))
 }
 
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
@@ -2747,17 +2728,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn recovery_kit_confirmation_needs_the_last_group() {
+    async fn recovery_kit_confirmation_needs_the_whole_code() {
         let cloud = Cloud::new();
         let (device, code) = first_device(&cloud).await;
 
+        // The last group alone, or a code with a mistake before it, no longer passes.
         assert_eq!(
-            device.vault.confirm_recovery_kit("ZZZZ").await.unwrap_err().code,
-            RECOVERY_GROUP_MISMATCH
+            device
+                .vault
+                .confirm_recovery_kit(&last_group(&code))
+                .await
+                .unwrap_err()
+                .code,
+            "recovery_code_invalid"
         );
+        let mut miscopied: Vec<char> = code.chars().collect();
+        miscopied[0] = if miscopied[0] == 'A' { 'B' } else { 'A' };
+        let miscopied: String = miscopied.into_iter().collect();
+        assert_eq!(
+            device.vault.confirm_recovery_kit(&miscopied).await.unwrap_err().code,
+            RECOVERY_CODE_MISMATCH
+        );
+        assert!(!device.vault.status().await.unwrap().recovery_kit_saved);
         let status = device
             .vault
-            .confirm_recovery_kit(&last_group(&code).to_lowercase())
+            .confirm_recovery_kit(&code.to_lowercase().replace('-', " "))
             .await
             .unwrap();
         assert!(status.recovery_kit_saved);
@@ -2837,7 +2832,7 @@ mod tests {
     async fn rotating_the_recovery_code_invalidates_the_old_one() {
         let cloud = Cloud::new();
         let (first, old_code) = first_device(&cloud).await;
-        first.vault.confirm_recovery_kit(&last_group(&old_code)).await.unwrap();
+        first.vault.confirm_recovery_kit(&old_code).await.unwrap();
 
         let new_code = first.vault.rotate_recovery_code().await.unwrap();
 
@@ -2845,13 +2840,8 @@ mod tests {
         assert!(is_recovery_code(&new_code));
         assert!(!first.vault.status().await.unwrap().recovery_kit_saved);
         assert_eq!(
-            first
-                .vault
-                .confirm_recovery_kit(&last_group(&old_code))
-                .await
-                .unwrap_err()
-                .code,
-            RECOVERY_GROUP_MISMATCH
+            first.vault.confirm_recovery_kit(&old_code).await.unwrap_err().code,
+            RECOVERY_CODE_MISMATCH
         );
         assert!(!first.vault.verify_recovery_code(&old_code).await.unwrap());
         assert!(first.vault.verify_recovery_code(&new_code).await.unwrap());
@@ -3085,15 +3075,6 @@ mod tests {
         assert_eq!(layout_from_json(legacy).unwrap(), (layout, None));
         assert_eq!(layout_from_json("{}").unwrap_err().code, "validation_failed");
         assert_eq!(layout_from_json("[]").unwrap_err().code, "validation_failed");
-    }
-
-    #[test]
-    fn kit_check_ignores_case_separators_and_crockford_aliases() {
-        let reference = kit_check("vlt_a", "0A1B");
-        assert_eq!(kit_check("vlt_a", "oa-ib"), reference);
-        assert_eq!(kit_check("vlt_a", " o a l b "), reference);
-        assert_ne!(kit_check("vlt_b", "0A1B"), reference);
-        assert_eq!(reference.len(), 64);
     }
 
     #[test]
