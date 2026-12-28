@@ -43,6 +43,9 @@ concurrency:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4g
+  # Keep equal to RUST_TOOLCHAIN in ci.yml, and keep it defined: rust-cache hashes RUST* variables into its cache key,
+  # so every workflow that shares a cache must define the same ones (scripts/ci/rust-cache-keys.test.ts).
+  RUST_TOOLCHAIN: "1.98.0"
 
 jobs:
   checks:
@@ -58,6 +61,7 @@ jobs:
         with:
           lfs: "true"
           ndk: "false"
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Generator tests
         run: npm test --prefix apps/android/scripts
       - name: Build-logic tests
@@ -89,6 +93,7 @@ jobs:
       - uses: ./.github/actions/android-setup
         with:
           lfs: "false"
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       # Release packaging needs a non-placeholder site host; CI uses a reserved .test host that never ships.
       - name: Debug, release and androidTest builds (unsigned)
         working-directory: apps/android

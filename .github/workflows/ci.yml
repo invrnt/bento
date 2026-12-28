@@ -178,10 +178,30 @@ jobs:
       - name: cargo fmt
         working-directory: apps/engine
         run: cargo fmt --all --check
-      - name: cargo test
+      # nextest runs the ~110 test binaries side by side (cargo test runs them one after another: ~8 of the job's
+      # ~15 minutes on 2026-12-28). Pinned release binary, checked against its SHA-256.
+      - name: Install cargo-nextest
+        env:
+          NEXTEST_VERSION: "0.9.144"
+          NEXTEST_SHA256: 8a4f726272b0a1c499bd87ca3978bfbb1a8c20bb08ccf075b9996e2081bd1e1e
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nextest.tar.gz" \
+            "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$NEXTEST_VERSION/cargo-nextest-$NEXTEST_VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$NEXTEST_SHA256  $RUNNER_TEMP/nextest.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$HOME/.cargo/bin" cargo-nextest
+      - name: cargo nextest
         working-directory: apps/engine
+        # Line tables keep file:line in backtraces but link the test binaries much faster than full debuginfo. Set on
+        # the step, not the job: rust-cache hashes CARGO_* variables into its key, which other workflows share.
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
         # Every failure in one run, not only the first crate or test binary that breaks.
-        run: cargo test --workspace --locked --no-fail-fast
+        run: cargo nextest run --workspace --locked --no-fail-fast
+      - name: cargo test (doc tests)
+        working-directory: apps/engine
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+        run: cargo test --workspace --locked --doc
       # Not a gate yet: 329 warnings on 2026-12-08 (docs/dev/ci.md). Drop continue-on-error once it is clean.
       - name: cargo clippy (non-blocking)
         continue-on-error: true
