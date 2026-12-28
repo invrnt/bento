@@ -24,7 +24,7 @@ use bento_ports::jobs::{
     ActiveJobsPort, ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, SelectiveJobQueuePort,
 };
 use bento_ports::manifest::ManifestJournalPort;
-use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
+use bento_ports::repositories::{AssetRepositoryPort, ClockPort, EditReplacement};
 
 use crate::storage_pipeline::plain_asset_metadata;
 
@@ -262,6 +262,16 @@ impl AssetRepositoryPort for FakeAssets {
         asset.updated_at = at;
         self.saves.lock().push(asset.clone());
         Ok(true)
+    }
+
+    async fn replace_with_edit(
+        &self,
+        _old_id: &str,
+        _new_id: &str,
+        _filename: &str,
+        _at: DateTime<Utc>,
+    ) -> Result<Option<EditReplacement>, DomainError> {
+        unimplemented!("photo_versions tests its own replacements")
     }
 
     async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
