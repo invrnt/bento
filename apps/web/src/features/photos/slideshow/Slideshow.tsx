@@ -19,6 +19,10 @@ import { useSlideshowSource } from "./slideshowSource";
 import type { ImageLoader } from "./useSlideshow";
 import { slideUrl, useSlideshow } from "./useSlideshow";
 
+// The viewer's fade-in keyframe, slowed down for a crossfade; played in reverse it fades the outgoing photo out.
+const crossfadeIn = "animate-[fade-in_700ms_var(--ease-in-out)_both] motion-reduce:animate-none";
+const crossfadeOut = "animate-[fade-in_700ms_var(--ease-in-out)_reverse_both] motion-reduce:hidden";
+
 /** The controls fade out after this long without pointer or keyboard input while playing. */
 export const controlsIdleMs = 2000;
 
@@ -280,7 +284,7 @@ function SlideshowPlayer({
         {show.outgoing && show.outgoing.id !== show.shown?.id ? (
           <Slide
             asset={show.outgoing}
-            className="animate-crossfade-out motion-reduce:hidden"
+            className={crossfadeOut}
             key={`out:${show.outgoing.id}`}
             stage={stage}
           />
@@ -288,7 +292,7 @@ function SlideshowPlayer({
         {show.shown ? (
           <Slide
             asset={show.shown}
-            className={show.outgoing ? "animate-crossfade-in motion-reduce:animate-none" : "animate-fade-in"}
+            className={show.outgoing ? crossfadeIn : "animate-fade-in"}
             key={`in:${show.shown.id}`}
             stage={stage}
           />
