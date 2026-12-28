@@ -51,8 +51,9 @@ export function rotateRecoveryCode(client: ApiClient = apiClient): Promise<Recov
   return client.request<RecoveryCode>("/vault/recovery-code", { method: "POST" });
 }
 
-export function confirmRecoveryKit(lastGroup: string, client: ApiClient = apiClient): Promise<VaultStatus> {
-  const body: Api.LastGroupRequest = { last_group: lastGroup };
+/** Marks the kit as saved; the engine checks that the whole code opens the current kit. */
+export function confirmRecoveryKit(recoveryCode: string, client: ApiClient = apiClient): Promise<VaultStatus> {
+  const body: Api.RecoveryCodeRequest = { recovery_code: recoveryCode };
   return client.request<VaultStatus>("/vault/recovery-code/confirm", { body, method: "POST" });
 }
 

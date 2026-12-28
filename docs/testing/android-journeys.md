@@ -17,7 +17,7 @@
 
 Automated in `app/src/androidTest` (`j01`…`j16`, run by the `feature/*/e2e/run_journeys.sh` harnesses, `dev/android.md`) and `feature/photos/benchmark` `PhotosJourneysTest`.
 
-1. ⚙ First run, new vault: Bienvenida → Telegram (fake QR auto-approve / phone code) → nube creada → backup on with full media access → kit saved by typing last group → Fotos shows camera roll within 2 s, uploads start on Wi-Fi only.
+1. ⚙ First run, new vault: Bienvenida → Telegram (fake QR auto-approve / phone code) → nube creada → backup on with full media access → kit saved by typing the whole code back → Fotos shows camera roll within 2 s, uploads start on Wi-Fi only.
 2. ⚙ Join from desktop by code: desktop host (host process) shows code → phone enters it → SAS shown on both → host approves → login token forwarded → phone signed in without number → library bootstraps progressively; a file uploaded on desktop appears on the phone ≤ 10 s while foreground.
 3. ⚙ Join by App Link: `https://<site>/join#v=1&c=…` intent opens the join screen with the code filled.
 4. ⚙ Recovery without other device: sign in → recovery code (paste and scan) → bootstrap.

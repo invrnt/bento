@@ -1,5 +1,4 @@
 import { Check, Copy, FileDown, Printer, ShieldAlert } from "lucide-react";
-import type { FormEvent } from "react";
 import { useId, useState } from "react";
 import type { ApiClient } from "../../api/client";
 import { apiClient } from "../../api/client";
@@ -8,21 +7,15 @@ import type { VaultStatus } from "../../api/vault";
 import { confirmRecoveryKit } from "../../api/vault";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
-import { Input } from "../../components/Input";
 import { t } from "../../i18n/dictionary";
 import { copyText } from "../../lib/clipboard";
 import { errorCode } from "../onboarding/apiErrors";
 import { canSavePdf, savePageAsPdf } from "../onboarding/desktopHost";
 import { tf } from "../onboarding/format";
 import { useSpaces } from "../spaces/spacesStore";
+import { RecoveryCodeForm } from "./RecoveryCodeForm";
 import { RecoveryKitSheet } from "./RecoveryKitSheet";
-import {
-  formatRecoveryCode,
-  lastRecoveryGroup,
-  matchesLastGroup,
-  normalizeRecoveryInput,
-  recoveryGroups,
-} from "./recoveryCode";
+import { firstMismatchedGroup, formatRecoveryCode, matchesRecoveryCode, recoveryGroups } from "./recoveryCode";
 
 export type RecoveryKitProps = {
   accountName?: string | null;
@@ -38,9 +31,13 @@ export type RecoveryKitProps = {
 
 type Notice = "copied" | "copyFailed" | "pdfSaved" | "pdfFailed" | null;
 
-const mismatchCodes = new Set(["recovery_code_invalid", "recovery_group_mismatch", "validation_failed"]);
+const mismatchCodes = new Set(["recovery_code_invalid", "recovery_code_mismatch", "validation_failed"]);
 
-/** Shows a fresh recovery code, lets the person copy/print/save it and confirm by typing the last group. */
+/**
+ * Shows a fresh recovery code and lets the person copy/print/save it. Confirming hides the code and asks for all of
+ * it back, typed from wherever it was saved, so a kit copied with a mistake is caught now and not on the day it is
+ * needed.
+ */
 export function RecoveryKit({
   accountName,
   client = apiClient,
@@ -50,7 +47,7 @@ export function RecoveryKit({
   onLater,
   qr = null,
 }: RecoveryKitProps) {
-  const [typed, setTyped] = useState("");
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [confirming, setConfirming] = useState(false);
@@ -60,7 +57,6 @@ export function RecoveryKit({
   const spacesOn = useSpaces().data?.enabled === true;
   const codeLabelId = useId();
   const groups = recoveryGroups(code);
-  const expectedLength = lastRecoveryGroup(code).length || 4;
 
   async function copy() {
     setNotice((await copyText(formatRecoveryCode(code))) ? "copied" : "copyFailed");
@@ -87,16 +83,16 @@ export function RecoveryKit({
     }
   }
 
-  async function confirm(event: FormEvent) {
-    event.preventDefault();
-    if (!matchesLastGroup(code, typed)) {
-      setError(t("recovery.confirm.mismatch"));
+  async function confirm(typed: string) {
+    if (!matchesRecoveryCode(code, typed)) {
+      const group = firstMismatchedGroup(code, typed);
+      setError(group ? tf("recovery.confirm.mismatchGroup", { group: String(group) }) : t("recovery.confirm.mismatch"));
       return;
     }
     setConfirming(true);
     setError(null);
     try {
-      const vault = await confirmRecoveryKit(normalizeRecoveryInput(typed), client);
+      const vault = await confirmRecoveryKit(formatRecoveryCode(typed), client);
       onConfirmed(vault);
     } catch (caught) {
       setError(
@@ -106,6 +102,42 @@ export function RecoveryKit({
       setConfirming(false);
     }
   }
+
+  const later = onLater ? (
+    <Button onClick={onLater} variant="ghost">
+      {t("recovery.later")}
+    </Button>
+  ) : null;
+
+  if (checking)
+    return (
+      <div className="grid gap-5">
+        <p className="text-sm text-ink-muted">{t("recovery.confirm.intro")}</p>
+        <RecoveryCodeForm
+          busy={confirming}
+          error={error}
+          extraActions={
+            <>
+              <Button
+                onClick={() => {
+                  setChecking(false);
+                  setError(null);
+                }}
+                variant="ghost"
+              >
+                {t("recovery.confirm.back")}
+              </Button>
+              {later}
+            </>
+          }
+          hint={t("recovery.confirm.hint")}
+          onChange={() => setError(null)}
+          onSubmit={(typed) => void confirm(typed)}
+          submitLabel={t("recovery.confirm.submit")}
+        />
+        <RecoveryKitSheet accountName={accountName} code={code} createdAt={createdAt} qr={qr} />
+      </div>
+    );
 
   return (
     <div className="grid gap-5">
@@ -159,34 +191,12 @@ export function RecoveryKit({
       </Callout>
       {spacesOn ? <p className="text-sm text-ink-muted">{t("spaces.recovery.kit")}</p> : null}
 
-      <form className="grid gap-3" onSubmit={(event) => void confirm(event)}>
-        <Input
-          autoCapitalize="characters"
-          autoComplete="off"
-          className="font-mono uppercase tracking-[0.2em]"
-          error={error ?? undefined}
-          hint={t("recovery.confirm.hint")}
-          label={t("recovery.confirm.label")}
-          maxLength={expectedLength}
-          onChange={(event) => {
-            setTyped(normalizeRecoveryInput(event.target.value).slice(0, expectedLength));
-            setError(null);
-          }}
-          spellCheck={false}
-          value={typed}
-          wrapperClassName="max-w-56"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={typed.length < expectedLength} loading={confirming} type="submit" variant="primary">
-            {t("recovery.confirm.submit")}
-          </Button>
-          {onLater ? (
-            <Button onClick={onLater} variant="ghost">
-              {t("recovery.later")}
-            </Button>
-          ) : null}
-        </div>
-      </form>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={() => setChecking(true)} variant="primary">
+          {t("recovery.confirm.saved")}
+        </Button>
+        {later}
+      </div>
 
       <RecoveryKitSheet accountName={accountName} code={code} createdAt={createdAt} qr={qr} />
     </div>

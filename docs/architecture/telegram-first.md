@@ -321,7 +321,7 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
   2. `account.ResetAuthorizationRequest(hash)`; if Telegram refuses because this session is too new, show "Podrás cerrarla desde Telegram › Dispositivos" and continue. This runs concurrently with step 3.
   3. Rotate: create `VMK_{e+1}`, post a `keys` message to Sync with `{epoch, grants: {device_id: seal_for_device(pub, keyring_json)}}` for every remaining active device, publish a new header wrapped with a **new recovery code**, and show the new recovery kit immediately (mandatory step).
   4. New data uses the new epoch. Copy explains that files the removed device already downloaded cannot be erased remotely.
-  5. The rotating device records the new code's kit check (`VaultService.remember_recovery_kit`), so the person can confirm that kit with its last group.
+  5. The rotating device records the new kit as not saved (`VaultService.remember_recovery_kit`); the person confirms it by typing the whole code back, which must open the new header's wrap.
   6. `GET /devices/removal` reports the running step (`keys`, `grants`, `recovery_kit`) so clients can show progress; each step's duration is logged (`bento.devices`).
 - Devices apply `keys` messages addressed to them and keep all epochs.
 - Removal is final for a device id: a host refuses to pair a guest whose `device_id` is removed in its registry or listed in `sync_state.removed_device_ids` (`pairing_device_removed`), checked before the emojis and again before the grant, and pairing never clears `removed_at`. The guest learns it through `rejected {reason: "device_removed"}` (relay) or `pair_reject {reason: "device_removed"}` (fallback) and must join again with a new identity.

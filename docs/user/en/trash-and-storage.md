@@ -11,6 +11,16 @@
 
 > **Shared spaces.** Each [shared space](shared-spaces.md#shared-trash) has its own trash, common to everyone in it: anyone can restore, and only the person who added something, or the organizer, can delete it forever.
 
+## Clean up
+
+In **Photos › Clean up** (computer) Bento suggests what you could move to the trash:
+
+- **Similar photos**: bursts, re-sends and near-identical photos. Each group marks as **Best** the one it suggests keeping (your favorites first, then the highest resolution) and picks the others.
+- **Screenshots** older than a month, grouped by month.
+- **Large videos**, biggest first. Nothing is picked for you here.
+
+Review the thumbnails, tick or untick what you want and press **Move to trash**: you see how much space you free. Nothing is deleted for good and your favorites are never picked for you. The first time, Bento analyses your photos on this computer; with many photos, groups keep appearing while it does.
+
 ## Space on this computer
 
 Bento doesn’t need your whole cloud on every computer:

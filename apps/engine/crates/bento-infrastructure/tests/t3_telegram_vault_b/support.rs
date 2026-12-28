@@ -43,10 +43,6 @@ pub fn start() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap()
 }
 
-pub fn last_group(code: &str) -> String {
-    code.rsplit('-').next().unwrap().to_string()
-}
-
 pub fn is_recovery_code(code: &str) -> bool {
     let groups: Vec<&str> = code.split('-').collect();
     groups.len() == 9

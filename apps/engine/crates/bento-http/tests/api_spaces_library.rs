@@ -97,6 +97,17 @@ const SCOPED: &[Scoped] = &[
         let cover = days[0]["cover_asset_id"].as_str().unwrap();
         assert!(seeded.all("photo").iter().any(|id| id == cover));
     }),
+    // The seeded photos have no thumbnails: analysed in the first call, nothing similar, nothing pending.
+    scoped("/photos/cleanup", "kind=similar", &[], |body, _| {
+        assert_eq!(body["groups"], json!([]), "{body}");
+        assert_eq!(body["pending"], 0, "{body}");
+    }),
+    scoped("/photos/cleanup", "kind=screenshots", &[], |body, _| {
+        assert_eq!(body["kind"], "screenshots", "{body}")
+    }),
+    scoped("/photos/cleanup", "kind=large_videos", &[], |body, _| {
+        assert_eq!(body["selected_bytes"], 0, "{body}")
+    }),
     scoped("/photos/albums", "", &["album"], |body, _| {
         assert_eq!(items(body).len(), 1)
     }),

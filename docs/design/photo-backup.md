@@ -141,6 +141,30 @@ Android first, then web/desktop.
 
 **Web/desktop slideshow (Presentación)** — `features/photos/slideshow/`. Started from an album or Favoritos (toolbar button: the whole view, paged from the timeline API 200 at a time, at most 2,000 photos), from the Recuerdos card (that memory's day, from its cursor) or from the viewer's toolbar (the same loaded list the viewer pages through, starting at the open photo; on exit the viewer comes back on the photo last shown). Full screen through the Fullscreen API (a full-window overlay when it is refused; leaving fullscreen from outside ends it), with a screen wake lock where available. It shows previews only, never originals, and leaves videos out (no muted playback: a slideshow is stills, the viewer plays videos). The next photo's preview is loaded and decoded before the move, so there is never a blank frame; a preview that fails is skipped in the direction of travel. Crossfade of 700 ms (a plain cut with `prefers-reduced-motion`); 3, 5 (default) or 10 s per photo, counted from when the photo is on screen; shuffle starts from the current photo; it loops at the end. Space plays/pauses (a focused control keeps Space), ← → move, Esc exits; the controls fade after 2 s without input while playing and return on mouse move or a key. The order, shuffle, timer and skipping live in `slideshowModel.ts` and `useSlideshow.ts`.
 
+**Limpieza (guided cleanup, web/desktop)** — Fotos › Limpieza (`/photos/cleanup`, a toolbar button on the main
+timeline) proposes what could go to the Papelera, in three reviews: **Fotos parecidas** (near-identical photos:
+bursts, re-sends, light edits), **Capturas de pantalla** older than 30 days grouped by local month, and **Videos
+grandes** biggest first. Each review is groups of thumbnails with a suggested selection: in a similar group the photo
+to keep (favourite first, then most pixels, biggest file, oldest capture) is marked "Mejor" and the others are
+preselected; old screenshots are preselected; videos are not. Favourites are never preselected. The footer shows how
+many items are chosen and the space they free; "Mover a la papelera" is the ordinary bulk trash (`POST /photos/bulk`,
+recoverable), never a permanent delete. Every tile is a real checkbox (keyboard and screen readers).
+- *Similarity.* A 64-bit difference hash (dHash: the 256 px thumbnail turned grey and area-averaged to 9×8, one bit per
+  "darker than its right neighbour") per photo, in the device-local table `asset_dhashes` (migration
+  `0021_asset_dhashes`, never synced; a `NULL` hash means the thumbnail could not be decoded). Photos at most 7 bits
+  apart (`SIMILAR_MAX_DISTANCE`, tuned by the tests in `bento-domain/src/cleanup.rs` and
+  `bento-adapters/src/media/perceptual_hash.rs`: re-encodes, a +25 brightness edit, a 2 % crop and a resize stay
+  within it, distinct scenes do not) join one group, transitively. Grouping compares only photos that share one of 8
+  bands of 8 bits (pigeonhole), so 50k photos stay well under a second; screenshots and videos are left out of it.
+- *Analysis.* Hashes are computed lazily: each `GET /photos/cleanup?kind=similar` hashes up to 300 unhashed photos
+  (at most 3 s, newest first, from the local or cached thumbnail, else its thumbnail pack) and returns how many are
+  `pending`; the page asks again while each call makes progress. A thumbnail that cannot be fetched now is skipped
+  until the engine restarts.
+- *Architecture.* Domain `cleanup.rs` (hash, distance, grouping, keep choice, screenshot months, limits), ports
+  `CleanupRepositoryPort` + `ThumbnailHashPort`, application `CleanupUseCases`, adapters `SQLiteCleanupRepository` +
+  `perceptual_hash.rs`, infrastructure `ThumbnailDhashReader`; web `features/cleanup` (model, `useCleanup`, page).
+- *Not yet.* Android, a background job that hashes the whole library ahead of time, hashing at thumbnail generation.
+
 **Performance proof** — the `product/android.md` §13 budgets are measured on a physical reference and floor device, plus a **side-by-side comparison** with the phone's stock gallery and Google Photos on the same device and the same 10k-item roll: cold start to grid, fling jank %, fast-scroll jump to 2019, time to first thumbnail after a fling, viewer open, 4K video start. The target is Bento within 1.2× of the best of the two on every row, or an accepted waiver.
 
 ### Spanish copy (source of truth; English by dictionary)

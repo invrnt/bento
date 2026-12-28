@@ -40,7 +40,7 @@ The simplest way is one line, pasted into a terminal. It downloads Bento from th
 1. **Welcome.** Press **Get started**. If you already use Bento on another computer, choose **I already use Bento on another device** and follow [Add a device](add-a-device.md).
 2. **Connect your Telegram.** Open Telegram on your phone › Settings › Devices › Link Desktop Device and scan the QR code. You can also use your phone number. More in [Connect your Telegram](connect-telegram.md).
 3. **Creating your cloud.** In a few seconds Bento creates your private channels and your keys, and shows “Connected as” with your name.
-4. **Save your recovery kit.** It is the spare key to your cloud. Save it as a PDF, print it or copy it, and confirm by typing its last group. You can press **Later**, but Bento will remind you until you save it. More in [Recovery kit](recovery-kit.md).
+4. **Save your recovery kit.** It is the spare key to your cloud. Save it as a PDF, print it or copy it, and confirm by typing the whole code back from where you saved it. You can press **Later**, but Bento will remind you until you save it. More in [Recovery kit](recovery-kit.md).
 5. **Done.** Everything you keep in Bento will also be in your Telegram, encrypted.
 
 ### Use Bento only on this computer

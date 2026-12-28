@@ -1421,6 +1421,7 @@ impl<'c> ApplyContext<'c> {
             "asset_text",
             "asset_ocr_checks",
             "playback_copies",
+            "asset_dhashes",
             "ocr_blocks",
             "pdf_pages",
             "asset_embedding_chunks",

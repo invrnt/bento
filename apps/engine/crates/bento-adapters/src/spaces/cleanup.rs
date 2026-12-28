@@ -53,6 +53,7 @@ const ASSET_TABLES: &[&str] = &[
     "asset_ocr_checks",
     "asset_sources",
     "playback_copies",
+    "asset_dhashes",
     "thumbnails",
     "album_assets",
     "thumbnail_pack_entries",

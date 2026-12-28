@@ -15,7 +15,7 @@ use bento_domain::security::RecoveryWrap;
 use bento_domain::sync::SyncMessageKind;
 use bento_domain::vault::{VaultHeader, VaultLayout};
 
-use crate::support::{VaultDevice, last_group, make_vault_device};
+use crate::support::{VaultDevice, make_vault_device};
 
 /// A creates the vault; B joins through a pairing grant (no recovery code involved).
 async fn two_devices(root: &Path) -> (VaultDevice, VaultDevice, String) {
@@ -54,7 +54,7 @@ async fn confirming_the_kit_on_one_device_clears_the_reminder_everywhere() {
     assert!(!saved(&first).await);
     assert!(!saved(&second).await);
 
-    first.vault.confirm_recovery_kit(&last_group(&code)).await.unwrap();
+    first.vault.confirm_recovery_kit(&code).await.unwrap();
 
     assert!(saved(&first).await);
     assert!(saved(&second).await);
@@ -65,7 +65,7 @@ async fn confirming_the_kit_on_one_device_clears_the_reminder_everywhere() {
     let new_code = first.vault.rotate_recovery_code().await.unwrap();
     assert!(!first.vault.status().await.unwrap().recovery_kit_saved);
     assert!(!saved(&second).await);
-    first.vault.confirm_recovery_kit(&last_group(&new_code)).await.unwrap();
+    first.vault.confirm_recovery_kit(&new_code).await.unwrap();
     assert!(saved(&second).await);
 }
 
@@ -75,8 +75,11 @@ async fn a_confirmation_never_marks_a_code_rotated_elsewhere() {
     let (first, second, code) = two_devices(tmp.path()).await;
     second.vault.rotate_recovery_code().await.unwrap();
 
-    // The first device still holds the check of the code it showed, which no longer opens the vault.
-    first.vault.confirm_recovery_kit(&last_group(&code)).await.unwrap();
+    // The code the first device showed no longer opens the vault, so it confirms nothing.
+    assert_eq!(
+        first.vault.confirm_recovery_kit(&code).await.unwrap_err().code,
+        "recovery_code_mismatch"
+    );
 
     assert!(!saved(&first).await);
     assert!(!saved(&second).await);
@@ -100,7 +103,7 @@ async fn unlocking_with_the_code_proves_the_kit_was_saved() {
 async fn the_local_flag_answers_when_the_header_cannot_be_read() {
     let tmp = tempfile::tempdir().unwrap();
     let (first, _, code) = two_devices(tmp.path()).await;
-    first.vault.confirm_recovery_kit(&last_group(&code)).await.unwrap();
+    first.vault.confirm_recovery_kit(&code).await.unwrap();
     assert_eq!(
         first.state.get_value(RECOVERY_KIT_SAVED_KEY).await.unwrap().as_deref(),
         Some("1")
@@ -160,7 +163,7 @@ async fn rotation_leaves_no_header_the_old_code_can_open() {
     let tmp = tempfile::tempdir().unwrap();
     let (first, second, old_code) = two_devices(tmp.path()).await;
     let layout = first.vault.require().await.unwrap().layout;
-    first.vault.confirm_recovery_kit(&last_group(&old_code)).await.unwrap();
+    first.vault.confirm_recovery_kit(&old_code).await.unwrap();
     // A no-op: nothing posted.
     second
         .vault

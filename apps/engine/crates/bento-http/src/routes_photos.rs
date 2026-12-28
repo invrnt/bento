@@ -12,11 +12,13 @@ use axum::routing::{delete, get, patch, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use bento_application::cleanup::{CleanupQuery, DEFAULT_REVIEW_ASSETS, MAX_REVIEW_ASSETS};
 use bento_application::photos::{
     AddAlbumAssetCommand, BulkAction, CreateAlbumCommand, EditPhotoDateCommand, PhotoBulkCommand, SelectPhotosCommand,
     TimelineQuery, UpdateAlbumCommand,
 };
 use bento_domain::assets::Asset;
+use bento_domain::cleanup::CleanupKind;
 use bento_domain::errors::DomainError;
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpacePerson};
@@ -207,6 +209,38 @@ struct TimelineParams {
     space: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PhotoCleanupGroupResponse {
+    /// The local month (`YYYY-MM`, or `unknown`) of a screenshots group; the kept photo of a similar one.
+    pub key: String,
+    pub assets: Vec<AssetResponse>,
+    /// The photo the review suggests keeping (`similar` only).
+    pub keep_asset_id: Option<String>,
+    /// Suggested for the trash: never a favorite, never `keep_asset_id`.
+    pub selected_asset_ids: Vec<String>,
+    pub total_bytes: i64,
+    pub selected_bytes: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PhotoCleanupResponse {
+    pub kind: String,
+    pub groups: Vec<PhotoCleanupGroupResponse>,
+    pub selected_bytes: i64,
+    pub truncated: bool,
+    /// Photos not analysed yet (`similar` only); asking again analyses the next batch.
+    pub pending: i64,
+}
+
+const CLEANUP_KINDS: &[&str] = &["similar", "screenshots", "large_videos"];
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct CleanupParams {
+    kind: Option<String>,
+    limit: Option<i64>,
+    space: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 struct IndexParams {
     filter: Option<String>,
@@ -233,6 +267,7 @@ pub fn router() -> Router<AppState> {
         .route("/photos/selection", post(create_photo_selection))
         .route("/photos/bulk", post(bulk_photo_action))
         .route("/photos/memories", get(photo_memories))
+        .route("/photos/cleanup", get(photo_cleanup))
         .route("/photos/albums", get(list_albums).post(create_album))
         .route(
             "/photos/albums/{album_id}",
@@ -405,6 +440,82 @@ async fn bulk_photo_action(State(state): State<AppState>, headers: HeaderMap, bo
         })
         .await
         .map(|count| PhotoBulkResponse { count });
+    respond(result, error(&headers))
+}
+
+/// Guided cleanup: one review (`kind`: `similar`, `screenshots`, `large_videos`) of the space, in groups with a
+/// suggested selection the client moves to the trash with `POST /photos/bulk`. `limit` caps the assets (whole
+/// groups; default 500, at most 2000). `similar` analyses a bounded batch of new thumbnails per call: `pending` says
+/// how many are left.
+async fn photo_cleanup(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
+    let params: CleanupParams = match parse_query(&uri) {
+        Ok(params) => params,
+        Err(response) => return response,
+    };
+    let raw_kind = params.kind.clone().unwrap_or_default();
+    let kind = match raw_kind.parse::<CleanupKind>() {
+        Ok(kind) => kind,
+        Err(_) => return literal_error(&["query", "kind"], CLEANUP_KINDS, json!(raw_kind)),
+    };
+    let result = async {
+        let scope = state
+            .services
+            .space_access
+            .scope(params.space.as_deref(), false)
+            .await?;
+        let review = state
+            .services
+            .cleanup
+            .review(&CleanupQuery {
+                kind,
+                scope,
+                limit: params
+                    .limit
+                    .unwrap_or(DEFAULT_REVIEW_ASSETS)
+                    .clamp(1, MAX_REVIEW_ASSETS),
+            })
+            .await?;
+        let ids: Vec<String> = review
+            .groups
+            .iter()
+            .flat_map(|group| group.asset_ids.iter().cloned())
+            .collect();
+        let found = _product_dependencies(&state).assets.get_many(&ids)?;
+        let mut sizes = Vec::with_capacity(review.groups.len());
+        let mut flat = Vec::with_capacity(ids.len());
+        for group in &review.groups {
+            let assets: Vec<AssetResponse> = group
+                .asset_ids
+                .iter()
+                .filter_map(|asset_id| found.get(asset_id))
+                .map(|asset| _asset_response(asset, false))
+                .collect();
+            sizes.push(assets.len());
+            flat.extend(assets);
+        }
+        let mut flat = _apply_grid_details(&state, flat).await?.into_iter();
+        let groups = review
+            .groups
+            .iter()
+            .zip(sizes)
+            .map(|(group, size)| PhotoCleanupGroupResponse {
+                key: group.key.clone(),
+                assets: flat.by_ref().take(size).collect(),
+                keep_asset_id: group.keep_asset_id.clone(),
+                selected_asset_ids: group.selected_asset_ids.clone(),
+                total_bytes: group.total_bytes,
+                selected_bytes: group.selected_bytes,
+            })
+            .collect();
+        Ok::<_, DomainError>(PhotoCleanupResponse {
+            kind: review.kind.as_str().to_string(),
+            groups,
+            selected_bytes: review.selected_bytes,
+            truncated: review.truncated,
+            pending: review.pending,
+        })
+    }
+    .await;
     respond(result, error(&headers))
 }
 

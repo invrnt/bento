@@ -50,14 +50,14 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 
 | Command | Behavior |
 |---|---|
-| `bento setup [--phone NUMBER] [--join CODE] [--recovery-code CODE]` | Guided, resumable from any step: start/locate Bento → Telegram sign-in (QR rendered in the terminal with Unicode half blocks; `--phone` for code login) → if the account has no vault create it and print the recovery code once (asks to confirm the last group on a TTY) → if the account has a vault and this device is locked, offer pairing (`--join CODE`), fallback request, or `--recovery-code` → offer backup suggestions on a TTY. JSON mode runs non-interactively and returns the current `step` plus `next` actions instead of prompting. |
+| `bento setup [--phone NUMBER] [--join CODE] [--recovery-code CODE]` | Guided, resumable from any step: start/locate Bento → Telegram sign-in (QR rendered in the terminal with Unicode half blocks; `--phone` for code login) → if the account has no vault create it and print the recovery code once (asks for the whole code back on a TTY to confirm it) → if the account has a vault and this device is locked, offer pairing (`--join CODE`), fallback request, or `--recovery-code` → offer backup suggestions on a TTY. JSON mode runs non-interactively and returns the current `step` plus `next` actions instead of prompting. |
 | `bento status` | One-screen summary: target (desktop/daemon, version), account, vault state, sync state, activity summary, attention items. Exit `6` when setup is required. |
 | `bento login [--phone NUMBER] [--code CODE] [--password-stdin]` | Telegram sign-in. Without `--phone`: QR flow, refreshed automatically until authorized or `--timeout`. Prompts for code / 2FA password on a TTY. |
 | `bento logout [--yes]` | Telegram sign-out (keeps the local library). |
 | `bento whoami` | `AccountStatus.account`. |
 | `bento vault status` · `create` · `unlock --recovery-code CODE` | Vault lifecycle. `create` prints the recovery code once. |
 | `bento key status` · `protect` · `unprotect` | Optional passphrase for the device key of a profile without an OS keychain; `bento daemon start` asks for it on a terminal. |
-| `bento vault recovery rotate [--yes]` · `verify CODE` · `confirm LAST_GROUP` | Recovery kit management. |
+| `bento vault recovery rotate [--yes]` · `verify CODE` · `confirm CODE` | Recovery kit management. |
 
 ### Devices and pairing (Stremio-like)
 
@@ -89,6 +89,12 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 ### Photos
 
 `bento photos [timeline] [--limit N]` · `bento albums [ls]` · `albums create NAME` · `albums show ALBUM` · `albums add ALBUM PATH…` · `albums remove ALBUM PATH…` · `bento favorite PATH… [--off]`. `ALBUM` is a name or `id:`.
+
+### Network drive (WebDAV)
+
+| Command | Behavior |
+|---|---|
+| `bento serve webdav [--port 8765] [--bind 127.0.0.1] [--allow-remote] [--space SPACE]` | Serve the library as a read-only WebDAV share until Ctrl+C: `/Files/…` mirrors the Drive and `/Photos/<year>/<month>/…` lists photos and videos by capture date. Prints the URL and how to connect from Windows, macOS, Linux and rclone. Loopback by default; any other address needs `--allow-remote` and then requires Basic auth with a generated password printed once. `--port 0` picks a free port. `--json`: `{url, bind, port, read_only, space, auth: {username, password} \| null, trees}`, printed when the server is listening. Design: [`design/cli.md`](../design/cli.md) § WebDAV. |
 
 ### Trash
 
@@ -165,4 +171,4 @@ again after. Result `Upgrade`: `{current, latest, method, update_available, stat
 
 - A hosted web app that works without a local Bento process (would need MTProto + crypto in the browser; see `product/telegram-first-experience.md` § Deferred). The CLI and the local web UI cover every platform that can run the backend.
 - Copy (`cp`) between Drive folders: Bento deduplicates content, so a file lives in one folder; albums cover multi-membership for photos.
-- FUSE mount.
+- FUSE mount. `bento serve webdav` covers "open my library in the file manager" without a kernel driver; writing through WebDAV is a follow-up.

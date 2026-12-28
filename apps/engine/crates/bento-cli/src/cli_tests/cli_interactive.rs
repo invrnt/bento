@@ -114,15 +114,15 @@ async fn setup_creates_the_vault_confirms_the_kit_and_suggests_no_folders() {
         one(json!({"vault": unsaved, "recovery_code": "ABCD-EFGH-JKLM", "recovery_qr": {"size": 1, "rows": ["1"]}})),
     );
     api.on("POST", "/vault/recovery-code/confirm", one(ready()));
-    // create? (Enter = yes) · last group: wrong, then right
-    let (code, stdout, stderr) = run_tty(&["setup"], &api, "\nXXXX\njklm\n").await;
+    // create? (Enter = yes) · whole code: the last group alone, then the code as typed by hand
+    let (code, stdout, stderr) = run_tty(&["setup"], &api, "\nJKLM\nabcd efgh jk1m\n").await;
     assert_eq!(code, 0, "{stderr}");
     assert!(stdout.contains("ABCD-EFGH-JKLM"), "{stdout}");
     assert!(stdout.contains("no se volverá a mostrar"), "{stdout}");
     assert!(stderr.contains("No coincide"), "{stderr}");
     assert_eq!(
         api.calls("POST", "/vault/recovery-code/confirm")[0].json(),
-        json!({"last_group": "JKLM"})
+        json!({"recovery_code": "abcd efgh jk1m"})
     );
     assert!(api.calls("GET", "/backup/suggestions").is_empty());
     assert!(api.calls("POST", "/backup/sources").is_empty());

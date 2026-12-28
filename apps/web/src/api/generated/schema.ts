@@ -459,10 +459,6 @@ export type JoinSpaceResponse = {
   name: string;
 };
 
-export type LastGroupRequest = {
-  last_group: string;
-};
-
 export type LocalStorageResponse = {
   cache_bytes: number;
   cache_files: number;
@@ -588,6 +584,23 @@ export type PhotoBulkRequest = {
 
 export type PhotoBulkResponse = {
   count: number;
+};
+
+export type PhotoCleanupGroupResponse = {
+  assets: AssetResponse[];
+  keep_asset_id: string | null;
+  key: string;
+  selected_asset_ids: string[];
+  selected_bytes: number;
+  total_bytes: number;
+};
+
+export type PhotoCleanupResponse = {
+  groups: PhotoCleanupGroupResponse[];
+  kind: "similar" | "screenshots" | "large_videos";
+  pending: number;
+  selected_bytes: number;
+  truncated: boolean;
 };
 
 export type PhotoDateRequest = {

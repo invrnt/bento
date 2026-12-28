@@ -64,7 +64,7 @@ Branded system splash (`SplashScreen` API) with the animated `BrandMark` (compar
    - shows a one-line rationale, then the system media permission (§6). Partial access ("Seleccionar fotos") is respected and explained, never nagged.
    - then the notification permission (Android 13+) with "Solo te avisaremos del progreso del respaldo y si algo necesita tu atención."
    - `Ahora no` keeps a dismissible card at the top of Fotos for 7 days.
-5. **Guarda tu kit de recuperación.** One sentence of why. The code in 9 groups of 4 (Geist Mono, large, `FLAG_SECURE`). `Guardar PDF` (Storage Access Framework create-document, same layout as the desktop kit), `Imprimir` (system print), `Copiar` (clipboard marked sensitive, cleared after 60 s, warning chip). Confirmation by typing the last group. `Más tarde` allowed; an attention item stays until saved (vault-wide `recovery.confirmed_at`).
+5. **Guarda tu kit de recuperación.** One sentence of why. The code in 9 groups of 4 (Geist Mono, large, `FLAG_SECURE`). `Guardar PDF` (Storage Access Framework create-document, same layout as the desktop kit), `Imprimir` (system print), `Copiar` (clipboard marked sensitive, cleared after 60 s, warning chip). `Ya lo guardé` hides the code and asks for all of it back (the engine checks it opens the current kit). `Más tarde` allowed; an attention item stays until saved (vault-wide `recovery.confirmed_at`).
 6. **Listo.** "Todo lo que guardes aquí estará también en tu Telegram, cifrado." Three tips as swipeable cards: "Comparte a Bento desde cualquier app", "Reenvía cosas a «Bento · Bandeja» en Telegram", "Busca por texto dentro de tus fotos". Primary `Ir a mis fotos`.
 
 ### 4.2 Join an existing vault (phone as guest)

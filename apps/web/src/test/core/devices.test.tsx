@@ -129,7 +129,8 @@ describe("devices", () => {
     expect(within(kit).getByText("R2KD")).toBeInTheDocument();
     expect(within(kit).queryByRole("button", { name: "Más tarde" })).not.toBeInTheDocument();
 
-    fireEvent.change(within(kit).getByLabelText("Último grupo del código"), { target: { value: "R2KD" } });
+    fireEvent.click(within(kit).getByRole("button", { name: "Ya lo guardé" }));
+    fireEvent.change(within(kit).getByLabelText("Código de recuperación"), { target: { value: recoveryCode } });
     fireEvent.click(within(kit).getByRole("button", { name: "Confirmar" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Guarda tu nuevo kit de recuperación" })).not.toBeInTheDocument(),

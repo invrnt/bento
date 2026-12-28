@@ -458,6 +458,49 @@ pub static ES: &[(&str, &str)] = &[
         "telemetry.more",
         "Qué se envía: https://github.com/invrnt/bento/blob/main/docs/user/es/telemetria.md · bento telemetry status --json",
     ),
+    ("webdav.serving", "Servidor WebDAV de solo lectura en {url}"),
+    ("webdav.space", "Espacio: {space}"),
+    (
+        "webdav.credentials",
+        "Usuario: {username} · Contraseña: {password} (solo se muestra ahora)",
+    ),
+    ("webdav.connect", "Cómo conectarte:"),
+    (
+        "webdav.windows",
+        "  Windows: Explorador ▸ Este equipo ▸ Conectar a unidad de red ▸ \\\\{host}@{port}\\DavWWWRoot (o {url})",
+    ),
+    (
+        "webdav.macos",
+        "  macOS:   Finder ▸ Ir ▸ Conectarse al servidor (⌘K) ▸ {url}",
+    ),
+    ("webdav.linux", "  Linux:   Archivos ▸ Otras ubicaciones ▸ {url}"),
+    (
+        "webdav.rclone",
+        "  rclone:  rclone lsf --webdav-url {url} :webdav:Files",
+    ),
+    (
+        "webdav.read_only",
+        "Solo lectura: /Files es tu unidad y /Photos tus fotos por año y mes. Nada se puede cambiar ni borrar desde aquí.",
+    ),
+    (
+        "webdav.remote",
+        "La contraseña viaja sin cifrar (HTTP): úsalo solo en redes de confianza.",
+    ),
+    (
+        "webdav.any_address",
+        "Desde otros dispositivos usa la dirección de red de este equipo en lugar de {host}.",
+    ),
+    ("webdav.stop", "Pulsa Ctrl+C para detenerlo."),
+    ("webdav.stopped", "Servidor WebDAV detenido."),
+    ("webdav.bad_port", "El puerto debe estar entre 0 y 65535"),
+    (
+        "webdav.bad_bind",
+        "--bind necesita una dirección IP (por ejemplo 127.0.0.1) o localhost",
+    ),
+    (
+        "webdav.remote_needs_flag",
+        "Escuchar fuera de este equipo expone tu biblioteca a la red: añade --allow-remote para hacerlo (se pedirá una contraseña generada)",
+    ),
     ("trash.restored", "Restaurados: {count}"),
     ("trash.purged", "Eliminados para siempre: {count}"),
     (
@@ -638,12 +681,15 @@ pub static ES: &[(&str, &str)] = &[
     ("recovery.qr_title", "También puedes guardar este QR:"),
     (
         "recovery.confirm_prompt",
-        "Escribe el último grupo del código para confirmar que lo guardaste (Enter para más tarde):",
+        "Escribe el código completo, tal como lo guardaste, para confirmar que está bien copiado (Enter para más tarde):",
     ),
-    ("recovery.confirm_mismatch", "No coincide. Revisa el último grupo."),
+    (
+        "recovery.confirm_mismatch",
+        "No coincide. Revisa cada grupo del código.",
+    ),
     (
         "recovery.confirm_later",
-        "Puedes confirmarlo después con `bento vault recovery confirm ÚLTIMO_GRUPO`.",
+        "Puedes confirmarlo después con `bento vault recovery confirm CÓDIGO`.",
     ),
     (
         "recovery.confirm_rotate",
@@ -1488,6 +1534,49 @@ pub static EN: &[(&str, &str)] = &[
         "telemetry.more",
         "What is sent: https://github.com/invrnt/bento/blob/main/docs/user/en/telemetry.md · bento telemetry status --json",
     ),
+    ("webdav.serving", "Read-only WebDAV server at {url}"),
+    ("webdav.space", "Space: {space}"),
+    (
+        "webdav.credentials",
+        "Username: {username} · Password: {password} (shown only now)",
+    ),
+    ("webdav.connect", "How to connect:"),
+    (
+        "webdav.windows",
+        "  Windows: File Explorer ▸ This PC ▸ Map network drive ▸ \\\\{host}@{port}\\DavWWWRoot (or {url})",
+    ),
+    (
+        "webdav.macos",
+        "  macOS:   Finder ▸ Go ▸ Connect to Server (⌘K) ▸ {url}",
+    ),
+    ("webdav.linux", "  Linux:   Files ▸ Other Locations ▸ {url}"),
+    (
+        "webdav.rclone",
+        "  rclone:  rclone lsf --webdav-url {url} :webdav:Files",
+    ),
+    (
+        "webdav.read_only",
+        "Read-only: /Files is your drive and /Photos your photos by year and month. Nothing can be changed or deleted from here.",
+    ),
+    (
+        "webdav.remote",
+        "The password travels unencrypted (HTTP): use it only on networks you trust.",
+    ),
+    (
+        "webdav.any_address",
+        "From other devices use this computer's network address instead of {host}.",
+    ),
+    ("webdav.stop", "Press Ctrl+C to stop it."),
+    ("webdav.stopped", "WebDAV server stopped."),
+    ("webdav.bad_port", "The port must be between 0 and 65535"),
+    (
+        "webdav.bad_bind",
+        "--bind needs an IP address (for example 127.0.0.1) or localhost",
+    ),
+    (
+        "webdav.remote_needs_flag",
+        "Listening beyond this computer exposes your library to the network: add --allow-remote to do it (a generated password will be required)",
+    ),
     ("trash.restored", "Restored: {count}"),
     ("trash.purged", "Deleted forever: {count}"),
     (
@@ -1659,12 +1748,15 @@ pub static EN: &[(&str, &str)] = &[
     ("recovery.qr_title", "You can also save this QR:"),
     (
         "recovery.confirm_prompt",
-        "Type the last group of the code to confirm you saved it (Enter for later):",
+        "Type the whole code, as you saved it, to confirm it was copied right (Enter for later):",
     ),
-    ("recovery.confirm_mismatch", "It does not match. Check the last group."),
+    (
+        "recovery.confirm_mismatch",
+        "It does not match. Check every group of the code.",
+    ),
     (
         "recovery.confirm_later",
-        "You can confirm it later with `bento vault recovery confirm LAST_GROUP`.",
+        "You can confirm it later with `bento vault recovery confirm CODE`.",
     ),
     (
         "recovery.confirm_rotate",
@@ -2336,6 +2428,11 @@ pub static ERRORS_ES: &[(&str, &str)] = &[
         "upgrade_failed",
         "La actualización no terminó ({reason}); tu versión actual sigue instalada",
     ),
+    (
+        "address_in_use",
+        "No se pudo escuchar en {address} (¿puerto ocupado? prueba otro con --port)",
+    ),
+    ("webdav_failed", "El servidor WebDAV se detuvo por un error"),
     ("path_not_found", "No existe: {path}"),
     ("path_ambiguous", "Hay varios elementos llamados así en {path}; usa id:"),
     ("path_exists", "Ya existe: {path}"),
@@ -2580,6 +2677,11 @@ pub static ERRORS_EN: &[(&str, &str)] = &[
         "upgrade_failed",
         "The update did not finish ({reason}); your current version is still installed",
     ),
+    (
+        "address_in_use",
+        "Could not listen on {address} (port in use? pick another with --port)",
+    ),
+    ("webdav_failed", "The WebDAV server stopped because of an error"),
     ("path_not_found", "Not found: {path}"),
     ("path_ambiguous", "Several items match {path}; use id:"),
     ("path_exists", "Already exists: {path}"),

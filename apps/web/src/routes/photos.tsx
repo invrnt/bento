@@ -12,6 +12,7 @@ export function PhotosRoute({ onNavigate, search = "" }: PhotosRouteProps) {
   return (
     <PhotosPage
       onClearSearch={onNavigate ? () => onNavigate("/photos") : undefined}
+      onOpenCleanup={onNavigate ? () => onNavigate("/photos/cleanup") : undefined}
       onSearchAllSpaces={onNavigate ? () => onNavigate(searchPath(query, true)) : undefined}
       onSearchEverywhere={onNavigate ? () => onNavigate(searchPath(query)) : undefined}
       query={query}

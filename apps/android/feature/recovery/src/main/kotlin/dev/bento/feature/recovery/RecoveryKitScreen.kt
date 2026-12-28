@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -78,7 +79,8 @@ data class RecoveryKitUi(
 
 /**
  * Guarda tu kit de recuperación (product/android.md §4.1 step 5): the code in 9 groups (Geist Mono, FLAG_SECURE),
- * `Guardar PDF` (SAF), `Imprimir`, `Copiar` (sensitive, cleared after 60 s), confirmation by typing the last group.
+ * `Guardar PDF` (SAF), `Imprimir`, `Copiar` (sensitive, cleared after 60 s). `Ya lo guardé` hides the code and asks
+ * for all of it back, typed from where it was saved, so a kit copied with a mistake is caught now.
  * The code stays in memory only; it is passed in by the flow that received it.
  */
 @Composable
@@ -155,37 +157,50 @@ fun RecoveryKitContent(
     modifier: Modifier = Modifier,
     onLater: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
-    typed: TextFieldState = rememberTextFieldState()
+    typed: TextFieldState = rememberTextFieldState(),
+    initiallyChecking: Boolean = false
 ) {
-    val title = when (ui.occasion) {
-        KitOccasion.FirstRun -> StringsR.string.recovery_kit_title
-        KitOccasion.NewAfterRemoval, KitOccasion.Rotated -> StringsR.string.recovery_kit_new_title
-    }
-    val body = when (ui.occasion) {
-        KitOccasion.FirstRun -> StringsR.string.recovery_kit_why
-        KitOccasion.NewAfterRemoval -> StringsR.string.recovery_kit_new_after_removal
-        KitOccasion.Rotated -> StringsR.string.recovery_kit_new_body
-    }
+    var checking by rememberSaveable { mutableStateOf(initiallyChecking) }
+    val (title, body) = kitTexts(ui.occasion)
     LaunchedEffect(typed) { snapshotFlow { typed.text.toString() }.collect { onTypedChange() } }
     SetupScaffold(
         title = stringResource(title),
-        body = stringResource(body),
+        body = stringResource(if (checking) StringsR.string.recovery_confirm_intro else body),
         hero = Hero.Icon(BentoIcons.LifeBuoy),
         onBack = onBack,
         modifier = modifier,
         actions = {
-            val ready = typed.text.length == RecoveryCodes.GROUP
-            // At 200 % the field can sit below the fold: the disabled button says what it is waiting for.
-            val waiting = stringResource(StringsR.string.recovery_confirm_hint)
-            BentoButton(
-                text = stringResource(StringsR.string.recovery_confirm_submit),
-                onClick = { onConfirm(typed.text.toString()) },
-                modifier = Modifier.fillMaxWidth().semantics { if (!ready) stateDescription = waiting },
-                variant = BentoButtonVariant.Primary,
-                size = BentoButtonSize.Large,
-                enabled = ready,
-                loading = ui.confirm.confirming
-            )
+            if (checking) {
+                val ready = typed.text.length == RecoveryCodes.LENGTH
+                // At 200 % the field can sit below the fold: the disabled button says what it is waiting for.
+                val waiting = stringResource(StringsR.string.recovery_confirm_hint)
+                BentoButton(
+                    text = stringResource(StringsR.string.recovery_confirm_submit),
+                    onClick = { onConfirm(typed.text.toString()) },
+                    modifier = Modifier.fillMaxWidth().semantics { if (!ready) stateDescription = waiting },
+                    variant = BentoButtonVariant.Primary,
+                    size = BentoButtonSize.Large,
+                    enabled = ready,
+                    loading = ui.confirm.confirming
+                )
+                BentoButton(
+                    text = stringResource(StringsR.string.recovery_confirm_back),
+                    onClick = {
+                        checking = false
+                        onTypedChange()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = BentoButtonVariant.Ghost
+                )
+            } else {
+                BentoButton(
+                    text = stringResource(StringsR.string.recovery_confirm_saved),
+                    onClick = { checking = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = BentoButtonVariant.Primary,
+                    size = BentoButtonSize.Large
+                )
+            }
             if (onLater != null) {
                 BentoButton(
                     text = stringResource(StringsR.string.recovery_later),
@@ -196,34 +211,59 @@ fun RecoveryKitContent(
             }
         }
     ) {
-        RecoveryCodeGroups(ui.code)
-        Spacer(Modifier.height(12.dp))
-        KitActions(onSavePdf, onPrint, onCopy)
-        KitNoticeLine(ui.notice)
-        Spacer(Modifier.height(16.dp))
-        Callout(
-            tone = CalloutTone.Warning,
-            body = stringResource(StringsR.string.recovery_keep_safe),
-            icon = BentoIcons.ShieldAlert
-        )
-        if (ui.occasion == KitOccasion.NewAfterRemoval && LocalInSharedSpaces.current) {
-            SpacesText(StringsR.string.spaces_recovery_device)
+        if (checking) {
+            CodeField(
+                state = typed,
+                label = stringResource(StringsR.string.recovery_code_label),
+                length = RecoveryCodes.LENGTH,
+                hint = stringResource(StringsR.string.recovery_confirm_hint),
+                error = confirmErrorText(ui.confirm),
+                onComplete = onConfirm
+            )
+        } else {
+            RecoveryCodeGroups(ui.code)
+            Spacer(Modifier.height(12.dp))
+            KitActions(onSavePdf, onPrint, onCopy)
+            KitNoticeLine(ui.notice)
+            Spacer(Modifier.height(16.dp))
+            Callout(
+                tone = CalloutTone.Warning,
+                body = stringResource(StringsR.string.recovery_keep_safe),
+                icon = BentoIcons.ShieldAlert
+            )
+            if (ui.occasion == KitOccasion.NewAfterRemoval && LocalInSharedSpaces.current) {
+                SpacesText(StringsR.string.spaces_recovery_device)
+            }
+            if (sharedSpacesOn()) SpacesText(StringsR.string.spaces_recovery_kit)
         }
-        if (sharedSpacesOn()) SpacesText(StringsR.string.spaces_recovery_kit)
-        Spacer(Modifier.height(20.dp))
-        CodeField(
-            state = typed,
-            label = stringResource(StringsR.string.recovery_confirm_label),
-            length = RecoveryCodes.GROUP,
-            hint = stringResource(StringsR.string.recovery_confirm_hint),
-            error = when (ui.confirm.error) {
-                KitConfirmError.Mismatch -> stringResource(StringsR.string.recovery_confirm_mismatch)
-                KitConfirmError.Failed -> stringResource(StringsR.string.recovery_confirm_failed)
-                null -> null
-            },
-            onComplete = onConfirm
-        )
     }
+}
+
+/** The title and body of the kit screen for each occasion. */
+private fun kitTexts(occasion: KitOccasion): Pair<Int, Int> = when (occasion) {
+    KitOccasion.FirstRun -> StringsR.string.recovery_kit_title to StringsR.string.recovery_kit_why
+
+    KitOccasion.NewAfterRemoval ->
+        StringsR.string.recovery_kit_new_title to StringsR.string.recovery_kit_new_after_removal
+
+    KitOccasion.Rotated -> StringsR.string.recovery_kit_new_title to StringsR.string.recovery_kit_new_body
+}
+
+/** What the code field says after a failed confirmation: the group that differs, when there is one. */
+@Composable
+private fun confirmErrorText(confirm: KitConfirmState): String? = when (confirm.error) {
+    KitConfirmError.Mismatch -> {
+        val group = confirm.mismatchedGroup
+        if (group != null) {
+            stringResource(StringsR.string.recovery_confirm_mismatch_group, group)
+        } else {
+            stringResource(StringsR.string.recovery_confirm_mismatch)
+        }
+    }
+
+    KitConfirmError.Failed -> stringResource(StringsR.string.recovery_confirm_failed)
+
+    null -> null
 }
 
 @Composable

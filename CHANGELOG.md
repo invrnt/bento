@@ -20,12 +20,19 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**, **Android**, **Relay**: sign in with your phone. A new computer asks only for your Telegram number;
   your phone gets "Are you signing in to Bento?" as a push (UnifiedPush, or Firebase Cloud Messaging) and you type the
   number the computer shows. The relay keeps each request encrypted for 10 minutes in a mailbox shared by many numbers.
+- **CLI**: `bento serve webdav` opens your library as a read-only network drive in Windows Explorer, macOS Finder,
+  Linux file managers and rclone: `Files` mirrors your drive and `Photos` lists your photos by year and month. It
+  listens only on this computer unless you add `--allow-remote`, which requires a generated password.
 - **Desktop**, **Android**, **Backend**: edit photos. Press Edit (or `E` on desktop) in the viewer to crop, rotate and
   flip, and to add arrows, lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide
   something with a solid block or pixelation. Everything stays movable with undo until you save. Bento saves a copy
   next to the original, encrypted like any other photo; the original never changes.
 - **Desktop**: play an album, Favoritos, a memory or the photos you are viewing as a full-screen slideshow, with
   a crossfade, 3, 5 or 10 seconds per photo, shuffle, and Space, arrow keys and Esc to control it.
+- **Desktop**: Photos › Clean up ("Limpieza") suggests what could go to the trash: near-identical photos (bursts,
+  re-sends) with the best one kept, screenshots older than a month and your largest videos. You review the thumbnails,
+  see how much space you'd free and move your choice to the Bento trash, where it can still be restored. Favorites are
+  never suggested.
 
 ### Changed
 
@@ -45,6 +52,9 @@ turns `[Unreleased]` into the dated release section.
   or `bento setup --passphrase`), so a copy of the data folder no longer opens your Bento and your Telegram. Bento
   asks for it when it starts; `bento setup` and `bento doctor` now warn when the key sits unprotected next to the
   data ([#155](https://github.com/invrnt/bento/issues/155)).
+- **Desktop**, **Android**, **CLI**: confirming a saved recovery kit now hides the code and asks for all of it back,
+  and Bento checks that it opens your cloud. Before, only the last group was asked, so a kit copied with a mistake
+  could pass and fail on the day it was needed ([#154](https://github.com/invrnt/bento/issues/154)).
 
 ## [0.7.1] - 2026-12-27
 
