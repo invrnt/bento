@@ -472,7 +472,7 @@ impl DeviceService {
             return Err(device_rotation_incomplete_error(removed_device_id, &error.code));
         }
         if let Some(recorder) = self.vault.as_recovery_kit_recorder() {
-            recorder.remember_recovery_kit(&recovery_code, &wrap).await?;
+            recorder.remember_recovery_kit(&wrap).await?;
         }
         tracing::info!(target: LOG_TARGET, "removal step recovery_kit took {} ms", step.elapsed().as_millis());
         tracing::info!(target: LOG_TARGET, "vault keys rotated to epoch {}", keyring.current_epoch);

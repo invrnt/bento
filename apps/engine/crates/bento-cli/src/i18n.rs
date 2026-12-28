@@ -638,12 +638,15 @@ pub static ES: &[(&str, &str)] = &[
     ("recovery.qr_title", "También puedes guardar este QR:"),
     (
         "recovery.confirm_prompt",
-        "Escribe el último grupo del código para confirmar que lo guardaste (Enter para más tarde):",
+        "Escribe el código completo, tal como lo guardaste, para confirmar que está bien copiado (Enter para más tarde):",
     ),
-    ("recovery.confirm_mismatch", "No coincide. Revisa el último grupo."),
+    (
+        "recovery.confirm_mismatch",
+        "No coincide. Revisa cada grupo del código.",
+    ),
     (
         "recovery.confirm_later",
-        "Puedes confirmarlo después con `bento vault recovery confirm ÚLTIMO_GRUPO`.",
+        "Puedes confirmarlo después con `bento vault recovery confirm CÓDIGO`.",
     ),
     (
         "recovery.confirm_rotate",
@@ -1620,12 +1623,15 @@ pub static EN: &[(&str, &str)] = &[
     ("recovery.qr_title", "You can also save this QR:"),
     (
         "recovery.confirm_prompt",
-        "Type the last group of the code to confirm you saved it (Enter for later):",
+        "Type the whole code, as you saved it, to confirm it was copied right (Enter for later):",
     ),
-    ("recovery.confirm_mismatch", "It does not match. Check the last group."),
+    (
+        "recovery.confirm_mismatch",
+        "It does not match. Check every group of the code.",
+    ),
     (
         "recovery.confirm_later",
-        "You can confirm it later with `bento vault recovery confirm LAST_GROUP`.",
+        "You can confirm it later with `bento vault recovery confirm CODE`.",
     ),
     (
         "recovery.confirm_rotate",

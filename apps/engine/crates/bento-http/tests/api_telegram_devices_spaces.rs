@@ -237,13 +237,21 @@ async fn vault_create_recovery_kit_and_unlock_on_a_second_device() {
     assert_eq!(status["vault_id"], body["vault"]["vault_id"]);
     assert!(status["created_at"].is_string());
 
-    desk.post("/vault/recovery-code/confirm", json!({"last_group": "ZZZZ"}))
+    // The last group alone is not a code; a valid code of another kit does not match.
+    desk.post(
+        "/vault/recovery-code/confirm",
+        json!({"recovery_code": &code[code.len() - 4..]}),
+    )
+    .await
+    .expect_error(400, "recovery_code_invalid");
+    let other = bento_adapters::security::vault_crypto::VaultCrypto::default().generate_recovery_code();
+    desk.post("/vault/recovery-code/confirm", json!({"recovery_code": other}))
         .await
-        .expect_error(400, "recovery_group_mismatch");
+        .expect_error(400, "recovery_code_mismatch");
     let confirmed = desk
         .post(
             "/vault/recovery-code/confirm",
-            json!({"last_group": &code[code.len() - 4..]}),
+            json!({"recovery_code": code.to_lowercase().replace('-', " ")}),
         )
         .await
         .expect(200);

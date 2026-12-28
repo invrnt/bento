@@ -18,7 +18,7 @@ import { pairingProblem } from "../../features/pairing/pairingErrors";
 import {
   formatRecoveryInput,
   isCompleteRecoveryCode,
-  matchesLastGroup,
+  matchesRecoveryCode,
   recoveryErrorKey,
   recoveryGroups,
   recoveryQrFrom,
@@ -76,10 +76,13 @@ describe("pairing codes", () => {
 });
 
 describe("recovery codes", () => {
-  it("shows 9 groups of 4 and checks the last group", () => {
+  it("shows 9 groups of 4 and checks the whole code", () => {
     expect(recoveryGroups(recoveryCode)).toHaveLength(9);
-    expect(matchesLastGroup(recoveryCode, "r2kd")).toBe(true);
-    expect(matchesLastGroup(recoveryCode, "R2KX")).toBe(false);
+    expect(matchesRecoveryCode(recoveryCode, "k7qm 3xra 9tpw hhm2 zx4d 8c1v qq7n wmb3 r2kd")).toBe(true);
+    expect(matchesRecoveryCode(recoveryCode, `bento-recovery:${recoveryCode}`)).toBe(true);
+    expect(matchesRecoveryCode(recoveryCode, "R2KD")).toBe(false);
+    // A mistake before the last group, which only carries the checksum, is caught too.
+    expect(matchesRecoveryCode(recoveryCode, recoveryCode.replace("K7QM", "K7QN"))).toBe(false);
   });
 
   it("formats while typing, ignores the bento-recovery prefix casing and caps the length", () => {

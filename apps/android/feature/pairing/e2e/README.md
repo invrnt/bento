@@ -6,7 +6,7 @@ fake Telegram cloud.
 
 | Journey | Test | Devices |
 |---|---|---|
-| 1 First run, new vault (sign-in, cloud, backup hand-off, kit by last group) | `j01_firstRunNewVault` | phone (own fake cloud) |
+| 1 First run, new vault (sign-in, cloud, backup hand-off, kit confirmed with the whole code) | `j01_firstRunNewVault` | phone (own fake cloud) |
 | 2 Join from a desktop by code (SAS on both, host approves, login token forwarded, desktop change syncs) | `j02_joinFromDesktopByCode` | phone + `desktop` |
 | 3 Join by App Link (code prefilled, joining still takes a tap) | `j03_joinByAppLink` | phone |
 | 4 Recovery without the other device (sign in, paste the kit code, bootstrap) | `j04_recoveryWithoutOtherDevice` | phone + `desktop` (cloud owner) |

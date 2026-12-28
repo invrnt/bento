@@ -2515,19 +2515,6 @@
         "title": "JoinSpaceResponse",
         "type": "object"
       },
-      "LastGroupRequest": {
-        "properties": {
-          "last_group": {
-            "title": "Last Group",
-            "type": "string"
-          }
-        },
-        "required": [
-          "last_group"
-        ],
-        "title": "LastGroupRequest",
-        "type": "object"
-      },
       "LocalStorageResponse": {
         "properties": {
           "cache_bytes": {
@@ -14759,7 +14746,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LastGroupRequest"
+                "$ref": "#/components/schemas/RecoveryCodeRequest"
               }
             }
           },

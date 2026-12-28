@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Confirmation of a freshly shown kit by typing its last group (`POST /vault/recovery-code/confirm`). */
+/** Confirmation of a freshly shown kit by typing the whole code back (`POST /vault/recovery-code/confirm`). */
 data class KitConfirmState(
     val confirming: Boolean = false,
     val error: KitConfirmError? = null,
@@ -31,19 +31,19 @@ class RecoveryKitViewModel @Inject constructor(private val vault: VaultRepositor
 
     fun confirm(code: String, typed: String) {
         if (_state.value.confirming) return
-        if (!RecoveryCodes.matchesLastGroup(code, typed)) {
+        if (!RecoveryCodes.matches(code, typed)) {
             _state.update { it.copy(error = KitConfirmError.Mismatch) }
             return
         }
         _state.update { it.copy(confirming = true, error = null) }
         viewModelScope.launch {
-            when (val result = attempt { vault.confirmKit(RecoveryCodes.lastGroup(code)) }) {
+            when (val result = attempt { vault.confirmKit(RecoveryCodes.format(typed)) }) {
                 is Outcome.Ok -> _state.update { KitConfirmState(confirmed = true) }
 
                 is Outcome.Err -> _state.update {
                     val mismatch =
                         result.problem.code in
-                            setOf("recovery_code_invalid", "recovery_group_mismatch", "validation_failed")
+                            setOf("recovery_code_invalid", "recovery_code_mismatch", "validation_failed")
                     it.copy(
                         confirming = false,
                         error = if (mismatch) KitConfirmError.Mismatch else KitConfirmError.Failed

@@ -36,13 +36,10 @@ export function isCompleteRecoveryCode(value: string): boolean {
   return normalizeRecoveryInput(value).length === recoveryCodeLength;
 }
 
-export function lastRecoveryGroup(code: string): string {
-  return recoveryGroups(code).at(-1) ?? "";
-}
-
-export function matchesLastGroup(code: string, typed: string): boolean {
-  const expected = lastRecoveryGroup(code);
-  return expected.length > 0 && normalizeRecoveryInput(typed) === expected;
+/** Whether `typed` is the whole of `code`, ignoring case, separators and the I/L/O aliases. */
+export function matchesRecoveryCode(code: string, typed: string): boolean {
+  const expected = normalizeRecoveryInput(code);
+  return expected.length > 0 && normalizeRecoveryInput(typed.replace(/^\s*bento-recovery:/i, "")) === expected;
 }
 
 /**

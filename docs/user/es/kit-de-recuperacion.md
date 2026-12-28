@@ -15,7 +15,7 @@ Al crear tu nube, Bento te muestra el código. Puedes:
 - **Guardar PDF** o **Imprimir**, y guardar el papel en un lugar seguro.
 - **Copiar** el código a un gestor de contraseñas.
 
-Para confirmar que lo guardaste, escribe su último grupo. Si pulsas **Más tarde**, Bento te lo recordará en Actividad hasta que lo guardes.
+Para confirmar que lo guardaste, pulsa **Ya lo guardé** y escribe el código completo desde donde lo guardaste: el papel, el PDF o tu gestor de contraseñas. Bento oculta el código mientras lo escribes, así que un kit copiado con un error se descubre ahora y no el día que lo necesitas. Si pulsas **Más tarde**, Bento te lo recordará en Actividad hasta que lo guardes.
 
 > Guárdalo **fuera de tus equipos**. Si el kit está solo en el ordenador que pierdes, no te sirve.
 

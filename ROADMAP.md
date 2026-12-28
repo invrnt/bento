@@ -15,8 +15,7 @@ small team has. There are no dates on purpose.
   certificate yet, so both are unsigned and the system warns before the first launch
   ([#67](https://github.com/invrnt/bento/issues/67), [code signing policy](CODE_SIGNING.md)).
 - Recovery kit and key hardening: rotate vault keys when a new recovery kit is created
-  ([#153](https://github.com/invrnt/bento/issues/153)), confirm the kit by asking for more than its last group
-  ([#154](https://github.com/invrnt/bento/issues/154)) and protect the Telegram session on machines without a system
+  ([#153](https://github.com/invrnt/bento/issues/153)) and protect the Telegram session on machines without a system
   keychain ([#155](https://github.com/invrnt/bento/issues/155)).
 - Move the desktop build to Electron Forge 8 ([#96](https://github.com/invrnt/bento/issues/96)).
 - Android on physical phones: performance budgets and the overnight and battery behaviour of photo backup

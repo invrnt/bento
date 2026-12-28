@@ -12,10 +12,9 @@ object RecoveryCodes {
 
     fun format(code: String): String = groups(code).joinToString("-")
 
-    fun lastGroup(code: String): String = groups(code).lastOrNull().orEmpty()
-
-    fun matchesLastGroup(code: String, typed: String): Boolean {
-        val expected = lastGroup(code)
+    /** Whether [typed] is the whole of [code], ignoring case, separators and the I/L/O aliases. */
+    fun matches(code: String, typed: String): Boolean {
+        val expected = CrockfordCode.normalize(code)
         return expected.isNotEmpty() && CrockfordCode.normalize(typed) == expected
     }
 

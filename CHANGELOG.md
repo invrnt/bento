@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Security
+
+- **Desktop**, **Android**, **CLI**: confirming a saved recovery kit now hides the code and asks for all of it back,
+  and Bento checks that it opens your cloud. Before, only the last group was asked, so a kit copied with a mistake
+  could pass and fail on the day it was needed ([#154](https://github.com/invrnt/bento/issues/154)).
+
 ## [0.7.1] - 2026-12-27
 
 ### Added

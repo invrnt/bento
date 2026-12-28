@@ -459,10 +459,6 @@ export type JoinSpaceResponse = {
   name: string;
 };
 
-export type LastGroupRequest = {
-  last_group: string;
-};
-
 export type LocalStorageResponse = {
   cache_bytes: number;
   cache_files: number;

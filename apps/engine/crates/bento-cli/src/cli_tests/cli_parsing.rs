@@ -25,7 +25,7 @@ const SAMPLES: &[(&str, &[&str])] = &[
     ("vault unlock", &["vault", "unlock", "--recovery-code", "AAAA-BBBB"]),
     ("vault recovery rotate", &["vault", "recovery", "rotate", "--yes"]),
     ("vault recovery verify", &["vault", "recovery", "verify", "AAAA-BBBB"]),
-    ("vault recovery confirm", &["vault", "recovery", "confirm", "BBBB"]),
+    ("vault recovery confirm", &["vault", "recovery", "confirm", "AAAA-BBBB"]),
     ("pair", &["pair", "--wait"]),
     ("pair status", &["pair", "status", "pair_1"]),
     ("pair approve", &["pair", "approve", "pair_1"]),

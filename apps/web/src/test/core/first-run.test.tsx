@@ -100,16 +100,24 @@ describe("first run", () => {
     expect(groups.getByText("K7QM")).toBeInTheDocument();
     expect(groups.getByText("R2KD")).toBeInTheDocument();
 
-    const lastGroup = screen.getByLabelText("Último grupo del código");
-    fireEvent.change(lastGroup, { target: { value: "aaaa" } });
+    // Confirming hides the code and asks for all of it back.
+    fireEvent.click(screen.getByRole("button", { name: "Ya lo guardé" }));
+    expect(screen.queryByTestId("recovery-code")).not.toBeInTheDocument();
+    const typed = screen.getByLabelText("Código de recuperación");
+    fireEvent.change(typed, { target: { value: recoveryCode.replace("K7QM", "K7QN") } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    expect(await screen.findByText("Ese grupo no coincide. Revisa el último grupo del código.")).toBeInTheDocument();
+    expect(await screen.findByText("Ese código no coincide con el de tu kit. Revisa cada grupo.")).toBeInTheDocument();
     expect(api.callsTo("POST /vault/recovery-code/confirm")).toHaveLength(0);
 
-    fireEvent.change(lastGroup, { target: { value: "r2kd" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver el código otra vez" }));
+    expect(within(screen.getByTestId("recovery-code")).getByText("R2KD")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ya lo guardé" }));
+    fireEvent.change(screen.getByLabelText("Código de recuperación"), {
+      target: { value: recoveryCode.toLowerCase().replaceAll("-", " ") },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
     expect(await screen.findByRole("heading", { name: "Todo listo" })).toBeInTheDocument();
-    expect(api.callsTo("POST /vault/recovery-code/confirm")[0].body).toEqual({ last_group: "R2KD" });
+    expect(api.callsTo("POST /vault/recovery-code/confirm")[0].body).toEqual({ recovery_code: recoveryCode });
     await waitFor(() => expect(bridge.preferences.set).toHaveBeenCalledWith({ launchAtLogin: true }));
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir mi biblioteca" }));

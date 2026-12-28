@@ -15,7 +15,7 @@ When it creates your cloud, Bento shows you the code. You can:
 - **Save PDF** or **Print** it, and keep the paper somewhere safe.
 - **Copy** the code into a password manager.
 
-To confirm you saved it, type its last group. If you press **Later**, Bento keeps reminding you in Activity until you save it.
+To confirm you saved it, press **I saved it** and type the whole code back from where you saved it: the paper, the PDF or your password manager. Bento hides the code while you type, so a kit copied with a mistake is caught now and not on the day you need it. If you press **Later**, Bento keeps reminding you in Activity until you save it.
 
 > Keep it **away from your computers**. If the kit only lives on the computer you lose, it won’t help you.
 

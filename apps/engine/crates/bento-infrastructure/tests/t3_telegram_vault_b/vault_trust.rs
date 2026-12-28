@@ -19,7 +19,7 @@ use bento_domain::vault::{DEVICE_REMOVED_REASON, SnapshotPointer, VaultHeader, V
 use bento_ports::key_store::{KeyStorePort, VAULT_KEYRING};
 use bento_ports::pairing::DeviceRepositoryPort;
 
-use crate::support::{VaultDevice, last_group, make_vault_device};
+use crate::support::{VaultDevice, make_vault_device};
 
 const DIGEST: &str = "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE";
 
@@ -202,11 +202,7 @@ async fn the_rotated_kit_can_be_confirmed_on_the_removing_device() {
     let guest_id = guest.vault.require().await.unwrap().device.device_id;
     let removal = devices(&host).remove(&guest_id, &[]).await.unwrap();
 
-    let status = host
-        .vault
-        .confirm_recovery_kit(&last_group(&removal.recovery_code))
-        .await
-        .unwrap();
+    let status = host.vault.confirm_recovery_kit(&removal.recovery_code).await.unwrap();
 
     assert!(status.recovery_kit_saved);
 }
