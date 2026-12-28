@@ -126,7 +126,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.show.expiredBody": "Generate a new one to continue.",
   "join.show.typeInstead": "Type a code",
   "join.phone.choice": "Sign in with my phone",
-  "join.phone.choice.body": "Type your Telegram number and confirm by tapping a number on your phone.",
+  "join.phone.choice.body": "Connect Telegram here and confirm by tapping a number on your phone.",
   "join.phone.title": "Sign in with your phone",
   "join.phone.body":
     "Type the phone number of your Telegram account. Your phone, or any device where you already use Bento, will ask if it's you.",
