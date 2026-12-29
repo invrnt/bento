@@ -73,6 +73,27 @@ Raw numbers: `scripts/spikes/faces/results-2026-12-29.json` and `detection-resul
 5. **BlazeFace is not usable for a photo library**: it misses most faces under 64 px (group photos). YuNet is the detector.
 6. Clustering alone cannot reach high precision on age and pose changes with any model (recall at 99 % precision is 0.13-0.36). The UI must start with conservative clusters and make "merge these people", "not this person" and "this is X" one click each.
 
+## Rust prototype
+
+`apps/engine/crates/bento-faces` runs the recommended pair through ONNX Runtime, the same way the `bento-ocr` addon does (`ort` with `load-dynamic`, at most 4 threads, the engine's image allowlist with EXIF orientation). It is a prototype: not wired into the engine, not built by `scripts/build-addons.sh`, and its models are not in the manifest.
+
+- `bento-faces <image>`: faces with box, score, landmarks and the 128-d embedding, as JSON.
+- `bento-faces --cluster <folder> [--threshold 0.6] [--min-face 32]`: every face of every image, grouped into people, with per-step timings.
+- Models: `face_detection_yunet_2026may.onnx` (the dynamic-shape re-export: the detector runs at the photo's own size, up to 640 px) and `face_recognition_sface_2021dec.onnx`, from `BENTO_FACES_MODELS_DIR`; the runtime from `BENTO_FACES_ONNXRUNTIME`.
+- Clustering: average linkage on cosine distance, cut at 0.6, with the nearest-neighbour chain algorithm. It keeps an n × n matrix, so it suits up to about 10,000 faces (400 MB); a library-scale version must cluster incrementally (new faces join the nearest existing person, as Ente does).
+
+Measured on the same container (release build, ONNX Runtime 1.32; with both fixes below, the LFW set went from 412 s to 168 s):
+
+| Set | Images | Faces grouped | Total | Decode | Detect | Align + embed | Cluster |
+|---|---|---|---|---|---|---|---|
+| LFW clustering set (250×250) | 6,135 | 7,752 | 168 s | 4.4 s | 19.6 s | 144 s | 3.4 s |
+| WIDER FACE val, 300 crowd photos (~1024 px) | 300 | 762 (884 under 32 px skipped) | 19.7 s | 1.8 s | 3.7 s | 14.2 s | 0.02 s |
+
+- Grouping quality matches the Python measurement: pairwise F1 **0.993** on the LFW set (Python: 0.992). Embeddings agree with OpenCV's pipeline at a median cosine of 0.99; the small gap comes from the JPEG decoder and the least-squares alignment.
+- About 19 ms per face and 3-12 ms per photo for detection. A 50,000-photo library with one recognizable face per photo would take about 30 minutes of background CPU (est.).
+- Two fixes were needed to get there: the dynamic-shape detector (with a fixed 640×640 input, a 250×250 photo cost as much as a large one), and turning off ONNX Runtime's thread spinning (the idle detector pool was stealing cores from SFace: 30 → 19 ms per face).
+- SFace through ONNX Runtime is about twice as slow as through OpenCV's own engine (8 ms). The int8 SFace in the OpenCV Zoo is a possible follow-up.
+
 ## Recommendation
 
 - Prototype the feature with **YuNet + SFace**: permissive weights, tiny, fast, and quality close enough to buffalo_s that the product can be judged.
