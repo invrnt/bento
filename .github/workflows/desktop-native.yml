@@ -53,16 +53,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - id: linux-x64
-            runner: ubuntu-22.04
-          - id: windows-x64
-            runner: windows-2025
-          - id: macos-x64
-            runner: macos-15-intel
-          - id: macos-arm64
-            runner: macos-15
-    runs-on: ${{ matrix.runner }}
+        # Pull requests skip macos-x64: the Intel runner took 25-42 minutes, twice the other platforms, and Intel-only
+        # breakage is rare. Pushes to main, the Monday schedule and manual runs still build it.
+        id: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '["linux-x64", "windows-x64", "macos-arm64"]'
+          || '["linux-x64", "windows-x64", "macos-x64", "macos-arm64"]') }}
+    runs-on: >-
+      ${{ fromJSON('{"linux-x64": "ubuntu-22.04", "windows-x64": "windows-2025", "macos-x64": "macos-15-intel",
+      "macos-arm64": "macos-15"}')[matrix.id] }}
     timeout-minutes: 90
     steps:
       - name: Keep LF line endings on Windows

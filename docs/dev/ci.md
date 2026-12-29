@@ -118,7 +118,8 @@ budget holds on real devices and the local AVD, not on the software-GPU runner e
 Unsigned desktop packages on `linux-x64`, `windows-x64`, `macos-x64` and `macos-arm64`, each with engine tests on
 that OS, the desktop tests, the Rust sidecar (`bento-sidecar` with libheif + libde265 bundled, see
 [below](#desktop-builds)), Electron Forge makers, a smoke test of the packaged app and artifact verification. Draft
-pull requests skip this workflow until marked ready for review (`ready_for_review`). On ready pull requests and pushes
+pull requests skip this workflow until marked ready for review (`ready_for_review`), and pull requests never build
+`macos-x64` (the Intel runner is the slowest by far; `main`, the schedule and manual runs still do). On ready pull requests and pushes
 to `main` it runs `cargo test -p bento-cli` (CLI, desktop launcher, runtime) on each OS; the weekly schedule and
 manual dispatches run the whole workspace (`cargo test --workspace`) on every OS. It catches Windows or macOS path,
 locking and process problems that a Linux machine cannot. Local equivalent for `linux-x64`:
