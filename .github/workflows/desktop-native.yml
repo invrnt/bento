@@ -41,6 +41,11 @@ concurrency:
   group: desktop-native-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  # Keep equal to RUST_TOOLCHAIN in ci.yml, and keep it defined: rust-cache hashes RUST* variables into its cache key,
+  # so every workflow that shares a cache must define the same ones (scripts/ci/rust-cache-keys.test.ts).
+  RUST_TOOLCHAIN: "1.98.0"
+
 jobs:
   native:
     name: ${{ matrix.id }} unsigned package
@@ -84,6 +89,7 @@ jobs:
         with:
           cache-key: ${{ matrix.id }}
           save-cache: ${{ github.event_name != 'pull_request' }}
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Install locked dependencies
         shell: bash
         run: |

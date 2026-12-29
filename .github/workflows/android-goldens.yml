@@ -18,6 +18,11 @@ concurrency:
   group: android-goldens-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Keep equal to RUST_TOOLCHAIN in ci.yml, and keep it defined: rust-cache hashes RUST* variables into its cache key,
+  # so every workflow that shares a cache must define the same ones (scripts/ci/rust-cache-keys.test.ts).
+  RUST_TOOLCHAIN: "1.98.0"
+
 jobs:
   record:
     name: Record goldens
