@@ -487,6 +487,30 @@ restores it. Two things are outside that:
 - What the target already had (`Duplicates`) and a copy the undo keeps because its original is gone. They are ordinary
   files of the space, and are uploaded.
 
+## 7b. Likes and comments
+
+Design: [likes and comments](../design/space-reactions-comments.md). Storage: migration `0022_space_social`
+(`space_likes`, `space_comments`, `space_social_outbox`), filled from the `.bsoc` documents of the Sync channel
+([architecture](../architecture/shared-spaces.md#likes-and-comments)). Every route answers the item's whole
+`SpaceSocialResponse`, so a client redraws from it.
+
+| Route | What it does |
+|---|---|
+| `GET /spaces/{space_id}/assets/{asset_id}/social` | Likes and comments of a live item of the space |
+| `PUT /spaces/{space_id}/assets/{asset_id}/like` `{liked}` | Likes or unlikes it; repeating is a no-op |
+| `POST /spaces/{space_id}/assets/{asset_id}/comments` `{text}` | Adds a comment: 1 to 2,000 characters, no control characters but line breaks |
+| `PATCH /spaces/{space_id}/comments/{comment_id}` `{text}` | Only its author edits it |
+| `DELETE /spaces/{space_id}/comments/{comment_id}` | Its author or the organizer deletes it; the row stays as `deleted` |
+
+`SpaceSocialResponse`: `space_id`, `asset_id`, `likes` (`count`, `liked_by_me`, `user_ids`), `comments` (oldest first:
+`id`, `author_user_id`, `text` (`null` once deleted), `edited`, `deleted`, `deleted_by_user_id`, `pending` (not posted
+yet), `can_edit`, `can_delete`), and `not_reading_user_ids`: active members none of whose devices said they read likes
+and comments, so a client can say they may not see them yet.
+
+Errors: `404 asset_not_found` (not a live item of that space), `404 space_comment_not_found`, `403
+space_comment_not_allowed`, `400 validation_failed` (text), `429 space_social_limit` once this person reached the daily limit (300
+comments, 2,000 likes a UTC day per space, which every other member applies too). A change is stored at once and posted by the space's sync loop.
+
 ## 8. Activity, events, notifications
 
 The `space_rekey` and `space_unmount` jobs count in the Activity group `sync`; `space_transfer`, in `uploads`.

@@ -13,7 +13,7 @@ use axum::extract::{FromRequestParts, Path, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post, put};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -23,6 +23,7 @@ use bento_application::spaces::directory::{SpaceChanges, SpaceDirectory};
 use bento_application::spaces::lifecycle::SharedSpaces;
 use bento_application::spaces::lifecycle::invites::{InviteView, RequestApproval, RequestKeys};
 use bento_application::spaces::lifecycle::members::MemberView;
+use bento_application::spaces::social::SocialView;
 use bento_application::spaces::transfer::{SpaceTransferService, StartTransferCommand, TransferView};
 use bento_application::sync::shared::SPACE_KEYS_MISSING_CODE;
 use bento_domain::details;
@@ -110,6 +111,52 @@ pub struct SpaceMemberResponse {
     pub safety_emojis: Option<Vec<String>>,
     pub key_changed: bool,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceSocialLikesResponse {
+    pub count: usize,
+    pub liked_by_me: bool,
+    pub user_ids: Vec<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceCommentResponse {
+    pub id: String,
+    pub author_user_id: i64,
+    /// `null` once deleted.
+    pub text: Option<String>,
+    pub edited: bool,
+    pub deleted: bool,
+    pub deleted_by_user_id: Option<i64>,
+    /// Still only on this device.
+    pub pending: bool,
+    pub can_edit: bool,
+    pub can_delete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceSocialResponse {
+    pub space_id: String,
+    pub asset_id: String,
+    pub likes: SpaceSocialLikesResponse,
+    pub comments: Vec<SpaceCommentResponse>,
+    /// Active members whose Bento may not show likes and comments yet.
+    pub not_reading_user_ids: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceLikeRequest {
+    pub liked: bool,
+}
+
+impl Validate for SpaceLikeRequest {}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceCommentRequest {
+    pub text: String,
+}
+
+impl Validate for SpaceCommentRequest {}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SpaceMembersResponse {
@@ -465,6 +512,13 @@ pub fn router() -> Router<AppState> {
         .route("/spaces/{space_id}/leave", post(leave_space))
         .route("/spaces/{space_id}/dismiss", post(dismiss_space))
         .route("/spaces/{space_id}/repair", post(repair_space))
+        .route("/spaces/{space_id}/assets/{asset_id}/social", get(asset_social))
+        .route("/spaces/{space_id}/assets/{asset_id}/like", put(set_like))
+        .route("/spaces/{space_id}/assets/{asset_id}/comments", post(add_comment))
+        .route(
+            "/spaces/{space_id}/comments/{comment_id}",
+            patch(edit_comment).delete(delete_comment),
+        )
         .route("/spaces/{space_id}/members", get(list_members))
         .route("/spaces/{space_id}/members/{user_id}", delete(remove_member))
         .route("/spaces/{space_id}/members/{user_id}/avatar", get(member_avatar))
@@ -606,6 +660,90 @@ pub async fn repair_space(
     }
     .await;
     _respond(&headers, result)
+}
+
+// Likes and comments --------------------------------------------------------------------------------------------
+
+fn _social_response(view: &SocialView) -> SpaceSocialResponse {
+    SpaceSocialResponse {
+        space_id: view.space_id.clone(),
+        asset_id: view.asset_id.clone(),
+        likes: SpaceSocialLikesResponse {
+            count: view.likes.len(),
+            liked_by_me: view.likes.contains(&view.me),
+            user_ids: view.likes.clone(),
+        },
+        comments: view
+            .comments
+            .iter()
+            .map(|comment| SpaceCommentResponse {
+                id: comment.id.clone(),
+                author_user_id: comment.author_user_id,
+                text: comment.text.clone(),
+                edited: comment.edited,
+                deleted: comment.is_deleted(),
+                deleted_by_user_id: comment.deleted_by_user_id,
+                pending: comment.message_id.is_none(),
+                can_edit: view.may_edit(comment),
+                can_delete: view.may_delete(comment),
+            })
+            .collect(),
+        not_reading_user_ids: view.not_reading.clone(),
+    }
+}
+
+pub async fn asset_social(
+    Spaces(runtime): Spaces,
+    Path((space_id, asset_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let result = runtime.social_actions.view(&space_id, &asset_id).await;
+    _respond(&headers, result.map(|view| _social_response(&view)))
+}
+
+pub async fn set_like(
+    Spaces(runtime): Spaces,
+    Path((space_id, asset_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceLikeRequest>,
+) -> Response {
+    let result = runtime.social_actions.set_like(&space_id, &asset_id, body.liked).await;
+    _respond(&headers, result.map(|view| _social_response(&view)))
+}
+
+pub async fn add_comment(
+    Spaces(runtime): Spaces,
+    Path((space_id, asset_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceCommentRequest>,
+) -> Response {
+    let result = runtime
+        .social_actions
+        .add_comment(&space_id, &asset_id, &body.text)
+        .await;
+    _respond(&headers, result.map(|view| _social_response(&view)))
+}
+
+pub async fn edit_comment(
+    Spaces(runtime): Spaces,
+    Path((space_id, comment_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceCommentRequest>,
+) -> Response {
+    let result = runtime
+        .social_actions
+        .edit_comment(&space_id, &comment_id, &body.text)
+        .await;
+    _respond(&headers, result.map(|view| _social_response(&view)))
+}
+
+pub async fn delete_comment(
+    Spaces(runtime): Spaces,
+    Path((space_id, comment_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let result = runtime.social_actions.delete_comment(&space_id, &comment_id).await;
+    _respond(&headers, result.map(|view| _social_response(&view)))
 }
 
 // Members -----------------------------------------------------------------------------------------------------

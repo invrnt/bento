@@ -164,8 +164,9 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
         | "space_not_found"
         | "space_request_not_found"
         | "space_transfer_not_found"
-        | "space_member_not_found" => StatusCode::NOT_FOUND,
-        "space_owner_required" | "space_purge_not_allowed" => StatusCode::FORBIDDEN,
+        | "space_member_not_found"
+        | "space_comment_not_found" => StatusCode::NOT_FOUND,
+        "space_owner_required" | "space_purge_not_allowed" | "space_comment_not_allowed" => StatusCode::FORBIDDEN,
         "space_invite_expired" | "space_invite_revoked" => StatusCode::GONE,
         "duplicate_asset"
         | "invalid_folder_move"
@@ -190,6 +191,7 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
         | "space_sync_pending"
         | "space_access_lost"
         | "space_uploads_pending" => StatusCode::CONFLICT,
+        "space_social_limit" => StatusCode::TOO_MANY_REQUESTS,
         "upload_too_large" => StatusCode::PAYLOAD_TOO_LARGE,
         "unsupported_media_type" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
         "storage_unavailable" | "telegram_not_configured" | "channel_not_listed" => StatusCode::SERVICE_UNAVAILABLE,

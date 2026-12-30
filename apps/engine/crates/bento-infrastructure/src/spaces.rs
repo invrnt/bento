@@ -22,6 +22,7 @@ use bento_application::devices::DeviceRemovedPort;
 use bento_application::spaces::keys::{SpaceWriter, SpaceWriterDeps};
 use bento_application::spaces::lifecycle::{SharedSpaces, SharedSpacesDeps, SpaceParts, SpacePartsPort};
 use bento_application::spaces::membership::{SpaceMembership, SpaceMembershipDeps};
+use bento_application::spaces::social::{SpaceSocial, SpaceSocialDeps};
 use bento_application::spaces::{SharedSessionDeps, SpaceSessions};
 use bento_application::sync::shared::SharedSpaceSync;
 use bento_domain::errors::{DomainError, TELEGRAM_NOT_AVAILABLE};
@@ -74,6 +75,8 @@ pub struct SpacesRuntime {
     pub crypto: Arc<SpaceCrypto>,
     /// Likes and comments of every shared space.
     pub social: Arc<SQLiteSpaceSocial>,
+    /// What a person does with them (the API).
+    pub social_actions: Arc<SpaceSocial>,
     /// Notify it (`notify_one`) after changing something, so the worker's supervisor looks at the spaces now.
     pub wake: Arc<Notify>,
 }
@@ -178,6 +181,14 @@ pub fn compose_spaces(composition: SpacesComposition) -> SpacesRuntime {
         membership: membership.clone(),
         clock: clock.clone(),
     });
+    let social_actions = Arc::new(SpaceSocial::new(SpaceSocialDeps {
+        social: social.clone(),
+        sessions: sessions.clone(),
+        registry: repository.clone(),
+        parts: parts.clone(),
+        hlc: personal.hlc.clone(),
+        clock: clock.clone(),
+    }));
     let spaces = Arc::new(SharedSpaces::new(SharedSpacesDeps {
         sessions: sessions.clone(),
         spaces: repository.clone(),
@@ -205,6 +216,7 @@ pub fn compose_spaces(composition: SpacesComposition) -> SpacesRuntime {
         invites,
         crypto,
         social,
+        social_actions,
         wake: Arc::new(Notify::new()),
     }
 }

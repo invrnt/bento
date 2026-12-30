@@ -1,7 +1,7 @@
 # Likes and comments in shared spaces
 
-Status (2026-12-30): step 1 of the [program](#program) (engine protocol) is built; nothing reaches the API or a
-screen yet. Decision D-S2 was taken as recommended (author and organizer delete). It extends the shared spaces protocol
+Status (2026-12-30): steps 1, 1b and 2 of the [program](#program) (engine protocol and routes) are built; nothing
+reaches a screen yet. Decision D-S2 was taken as recommended (author and organizer delete). It extends the shared spaces protocol
 ([architecture](../architecture/shared-spaces.md), [contract](../api/shared-spaces-contract.md),
 [design](shared-spaces.md)); everything not restated here stays as it is.
 
@@ -194,8 +194,10 @@ Each step keeps `main` green and releasable.
    - Instead of a member field, every device posts one `.bsoc` document per space (empty if it has nothing to say), and
      receivers keep its signer in `space.social_readers` (also carried by the snapshot). Whoever is missing from it
      may run a version without likes and comments. This needs no change to the `member` entity.
-2. **API and events**: `GET/POST /spaces/{id}/assets/{asset_id}/comments`, `PUT/DELETE …/comments/{comment_id}`,
-   `PUT/DELETE …/like`, counts in item listings, a `social` event topic, OpenAPI with its Android and web copies.
+2. **API** (built): `GET …/assets/{asset_id}/social`, `PUT …/assets/{asset_id}/like`, `POST …/assets/{asset_id}/comments`,
+   `PATCH/DELETE /spaces/{id}/comments/{comment_id}` ([contract](../api/shared-spaces-contract.md#7b-likes-and-comments)),
+   OpenAPI with its Android and web copies, and the daily limits checked on the sending device too (`429
+   space_social_limit`). Still open, with the clients: counts in item listings and a `social` event topic.
 3. **Clients**: viewer and sheet on web/desktop and Android, grid badge, notifications, Novedades line.
 4. **Gate**: the multi-process e2e on the fake cloud with three people (one of them on a build without social support),
    then a pass on real Telegram together with the one shared spaces still owe (Stage 40).

@@ -48,4 +48,7 @@ pub trait SpaceSocialPort: Send + Sync {
     /// Merge what an owner's snapshot carries (already checked as the owner's) under the same rules as ops: the later
     /// clock wins, a delete wins over an edit. Returns the rows taken; an unreadable item is dropped alone.
     async fn import(&self, space_id: &str, social: &serde_json::Value) -> Result<usize, DomainError>;
+
+    /// Whether `asset_id` is an item of `space_id` that is not in the trash (likes and comments go only there).
+    async fn is_live_item(&self, space_id: &str, asset_id: &str) -> Result<bool, DomainError>;
 }

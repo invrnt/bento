@@ -437,6 +437,23 @@ impl SpaceSocialPort for SQLiteSpaceSocial {
             .await?)
     }
 
+    async fn is_live_item(&self, space_id: &str, asset_id: &str) -> Result<bool, DomainError> {
+        let (space_id, asset_id) = (space_id.to_string(), asset_id.to_string());
+        Ok(self
+            .db
+            .with_conn_async(move |conn| {
+                Ok(conn
+                    .query_row(
+                        "SELECT 1 FROM assets WHERE id = ? AND space_id = ? AND deleted_at IS NULL",
+                        [&asset_id, &space_id],
+                        |_| Ok(()),
+                    )
+                    .optional()?
+                    .is_some())
+            })
+            .await?)
+    }
+
     async fn export(&self, space_id: &str) -> Result<Value, DomainError> {
         let space_id = space_id.to_string();
         Ok(self

@@ -4602,6 +4602,88 @@
         "title": "SpaceApproveRequest",
         "type": "object"
       },
+      "SpaceCommentRequest": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SpaceCommentRequest",
+        "type": "object"
+      },
+      "SpaceCommentResponse": {
+        "properties": {
+          "author_user_id": {
+            "title": "Author User Id",
+            "type": "integer"
+          },
+          "can_delete": {
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "deleted_by_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted By User Id"
+          },
+          "edited": {
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pending": {
+            "description": "Still only on this device.",
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once deleted.",
+            "title": "Text"
+          }
+        },
+        "required": [
+          "id",
+          "author_user_id",
+          "text",
+          "edited",
+          "deleted",
+          "deleted_by_user_id",
+          "pending",
+          "can_edit",
+          "can_delete"
+        ],
+        "title": "SpaceCommentResponse",
+        "type": "object"
+      },
       "SpaceCreateRequest": {
         "properties": {
           "color": {
@@ -5287,6 +5369,19 @@
         "title": "SpaceLeftResponse",
         "type": "object"
       },
+      "SpaceLikeRequest": {
+        "properties": {
+          "liked": {
+            "title": "Liked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "liked"
+        ],
+        "title": "SpaceLikeRequest",
+        "type": "object"
+      },
       "SpaceLinkRequest": {
         "properties": {
           "link": {
@@ -5680,6 +5775,72 @@
           "error"
         ],
         "title": "SpaceResponse",
+        "type": "object"
+      },
+      "SpaceSocialLikesResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "liked_by_me": {
+            "title": "Liked By Me",
+            "type": "boolean"
+          },
+          "user_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "liked_by_me",
+          "user_ids"
+        ],
+        "title": "SpaceSocialLikesResponse",
+        "type": "object"
+      },
+      "SpaceSocialResponse": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "comments": {
+            "description": "In the order of the space's channel; this device's unposted ones last.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceCommentResponse"
+            },
+            "title": "Comments",
+            "type": "array"
+          },
+          "likes": {
+            "$ref": "#/components/schemas/SpaceSocialLikesResponse"
+          },
+          "not_reading_user_ids": {
+            "description": "Active members whose Bento may not show likes and comments yet.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Not Reading User Ids",
+            "type": "array"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "space_id",
+          "asset_id",
+          "likes",
+          "comments",
+          "not_reading_user_ids"
+        ],
+        "title": "SpaceSocialResponse",
         "type": "object"
       },
       "SpaceTransferFailureResponse": {
@@ -13585,6 +13746,294 @@
           }
         },
         "summary": "Update Space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/assets/{asset_id}/comments": {
+      "post": {
+        "description": "Comment on the item: 1 to 2,000 characters (`validation_failed` otherwise).",
+        "operationId": "add_comment_api_spaces__space_id__assets__asset_id__comments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceCommentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Comment",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/assets/{asset_id}/like": {
+      "put": {
+        "description": "Like the item, or take the like back. Applied here at once; the space's sync posts it.",
+        "operationId": "set_like_api_spaces__space_id__assets__asset_id__like_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceLikeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Like",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/assets/{asset_id}/social": {
+      "get": {
+        "description": "Likes and comments of an item of a shared space that is not in the trash, as this device knows them (`asset_not_found` otherwise).",
+        "operationId": "asset_social_api_spaces__space_id__assets__asset_id__social_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asset Social",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/comments/{comment_id}": {
+      "delete": {
+        "description": "Its author or the space's organizer (`space_comment_not_allowed`, 403). A delete wins over any edit, everywhere.",
+        "operationId": "delete_comment_api_spaces__space_id__comments__comment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Comment",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "patch": {
+        "description": "Its author only (`space_comment_not_allowed`, 403). A deleted or unknown comment answers `space_comment_not_found` (404).",
+        "operationId": "edit_comment_api_spaces__space_id__comments__comment_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceCommentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Comment",
         "tags": [
           "spaces"
         ]

@@ -130,6 +130,9 @@ pub const SPACE_RETIRED_MEMBER_KEYS: &str = "space.retired_member_keys";
 /// Shared spaces: `{"day": "YYYY-MM-DD", "people": {user_id: [comments, likes]}}`, what each person posted that day
 /// (UTC, by the message date), against the daily limits of likes and comments.
 pub const SPACE_SOCIAL_QUOTA: &str = "space.social_quota";
+/// Shared spaces: `{"day": "YYYY-MM-DD", "comments": n, "likes": n}`, what this device recorded that UTC day, so that it
+/// stops at the daily limits the other members apply.
+pub const SPACE_SOCIAL_SENT: &str = "space.social_sent";
 /// Shared spaces: the members known to read likes and comments (they posted a `.bsoc` document, every device does once),
 /// as a JSON array of user ids. Whoever is not in it may still run a version without them.
 pub const SPACE_SOCIAL_READERS: &str = "space.social_readers";
