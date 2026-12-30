@@ -40,6 +40,7 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
   - [`photo-editor.md`](design/photo-editor.md): crop, rotate, markup and redaction, saved as a copy.
   - [`telegram-first.md`](design/telegram-first.md): Telegram as the encrypted store and replication log.
   - [`shared-spaces.md`](design/shared-spaces.md): shared spaces (the family cloud): design, decisions and program plan. On by default; contracts in [`architecture/shared-spaces.md`](architecture/shared-spaces.md) and [`api/shared-spaces-contract.md`](api/shared-spaces-contract.md), screens in [`product/shared-spaces.md`](product/shared-spaces.md).
+  - [`space-reactions-comments.md`](design/space-reactions-comments.md): proposal for likes and comments in shared spaces, readable by older versions without harm.
   - [`android.md`](design/android.md): the Android app and its embedded backend.
   - [`cli.md`](design/cli.md): the `bento` command line client and daemon.
   - [`readme.md`](design/readme.md): the generated README, its scenes and GitHub constraints.
