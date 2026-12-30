@@ -92,8 +92,9 @@ pub static CUSTOM_POOLING_CHOICES: Lazy<Vec<String>> = Lazy::new(|| {
         .chain(Pooling::ALL.iter().map(|pooling| pooling.as_str().to_string()))
         .collect()
 });
-/// Providers offered on Android (D6: Android keeps search by meaning on `disabled`; `managed` is never offered).
-pub const ANDROID_EMBEDDINGS_PROVIDERS: &[&str] = &["disabled", "custom", "mock"];
+/// Providers offered on Android. `managed` searches by meaning with the query model in process; the documents'
+/// vectors come from a desktop (`docs/design/smart-search.md` §Android, which replaced D6 on 2026-12-30).
+pub const ANDROID_EMBEDDINGS_PROVIDERS: &[&str] = &["disabled", "managed", "custom", "mock"];
 
 /// Providers offered per platform.
 pub fn platform_embeddings_providers(platform: &str) -> Option<&'static [&'static str]> {
@@ -654,9 +655,12 @@ pub fn embeddings_provider_choices(platform: &str) -> &'static [&'static str] {
     platform_embeddings_providers(platform).unwrap_or(EMBEDDINGS_PROVIDER_CHOICES)
 }
 
-/// Managed models offered on `platform` (none where `managed` is not offered).
+/// Managed models offered on `platform` (none where `managed` is not offered). A phone searches the vectors a
+/// desktop made, so it only gets the default model, the one desktops use unless someone changed it.
 pub fn smart_search_model_choices(platform: &str) -> &'static [&'static str] {
-    if embeddings_provider_choices(platform).contains(&"managed") {
+    if platform == "android" {
+        &SMART_SEARCH_MODEL_IDS[..1]
+    } else if embeddings_provider_choices(platform).contains(&"managed") {
         SMART_SEARCH_MODEL_IDS
     } else {
         &[]
@@ -752,14 +756,7 @@ mod tests {
     #[test]
     fn the_registry_is_valid() {
         assert_eq!(validate_registry(), Ok(()));
-        assert_eq!(
-            ANDROID_EMBEDDINGS_PROVIDERS,
-            EMBEDDINGS_PROVIDER_CHOICES
-                .iter()
-                .copied()
-                .filter(|choice| *choice != "managed")
-                .collect::<Vec<_>>()
-        );
+        assert_eq!(ANDROID_EMBEDDINGS_PROVIDERS, EMBEDDINGS_PROVIDER_CHOICES);
     }
 
     #[test]
@@ -921,7 +918,7 @@ mod tests {
         );
         assert!(!is_hidden("smart_search_model", "auto"));
         assert!(is_hidden("smart_search_model", "android"));
-        assert!(smart_search_model_choices("android").is_empty());
+        assert_eq!(smart_search_model_choices("android"), &[DEFAULT_SMART_SEARCH_MODEL_ID]);
         assert!(
             SETTINGS_BY_KEY
                 .keys()

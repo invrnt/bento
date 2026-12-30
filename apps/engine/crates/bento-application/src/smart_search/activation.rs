@@ -28,7 +28,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobPriority, JobType};
 use bento_domain::smart_search::{
     EmbeddingSpace, EmbeddingSpaceState, ModelFile, ModelSpec, SmartSearchErrorCode, SmartSearchEvent,
-    SmartSearchEventKind, SmartSearchState, SmartSearchStatus, parse_space_id,
+    SmartSearchEventKind, SmartSearchState, SmartSearchStatus, embeds_documents, parse_space_id,
     suggest_in_onboarding as domain_suggest_in_onboarding, transition,
 };
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort, JobWakePort};
@@ -79,6 +79,15 @@ fn follows_flip(state: SmartSearchState) -> bool {
 
 pub const SMART_SEARCH_STATE_CONFLICT: &str = "smart_search_state_conflict";
 pub const SMART_SEARCH_NO_SPACE: &str = "smart_search_no_space";
+/// This device cannot run search by meaning (a phone without enough RAM or with an older CPU).
+pub const SMART_SEARCH_DEVICE_UNSUPPORTED: &str = "smart_search_device_unsupported";
+
+fn device_unsupported() -> DomainError {
+    DomainError::simple(
+        SMART_SEARCH_DEVICE_UNSUPPORTED,
+        "This device cannot run search by meaning",
+    )
+}
 
 /// `SmartSearchStateConflictError(state, event)`: builds the `DomainError`.
 pub struct SmartSearchStateConflictError;
@@ -316,6 +325,8 @@ pub struct SmartSearchStatusView {
     /// A re-embed into a newer space is pending and the person may switch search to it now ("Usar ya").
     pub can_use_now: bool,
     pub suggest_in_onboarding: bool,
+    /// This device can run search by meaning (always on desktops; see `device_supports_smart_search`).
+    pub device_supported: bool,
     /// The status's weights file is installed and verified (`model_available` of `GET /api/settings`).
     pub model_installed: bool,
     /// Optional visual search (`mmproj`) add-on status; `None` when the model has no `mmproj`.
@@ -374,6 +385,7 @@ impl SmartSearchStatusView {
             "search_available": status.search_available(),
             "can_use_now": self.can_use_now,
             "suggest_in_onboarding": self.suggest_in_onboarding,
+            "device_supported": self.device_supported,
             "images": self.images.as_ref().map(|images| json!({
                 "state": images.state,
                 "bytes_done": images.bytes_done,
@@ -421,6 +433,8 @@ impl LiveProgress {
 
 /// `(cpu_cores, ram_bytes)` of this machine; an error never suggests.
 pub type HostResourcesFn = Arc<dyn Fn() -> Result<(i64, i64), DomainError> + Send + Sync>;
+/// Whether this device can run search by meaning (`device_supports_smart_search`).
+pub type DeviceSupportFn = Arc<dyn Fn() -> bool + Send + Sync>;
 /// Writes the model's LICENSE next to its file; failures are logged only.
 pub type WriteLicenseFn = Arc<dyn Fn(&ModelSpec) -> Result<(), DomainError> + Send + Sync>;
 
@@ -447,6 +461,8 @@ pub struct SmartSearchActivationService {
     pub host_resources: Option<HostResourcesFn>,
     /// Lets `retry` run a download that is waiting for the network now ("Reintentar ahora").
     pub wake: Option<Arc<dyn JobWakePort>>,
+    /// None: supported (desktops). Android installs the in-process model and RAM check.
+    pub device_supported: Option<DeviceSupportFn>,
 }
 
 impl SmartSearchActivationService {
@@ -475,6 +491,7 @@ impl SmartSearchActivationService {
             platform: "auto".to_string(),
             host_resources: None,
             wake: None,
+            device_supported: None,
         }
     }
 
@@ -492,6 +509,7 @@ impl SmartSearchActivationService {
         let suggest_in_onboarding = self.suggest_in_onboarding(&status, locked);
         let model_installed = status.state != SmartSearchState::Off && self.installed(&spec);
         let images = self.images_status(&status, &spec, &installs);
+        let device_supported = self.device_supported();
         Ok(SmartSearchStatusView {
             status,
             spec,
@@ -502,6 +520,7 @@ impl SmartSearchActivationService {
             update_progress,
             can_use_now,
             suggest_in_onboarding,
+            device_supported,
             model_installed,
             images,
         })
@@ -516,6 +535,9 @@ impl SmartSearchActivationService {
     ) -> Result<SmartSearchStatusView, DomainError> {
         if self.provider_switch.locked().await? {
             return Err(DomainError::settings_source_locked([PROVIDER_SETTING]));
+        }
+        if !self.device_supported() {
+            return Err(device_unsupported());
         }
         let spec = match model_id {
             Some(id) if !id.is_empty() => self.catalog.get(id, None),
@@ -609,6 +631,10 @@ impl SmartSearchActivationService {
     pub async fn activate_images(&self) -> Result<SmartSearchStatusView, DomainError> {
         if self.provider_switch.locked().await? {
             return Err(DomainError::settings_source_locked([PROVIDER_SETTING]));
+        }
+        if !embeds_documents(&self.platform) {
+            // A phone searches the photos a desktop described; it never embeds images itself.
+            return Err(device_unsupported());
         }
         let status = self.repository.load().await?;
         if !matches!(
@@ -1274,6 +1300,10 @@ impl SmartSearchActivationService {
         Ok(None)
     }
 
+    fn device_supported(&self) -> bool {
+        self.device_supported.as_ref().is_none_or(|check| check())
+    }
+
     fn suggest_in_onboarding(&self, status: &SmartSearchStatus, locked: bool) -> bool {
         if status.state != SmartSearchState::Off || locked || self.platform == ANDROID_PLATFORM {
             return false;
@@ -1480,6 +1510,9 @@ impl SmartSearchActivationService {
         spec: &ModelSpec,
         installs: &[ModelInstallRecord],
     ) -> Option<SmartSearchImagesStatus> {
+        if !embeds_documents(&self.platform) {
+            return None;
+        }
         let mmproj = spec.mmproj()?;
         let download_host = file_download_host(mmproj);
         if status.state == SmartSearchState::Off {
@@ -2377,6 +2410,29 @@ mod tests {
             Value::Object(conflict.details),
             json!({"state": "downloading", "event": "activate"})
         );
+    }
+
+    #[tokio::test]
+    async fn a_device_that_cannot_run_the_model_is_refused_and_says_so() {
+        let mut kit = kit();
+        assert!(kit.service.status().await.unwrap().device_supported);
+        kit.service.device_supported = Some(Arc::new(|| false));
+        let view = kit.service.status().await.unwrap();
+        assert!(!view.device_supported);
+        assert_eq!(view.body()["device_supported"], json!(false));
+        let error = kit.service.activate(None, None).await.unwrap_err();
+        assert_eq!(error.code, SMART_SEARCH_DEVICE_UNSUPPORTED);
+        assert_eq!(kit.repository.load().await.unwrap().state, SmartSearchState::Off);
+        assert!(kit.jobs.jobs.lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_phone_never_offers_visual_search() {
+        let mut kit = kit();
+        kit.service.platform = ANDROID_PLATFORM.to_string();
+        assert!(kit.service.status().await.unwrap().images.is_none());
+        let error = kit.service.activate_images().await.unwrap_err();
+        assert_eq!(error.code, SMART_SEARCH_DEVICE_UNSUPPORTED);
     }
 
     #[tokio::test]

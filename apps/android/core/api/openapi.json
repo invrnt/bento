@@ -4728,6 +4728,11 @@
             "title": "Can Use Now",
             "type": "boolean"
           },
+          "device_supported": {
+            "description": "This device can run search by meaning: always on desktops; a phone needs the in-process query model for its CPU and at least 5 GiB of RAM. Activation answers 409 smart_search_device_unsupported otherwise.",
+            "title": "Device Supported",
+            "type": "boolean"
+          },
           "download": {
             "$ref": "#/components/schemas/SmartSearchDownloadResponse"
           },
@@ -4830,6 +4835,7 @@
           "search_available",
           "can_use_now",
           "suggest_in_onboarding",
+          "device_supported",
           "images"
         ],
         "title": "SmartSearchStatusResponse",

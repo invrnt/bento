@@ -96,6 +96,14 @@ Your most-used folders also appear as shortcuts in the share menu. Text or a lin
 
 In the viewer, tap **Edit** (the sliders icon next to Share). You can crop, rotate and flip, and add arrows, lines, boxes, ellipses, freehand strokes, highlighter, text and numbers, or hide something with a block or pixelation. Everything can be moved or undone until you tap **Save copy**. Bento saves a copy next to the original, with the same date; the original never changes.
 
+## Search by meaning
+
+Settings › Search › **Search by meaning** finds photos and documents even when you don’t remember the exact words, like “birthday at the beach”. When you turn it on, Bento shows the size (about 310 MB), where it downloads from and the license, and warns you if you are on mobile data. Choose **Download and turn on**; you can pause or cancel the download.
+
+The phone only understands what you type: Bento on your computer describes your photos and documents, with search by meaning turned on there, and the phone receives that description encrypted when it syncs. What you search for never leaves the phone. Results found this way say “Related content”.
+
+It needs a phone with 6 GB of memory or more and a processor from 2018 or later; if yours can’t run it, Settings says so. To remove it, turn the switch off: Bento deletes the model and frees the space.
+
 ## People
 
 Collections › People shows the people your computer found in your photos. Tap a person to see their photos. On a group without a name, tap **Add a name**. From a person's menu you can rename, merge them with someone else or hide them. If a photo is not of that person, select it and choose **Not {name}** in the bar's menu. The phone does not look for faces itself: new people show up once your computer has gone through the photos.

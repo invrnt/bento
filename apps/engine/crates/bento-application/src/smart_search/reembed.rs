@@ -117,6 +117,9 @@ pub struct ReembedServiceOptions {
     pub allow_peer_assets: Arc<dyn Fn() -> bool + Send + Sync>,
     pub page_size: i64,
     pub poll_seconds: i64,
+    /// False on a phone (`embeds_documents`): it queues no embedding jobs, so a new space is complete once the
+    /// already queued ones drained, and search uses the vectors that sync brings from a desktop.
+    pub embeds_documents: bool,
 }
 
 impl Default for ReembedServiceOptions {
@@ -129,6 +132,7 @@ impl Default for ReembedServiceOptions {
             allow_peer_assets: Arc::new(|| false),
             page_size: REINDEX_PAGE_SIZE,
             poll_seconds: REEMBED_POLL_SECONDS,
+            embeds_documents: true,
         }
     }
 }
@@ -147,6 +151,7 @@ pub struct ReembedService {
     peer_indexing_enabled: Arc<dyn Fn() -> bool + Send + Sync>,
     page_size: i64,
     poll_seconds: i64,
+    embeds_documents: bool,
     tracked: Mutex<HashMap<String, Tracked>>,
     /// Spaces whose last scan found nothing pending (or that are gone): a finished job naming one needs no scan.
     settled: Mutex<HashSet<String>>,
@@ -178,6 +183,7 @@ impl ReembedService {
             peer_indexing_enabled: options.allow_peer_assets,
             page_size: options.page_size.max(1),
             poll_seconds: options.poll_seconds.max(1),
+            embeds_documents: options.embeds_documents,
             tracked: Mutex::new(HashMap::new()),
             settled: Mutex::new(HashSet::new()),
             checks: Mutex::new(HashMap::new()),
@@ -234,7 +240,7 @@ impl ReembedService {
             state = Some(EmbeddingSpaceState::Active);
         }
 
-        let (total, pending_ids, queued) = self.scan(space_id, queue).await?;
+        let (total, pending_ids, queued) = self.scan(space_id, queue && self.embeds_documents).await?;
         let pending = pending_ids.len() as i64;
         let done = total - pending;
         if pending > 0 {
@@ -878,6 +884,15 @@ mod tests {
     }
 
     fn world(states: Vec<(String, EmbeddingSpaceState)>, items: Vec<Asset>, page_size: i64) -> World {
+        world_with(states, items, page_size, true)
+    }
+
+    fn world_with(
+        states: Vec<(String, EmbeddingSpaceState)>,
+        items: Vec<Asset>,
+        page_size: i64,
+        embeds_documents: bool,
+    ) -> World {
         let clock = Arc::new(Clock(Mutex::new(now())));
         let assets = Arc::new(Assets {
             items,
@@ -911,6 +926,7 @@ mod tests {
                 observer: Some(observer.clone()),
                 page_size,
                 poll_seconds: 60,
+                embeds_documents,
                 ..ReembedServiceOptions::default()
             },
         );
@@ -957,6 +973,18 @@ mod tests {
             vec![None, Some("asset_3".to_string()), Some("asset_import".to_string())]
         );
         assert!(calls.iter().all(|(_, limit)| *limit == 3));
+    }
+
+    #[tokio::test]
+    async fn a_phone_queues_nothing_and_switches_to_the_new_space_at_once() {
+        let world = world_with(building(), library(), 3, false);
+
+        let progress = world.service.run(&new_space(), true, true).await.unwrap();
+
+        assert!(world.jobs.of_type(JobType::Embedding).is_empty());
+        assert_eq!((progress.total, progress.done, progress.queued), (5, 5, 0));
+        assert!(progress.active);
+        assert_eq!(progress.dropped_space_ids, vec![old()]);
     }
 
     #[tokio::test]

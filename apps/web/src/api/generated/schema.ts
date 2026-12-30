@@ -924,6 +924,8 @@ export type SmartSearchModelResponse = {
 
 export type SmartSearchStatusResponse = {
   can_use_now: boolean;
+  /** This device can run search by meaning: always on desktops; a phone needs the in-process query model for its CPU and at least 5 GiB of RAM. Activation answers 409 smart_search_device_unsupported otherwise. */
+  device_supported: boolean;
   download: SmartSearchDownloadResponse;
   error_code: string | null;
   failed_step: string | null;

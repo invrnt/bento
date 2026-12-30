@@ -94,6 +94,14 @@ Las carpetas que más usas aparecen también como accesos directos en el menú d
 
 En el visor toca **Editar** (el icono de ajustes, junto a Compartir). Puedes recortar, girar y voltear, y añadir flechas, líneas, recuadros, círculos, trazos, resaltador, texto y números, o tapar algo con un bloque o pixelado. Todo se puede mover o deshacer hasta que tocas **Guardar copia**. Bento guarda una copia junto al original, con la misma fecha; el original no cambia.
 
+## Buscar por significado
+
+Ajustes › Búsqueda › **Buscar por significado** encuentra fotos y documentos aunque no recuerdes las palabras exactas, como «cumpleaños en la playa». Al activarla, Bento te muestra el tamaño (unos 310 MB), desde dónde se descarga y la licencia, y te avisa si estás con datos móviles. Elige **Descargar y activar**; puedes pausar o cancelar la descarga.
+
+El teléfono solo entiende lo que escribes: tus fotos y documentos los describe Bento en tu computador, con la búsqueda por significado activada allí, y el teléfono recibe esa descripción cifrada al sincronizar. Lo que buscas no sale del teléfono. Los resultados encontrados así dicen «Contenido relacionado».
+
+Necesita un teléfono con 6 GB de memoria o más y un procesador de 2018 en adelante; si el tuyo no sirve, Ajustes lo dice. Para quitarla, apaga el interruptor: Bento borra el modelo y libera el espacio.
+
 ## Personas
 
 Colecciones › Personas muestra las personas que tu computador encontró en tus fotos. Toca una persona para ver sus fotos. En un grupo sin nombre, toca **Añadir nombre**. Desde el menú de una persona puedes cambiarle el nombre, unirla con otra u ocultarla. Si una foto no es de esa persona, selecciónala y elige **No es {nombre}** en el menú de la barra. El teléfono no busca caras por su cuenta: las personas nuevas aparecen cuando tu computador ha revisado las fotos.

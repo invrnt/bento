@@ -298,7 +298,11 @@ impl InProcessEmbeddingRuntime {
         }
         if let Some(current) = self.current.lock().clone()
             && current.space_id == space.id
-            && self.holder.lock().as_ref().is_some_and(|loaded| loaded.weights == weights)
+            && self
+                .holder
+                .lock()
+                .as_ref()
+                .is_some_and(|loaded| loaded.weights == weights)
         {
             return Ok(current);
         }

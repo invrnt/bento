@@ -64,6 +64,7 @@
     <string name="search_reason_album">Álbum</string>
     <string name="search_reason_details">Detalles del archivo</string>
     <string name="search_reason_recent">Lo usaste hace poco</string>
+    <string name="search_reason_meaning">Contenido relacionado</string>
     <string name="search_reason_generic">Coincide con tu búsqueda</string>
     <string name="search_result_folder">Carpeta</string>
     <string name="search_result_album">Álbum</string>

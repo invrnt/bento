@@ -108,6 +108,14 @@ runs:
         if [ ! -d "$ANDROID_HOME/ndk/$version/toolchains/llvm" ]; then
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$version" > /dev/null
         fi
+    # Static llama.cpp per ABI for the in-process search-query model (scripts/build-llama-embed.sh, ~2 min per ABI
+    # on a miss). Only the built libraries are cached; the script skips the build when their fingerprint matches.
+    - name: Cache llama.cpp static libraries
+      if: inputs.ndk == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/bento/llama.cpp/dist
+        key: llama-embed-${{ runner.os }}-${{ hashFiles('scripts/build-llama-embed.sh', 'scripts/build-llama-server.sh', 'apps/android/gradle/libs.versions.toml') }}
 
     - name: Design-system generator dependencies
       shell: bash

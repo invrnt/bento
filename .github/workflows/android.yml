@@ -11,6 +11,7 @@ on:
       - apps/android/**
       - apps/engine/**
       - scripts/build-android-engine.sh
+      - scripts/build-llama-embed.sh
       - apps/web/src/styles/tokens.css
       - .github/actions/android-setup/**
       - .github/workflows/android.yml

@@ -1,4 +1,5 @@
-//! Links the static llama.cpp libraries from `BENTO_LLAMA_DIR` (scripts/build-llama-embed.sh) and the C shim.
+//! Links the static llama.cpp libraries from `BENTO_LLAMA_DIR_<target>` (one per Rust target, `-` as `_`, for
+//! multi-ABI cargo-ndk builds) or `BENTO_LLAMA_DIR` (scripts/build-llama-embed.sh) and the C shim.
 //! Without it the crate builds a stub whose `Embedder::load` reports `Unavailable`: desktop, the CLI and host
 //! test builds never compile llama.cpp (they use llama-server).
 
@@ -6,10 +7,16 @@ use std::env;
 use std::path::PathBuf;
 
 fn main() {
+    let target = env::var("TARGET").unwrap_or_default().replace('-', "_");
+    let per_target = format!("BENTO_LLAMA_DIR_{target}");
+    println!("cargo:rerun-if-env-changed={per_target}");
     println!("cargo:rerun-if-env-changed=BENTO_LLAMA_DIR");
     println!("cargo:rerun-if-changed=shim/bento_llama.cpp");
     println!("cargo::rustc-check-cfg=cfg(bento_llama)");
-    let Some(dir) = env::var_os("BENTO_LLAMA_DIR").filter(|dir| !dir.is_empty()) else {
+    let Some(dir) = [per_target.as_str(), "BENTO_LLAMA_DIR"]
+        .iter()
+        .find_map(|name| env::var_os(name).filter(|dir| !dir.is_empty()))
+    else {
         return;
     };
     let dir = PathBuf::from(dir);

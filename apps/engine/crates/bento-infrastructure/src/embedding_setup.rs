@@ -20,6 +20,7 @@ use bento_adapters::embeddings::llama_cpp::{
 };
 use bento_adapters::embeddings::mock::MockEmbeddingProvider;
 use bento_adapters::runtime::addon_manager::{RuntimeAddonManager, RuntimeAddonManagerOptions};
+use bento_adapters::runtime::in_process::{InProcessEmbeddingRuntime, InProcessRuntimeOptions};
 use bento_adapters::runtime::llama_server_process::{
     EnsureBinary, ExternalEmbeddingServer, LlamaServerProcess, LlamaServerProcessOptions, ResolveLlamaServerOptions,
     normalize_server_url, resolve_llama_server_binary,
@@ -58,11 +59,13 @@ impl EmbeddingProvider {
     }
 }
 
-/// `LlamaServerProcess | ExternalEmbeddingServer`.
+/// `LlamaServerProcess | ExternalEmbeddingServer | InProcessEmbeddingRuntime` (Android: llama.cpp linked into the
+/// engine, query embeddings only).
 #[derive(Clone)]
 pub enum EmbeddingRuntime {
     Process(Arc<LlamaServerProcess>),
     External(Arc<ExternalEmbeddingServer>),
+    InProcess(Arc<InProcessEmbeddingRuntime>),
 }
 
 impl EmbeddingRuntime {
@@ -70,6 +73,7 @@ impl EmbeddingRuntime {
         match self {
             Self::Process(process) => process.clone(),
             Self::External(server) => server.clone(),
+            Self::InProcess(runtime) => runtime.clone(),
         }
     }
 }
@@ -341,9 +345,20 @@ impl RuntimeTargetSourcePort for SettingsRuntimeTargets {
     }
 }
 
+/// Threads for the in-process query model on Android.
+const ANDROID_QUERY_THREADS: i64 = 4;
+
 pub fn build_runtime(settings: &Settings, environ: Option<&HashMap<String, String>>) -> EmbeddingRuntime {
     if let Some(url) = configured_server_url(settings) {
         return EmbeddingRuntime::External(Arc::new(ExternalEmbeddingServer::new(url)));
+    }
+    if settings.platform == "android" {
+        // No child processes on Android: the model runs inside the engine. A phone only embeds short queries, so a
+        // few threads are enough and leave the big cores to the UI.
+        return EmbeddingRuntime::InProcess(Arc::new(InProcessEmbeddingRuntime::new(InProcessRuntimeOptions {
+            threads: embedding_threads(settings, None).clamp(1, ANDROID_QUERY_THREADS),
+            ..Default::default()
+        })));
     }
     let data_dir = data_dir_of(settings);
     let setting_path = Some(settings.llama_server_path.trim().to_string()).filter(|p| !p.is_empty());
@@ -459,7 +474,7 @@ pub fn build_worker_embedding(settings: &Settings, options: BuildWorkerEmbedding
                 Ok(())
             }))
         }
-        EmbeddingRuntime::External(_) => None,
+        EmbeddingRuntime::External(_) | EmbeddingRuntime::InProcess(_) => None,
     };
     let service = Arc::new(SmartSearchRuntimeService::new(
         runtime.as_port(),

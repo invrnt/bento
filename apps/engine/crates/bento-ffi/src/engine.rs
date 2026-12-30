@@ -937,6 +937,7 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
         let notifier = engine.host.as_ref().and_then(|host| host.notifier.clone());
         let task = runtime.spawn(worker_main(
             Arc::clone(&worker_runtime),
+            mode == WorkerMode::Full,
             notifier,
             stop.clone(),
             generation,
@@ -960,6 +961,7 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
 /// The worker task: restarts a crashed loop with backoff (1, 5, 30 s) until `stop`.
 async fn worker_main(
     runtime: Arc<WorkerRuntime>,
+    full: bool,
     notifier: Option<Arc<RateLimitedNotifier>>,
     stop: CancellationToken,
     generation: u64,
@@ -980,7 +982,23 @@ async fn worker_main(
     loop {
         let loop_runtime = Arc::clone(&runtime);
         let loop_stop = stop.clone();
-        let outcome = tokio::spawn(async move { loop_runtime.run(loop_stop).await }).await;
+        // `full` (the app is on screen) also supervises the smart search runtime (the in-process query model); a
+        // background drain never loads it.
+        let outcome = tokio::spawn(async move {
+            let embedding_stop = loop_stop.child_token();
+            let embedding = full.then(|| {
+                let settings = Arc::clone(&loop_runtime.settings);
+                let stop = embedding_stop.clone();
+                tokio::spawn(async move { bento_worker::main_module::run_embedding_runtime(&settings, stop).await })
+            });
+            let result = loop_runtime.run(loop_stop).await;
+            embedding_stop.cancel();
+            if let Some(task) = embedding {
+                let _ = task.await;
+            }
+            result
+        })
+        .await;
         let crashed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {

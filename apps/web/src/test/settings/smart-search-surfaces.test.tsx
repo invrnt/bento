@@ -144,6 +144,7 @@ const status = (overrides: Partial<SmartSearchStatus> = {}): SmartSearchStatus =
   space_id: null,
   state: "downloading",
   suggest_in_onboarding: false,
+  device_supported: true,
   update_available: null,
   waiting_network: false,
   ...overrides,

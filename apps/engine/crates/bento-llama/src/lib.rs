@@ -110,8 +110,13 @@ mod imp {
             err_len: usize,
         ) -> *mut Raw;
         fn bento_llama_dims(handle: *const Raw) -> i32;
-        fn bento_llama_embed(handle: *mut Raw, text: *const c_char, text_len: usize, out: *mut f32, out_len: usize)
-        -> i32;
+        fn bento_llama_embed(
+            handle: *mut Raw,
+            text: *const c_char,
+            text_len: usize,
+            out: *mut f32,
+            out_len: usize,
+        ) -> i32;
         fn bento_llama_close(handle: *mut Raw);
     }
 
@@ -140,7 +145,11 @@ mod imp {
                 )
             };
             let Some(raw) = NonNull::new(raw) else {
-                let bytes: Vec<u8> = err.iter().take_while(|byte| **byte != 0).map(|byte| *byte as u8).collect();
+                let bytes: Vec<u8> = err
+                    .iter()
+                    .take_while(|byte| **byte != 0)
+                    .map(|byte| *byte as u8)
+                    .collect();
                 return Err(LlamaError::Load(String::from_utf8_lossy(&bytes).into_owned()));
             };
             // SAFETY: `raw` is a live handle from `bento_llama_open`.

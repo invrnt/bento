@@ -400,11 +400,22 @@ impl RuntimeStatusSinkPort for RuntimeStatusRelay {
 pub struct WorkerSmartSearchHooks {
     runtime: Option<Arc<dyn RuntimeHooksPort>>,
     spaces: Arc<dyn SpaceRegistryPort>,
+    keep_vectors: bool,
 }
 
 impl WorkerSmartSearchHooks {
     pub fn new(runtime: Option<Arc<dyn RuntimeHooksPort>>, spaces: Arc<dyn SpaceRegistryPort>) -> Self {
-        Self { runtime, spaces }
+        Self {
+            runtime,
+            spaces,
+            keep_vectors: false,
+        }
+    }
+
+    /// A phone keeps a stopped space's vectors: they came from a desktop and it could not rebuild them.
+    pub fn keep_vectors(mut self, keep: bool) -> Self {
+        self.keep_vectors = keep;
+        self
     }
 }
 
@@ -428,7 +439,7 @@ impl SmartSearchHooksPort for WorkerSmartSearchHooks {
         if let Some(runtime) = &self.runtime {
             runtime.stopped(space_id).await?;
         }
-        if let Some(space_id) = space_id.filter(|id| is_managed_space(Some(id))) {
+        if let Some(space_id) = space_id.filter(|id| !self.keep_vectors && is_managed_space(Some(id))) {
             self.spaces.retire_space(space_id).await?;
             tracing::info!(target: LOGGER, "Dropped the vectors of the removed smart search space");
         }

@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use bento_adapters::db::Database;
 use bento_adapters::db::clock::SystemClock;
+use bento_adapters::embeddings::disabled::DisabledEmbeddingProvider;
 use bento_adapters::embeddings::{SQLiteEmbeddingMetadataContext, SQLiteEmbeddingTextCatalog};
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::media::{SQLiteBlobRefCatalog, SQLiteThumbnailCatalog};
@@ -33,7 +34,7 @@ use bento_application::media::{MediaProcessingService, ProcessingCompletionServi
 use bento_application::smart_search::reembed::{ReembedService, ReembedServiceOptions};
 use bento_domain::errors::DomainError;
 use bento_domain::settings_registry::embeddings_provider_choices;
-use bento_domain::smart_search::{EmbeddingSpace, follows_smart_search_status, legacy_space_id};
+use bento_domain::smart_search::{EmbeddingSpace, embeds_documents, follows_smart_search_status, legacy_space_id};
 use bento_domain::storage::BlobRef;
 use bento_infrastructure::embedding_setup::{
     BuildWorkerEmbeddingOptions, EmbeddingProvider, WorkerEmbedding, build_worker_embedding, default_model_ports,
@@ -86,19 +87,20 @@ pub async fn run_worker_with(runtime: Arc<WorkerRuntime>, stop: CancellationToke
     let services = runtime.services.clone();
     let local = stop.child_token();
     let mut background = Vec::new();
-    if let Some(embedding_runtime) = _worker_embedding(&settings).runtime.clone() {
+    {
+        let settings = settings.clone();
         let embedding_stop = local.clone();
         background.push(tokio::spawn(async move {
-            if let Err(error) = embedding_runtime.run(embedding_stop).await {
-                tracing::warn!(target: LOGGER, "The embedding runtime stopped: {error}");
-            }
+            run_embedding_runtime(&settings, embedding_stop).await
         }));
     }
     // Cancel/remove may run without reaching the worker hooks: once the status is `off`, drop the removed spaces'
-    // vectors here.
-    let janitor = _space_janitor(&services)?;
-    let janitor_stop = local.clone();
-    background.push(tokio::spawn(async move { janitor.run(janitor_stop).await }));
+    // vectors here. Not on a phone: its vectors come from a desktop and it could not rebuild them.
+    if embeds_documents(settings.platform.as_str()) {
+        let janitor = _space_janitor(&services)?;
+        let janitor_stop = local.clone();
+        background.push(tokio::spawn(async move { janitor.run(janitor_stop).await }));
+    }
     // A stopping host (the desktop sends SIGTERM and kills after 5 s) lets the running job finish for
     // `SHUTDOWN_GRACE_SECONDS`, then the job is handed back to the queue so the next start runs it again.
     let release = {
@@ -118,6 +120,17 @@ pub async fn run_worker_with(runtime: Arc<WorkerRuntime>, stop: CancellationToke
         let _ = task.await;
     }
     result
+}
+
+/// Supervise this profile's smart search runtime until `stop` (no-op without one). Android runs it beside the worker
+/// while the app is on screen; the desktop worker runs it in [`run_worker_with`].
+pub async fn run_embedding_runtime(settings: &Settings, stop: CancellationToken) {
+    let Some(embedding_runtime) = _worker_embedding(settings).runtime.clone() else {
+        return;
+    };
+    if let Err(error) = embedding_runtime.run(stop).await {
+        tracing::warn!(target: LOGGER, "The embedding runtime stopped: {error}");
+    }
 }
 
 /// Once `stop` fires, wait `grace` and then `release` (the running jobs go back to the queue). Abort the returned
@@ -177,9 +190,11 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
     let allow_peer_assets = live_index_peer_assets(&settings);
     let ocr_on = settings.ocr_provider.as_str() != "disabled";
     let embeddings_provider = live_embeddings_provider(&settings);
+    // A phone embeds only search queries (§Android): OCR and text extraction queue no embedding jobs there.
+    let embeds_documents = embeds_documents(settings.platform.as_str());
     let embeddings_on: Flag = {
         let provider = embeddings_provider.clone();
-        Arc::new(move || provider() != "disabled")
+        Arc::new(move || embeds_documents && provider() != "disabled")
     };
     let ocr_enabled: Flag = Arc::new(move || ocr_on);
 
@@ -233,7 +248,11 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
         assets.clone(),
         blob_refs.clone(),
         resolver,
-        indexing_provider(&worker_embedding.provider),
+        if embeds_documents {
+            indexing_provider(&worker_embedding.provider)
+        } else {
+            IndexingEmbeddingProvider::Legacy(Arc::new(DisabledEmbeddingProvider))
+        },
         EmbeddingIndex {
             chunks: Some(vec_index.clone()),
             vectors: Some(vec_index.clone()),
@@ -260,7 +279,9 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
         clock: clock.clone(),
         jobs: jobs.clone(),
         app_version: &settings.app_version,
-        hooks: Some(Arc::new(WorkerSmartSearchHooks::new(runtime_hooks, vec_index.clone()))),
+        hooks: Some(Arc::new(
+            WorkerSmartSearchHooks::new(runtime_hooks, vec_index.clone()).keep_vectors(!embeds_documents),
+        )),
     })?);
     let activation = model_download.activation.clone();
     let (catalog, store) = default_model_ports(&settings);
@@ -277,6 +298,7 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
             observer: Some(Arc::new(ReembedStatusObserver::new(activation.clone()))),
             source_kinds: Some(source_kinds.clone()),
             allow_peer_assets: allow_peer_assets.clone(),
+            embeds_documents,
             ..Default::default()
         },
     ));

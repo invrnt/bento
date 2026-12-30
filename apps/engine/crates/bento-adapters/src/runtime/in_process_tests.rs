@@ -65,13 +65,19 @@ async fn ensure_publishes_an_in_process_endpoint_and_the_provider_embeds_through
     let runtime = runtime("test-provider", loader.clone(), 60);
     let spec = eg2();
     let space = spec.space(None, false).expect("space");
-    let info = runtime.ensure(&spec, &space, &weights(dir.path())).await.expect("ensure");
+    let info = runtime
+        .ensure(&spec, &space, &weights(dir.path()))
+        .await
+        .expect("ensure");
     assert_eq!(info.base_url, "bento-inproc://test-provider");
     assert_eq!(info.space_id, space.id);
     assert!(info.api_key_file.as_os_str().is_empty());
     assert!(EmbeddingRuntimePort::health(&runtime).await.expect("health"));
     // ensure again: same endpoint, no second load
-    runtime.ensure(&spec, &space, &weights(dir.path())).await.expect("again");
+    runtime
+        .ensure(&spec, &space, &weights(dir.path()))
+        .await
+        .expect("again");
     assert_eq!(loader.loads.load(Ordering::SeqCst), 1);
 
     let source_info = info.clone();
@@ -107,7 +113,10 @@ async fn a_model_that_cannot_load_fails_ensure() {
     let error = runtime.ensure(&spec, &space, &weights(dir.path())).await.unwrap_err();
     assert!(error.to_string().contains("could not start"), "{error}");
     assert!(runtime.endpoint().is_none());
-    let missing = runtime.ensure(&spec, &space, &dir.path().join("none.gguf")).await.unwrap_err();
+    let missing = runtime
+        .ensure(&spec, &space, &dir.path().join("none.gguf"))
+        .await
+        .unwrap_err();
     assert!(missing.to_string().contains("missing"), "{missing}");
 }
 
@@ -118,11 +127,17 @@ async fn the_model_is_released_when_idle_and_loaded_again_on_the_next_query() {
     let runtime = runtime("test-idle", loader.clone(), 1);
     let spec = eg2();
     let space = spec.space(None, false).expect("space");
-    let info = runtime.ensure(&spec, &space, &weights(dir.path())).await.expect("ensure");
+    let info = runtime
+        .ensure(&spec, &space, &weights(dir.path()))
+        .await
+        .expect("ensure");
     assert!(runtime.model_loaded());
     tokio::time::sleep(Duration::from_millis(1700)).await;
     assert!(!runtime.model_loaded(), "released after the idle time");
-    assert!(EmbeddingRuntimePort::health(&runtime).await.expect("health"), "still serving");
+    assert!(
+        EmbeddingRuntimePort::health(&runtime).await.expect("health"),
+        "still serving"
+    );
 
     let (status, body) = post(&info.base_url, "/v1/embeddings", &json!({"input": ["a", "b"]}))
         .await
@@ -141,14 +156,40 @@ async fn requests_are_checked() {
     let runtime = runtime("test-checks", Arc::new(FakeLoader::default()), 60);
     let spec = eg2();
     let space = spec.space(None, false).expect("space");
-    let info = runtime.ensure(&spec, &space, &weights(dir.path())).await.expect("ensure");
+    let info = runtime
+        .ensure(&spec, &space, &weights(dir.path()))
+        .await
+        .expect("ensure");
     let image = json!({"input": [{"type": "image_url", "image_url": {"url": "data:"}}]});
-    assert_eq!(post(&info.base_url, "/v1/embeddings", &image).await.expect("answer").0, 400);
-    assert_eq!(post(&info.base_url, "/v1/embeddings", &json!({})).await.expect("answer").0, 400);
+    assert_eq!(
+        post(&info.base_url, "/v1/embeddings", &image).await.expect("answer").0,
+        400
+    );
+    assert_eq!(
+        post(&info.base_url, "/v1/embeddings", &json!({}))
+            .await
+            .expect("answer")
+            .0,
+        400
+    );
     let many = json!({"input": vec!["x"; 17]});
-    assert_eq!(post(&info.base_url, "/v1/embeddings", &many).await.expect("answer").0, 400);
-    assert_eq!(post(&info.base_url, "/tokenize", &json!({})).await.expect("answer").0, 404);
-    assert!(post("bento-inproc://nobody", "/v1/embeddings", &json!({"input": "x"})).await.is_none());
-    assert!(post("http://127.0.0.1:1", "/v1/embeddings", &json!({"input": "x"})).await.is_none());
+    assert_eq!(
+        post(&info.base_url, "/v1/embeddings", &many).await.expect("answer").0,
+        400
+    );
+    assert_eq!(
+        post(&info.base_url, "/tokenize", &json!({})).await.expect("answer").0,
+        404
+    );
+    assert!(
+        post("bento-inproc://nobody", "/v1/embeddings", &json!({"input": "x"}))
+            .await
+            .is_none()
+    );
+    assert!(
+        post("http://127.0.0.1:1", "/v1/embeddings", &json!({"input": "x"}))
+            .await
+            .is_none()
+    );
     runtime.stop().await;
 }

@@ -146,13 +146,16 @@ fun SettingsContent(
     siteUrl: String = "",
     backupPage: @Composable (onBack: (() -> Unit)?) -> Unit = { BackupSettingsScreen(it) },
     storagePage: @Composable (onBack: (() -> Unit)?) -> Unit = { StorageScreen(it) },
-    updateRow: @Composable () -> Unit = {}
+    updateRow: @Composable () -> Unit = {},
+    searchPage: @Composable (SettingsUiState, SettingsActions, (() -> Unit)?) -> Unit = { s, a, back ->
+        SearchPageWithSmartSearch(s, a, back)
+    }
 ) {
     var page by rememberSaveable { mutableStateOf(initialSection?.let(::pageOf)) }
     val open: (SettingsSection) -> Unit = { section ->
         if (section == SettingsSection.Devices) navigation.onDevices() else page = pageOf(section)
     }
-    val slots = SettingsPageSlots(siteUrl, backupPage, storagePage, updateRow)
+    val slots = SettingsPageSlots(siteUrl, backupPage, storagePage, updateRow, searchPage)
     BoxWithConstraints(modifier.fillMaxSize().background(BentoTheme.colors.tray)) {
         val wide = maxWidth >= 840.dp
         val current = page
@@ -189,8 +192,21 @@ private class SettingsPageSlots(
     val siteUrl: String,
     val backupPage: @Composable (onBack: (() -> Unit)?) -> Unit,
     val storagePage: @Composable (onBack: (() -> Unit)?) -> Unit,
-    val updateRow: @Composable () -> Unit
+    val updateRow: @Composable () -> Unit,
+    val searchPage: @Composable (SettingsUiState, SettingsActions, (() -> Unit)?) -> Unit
 )
+
+/** Búsqueda with its search-by-meaning section (its own view model: it polls while the model downloads). */
+@Composable
+private fun SearchPageWithSmartSearch(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    onBack: (() -> Unit)?,
+    smartSearch: SmartSearchViewModel = hiltViewModel()
+) {
+    val smartState by smartSearch.state.collectAsStateWithLifecycle()
+    SearchPage(state, actions, onBack, smartState, smartSearch.actions)
+}
 
 @Composable
 private fun SettingsPageContent(
@@ -211,7 +227,7 @@ private fun SettingsPageContent(
 
         SettingsPageKey.Account -> AccountPage(state, actions, navigation, onBack)
 
-        SettingsPageKey.Search -> SearchPage(state, actions, onBack)
+        SettingsPageKey.Search -> slots.searchPage(state, actions, onBack)
 
         SettingsPageKey.Telegram -> TelegramPage(navigation, onBack)
 

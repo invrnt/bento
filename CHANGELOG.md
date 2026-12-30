@@ -30,6 +30,9 @@ turns `[Unreleased]` into the dated release section.
   Telegram in one step (QR or phone number) and uploads everything already there.
 - **Android**: the same "Try without an account" path, with a first Photos card that turns on Telegram backup with
   the phone number and code.
+- **Android**: search by meaning. Settings › Search downloads the same model as the desktop (310 MB, only when you
+  turn it on) and finds photos and documents by what they are about, using what Bento on your computer described. Your
+  search stays on the phone. It needs a phone with 6 GB of memory or more.
 
 ### Changed
 
