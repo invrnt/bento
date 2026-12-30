@@ -157,6 +157,7 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
         "asset_not_found"
         | "folder_not_found"
         | "album_not_found"
+        | "person_not_found"
         | "job_not_found"
         | "path_not_found"
         | "selection_not_found"

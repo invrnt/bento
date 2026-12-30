@@ -31,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::routes_addons::router())
         .merge(crate::routes_system::router())
         .merge(crate::routes_drive::router())
+        .merge(crate::routes_people::router())
         .merge(crate::routes_photos::router())
         .merge(crate::routes_jobs::router())
         .merge(crate::routes_assets::router())

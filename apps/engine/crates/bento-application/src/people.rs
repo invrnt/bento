@@ -160,7 +160,13 @@ impl PeopleService {
             group_faces(&input.faces, &input.people, &input.labels, &input.assigned)
         })
         .await
-        .map_err(|error| DomainError::new("internal_error", format!("Grouping failed: {error}"), Default::default()))?;
+        .map_err(|error| {
+            DomainError::new(
+                "internal_error",
+                format!("Grouping failed: {error}"),
+                Default::default(),
+            )
+        })?;
         self.store.save_groups(&groups, revision).await
     }
 

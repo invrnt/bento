@@ -236,6 +236,7 @@ pub struct WorkerDispatcher {
     pub playback: Option<Arc<dyn PlaybackJobHandler>>,
     /// `None` while shared spaces are off.
     pub spaces: Option<Arc<dyn SpaceJobHandler>>,
+    pub people: Option<Arc<crate::people::PeopleJobHandler>>,
 }
 
 /// Keyword arguments of `process_one` (all default to "not set").
@@ -274,6 +275,7 @@ impl WorkerDispatcher {
             text: None,
             playback: None,
             spaces: None,
+            people: None,
         }
     }
 
@@ -442,6 +444,12 @@ impl WorkerDispatcher {
                     .ok_or_else(|| anyhow::anyhow!("No embedding handler registered"))?;
                 let asset_id = media_asset_id(job)?;
                 return embedding.process_asset_embedding(&asset_id).await;
+            }
+            JobType::Faces => {
+                return match &self.people {
+                    Some(people) => people.handle().await,
+                    None => Ok(()),
+                };
             }
             JobType::SpaceRekey | JobType::SpaceUnmount => {
                 // Only wake-ups: what there is to do is written down elsewhere and waits until shared spaces are on.

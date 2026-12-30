@@ -103,7 +103,8 @@ impl AssetIndexRecorderPort for AssetIndexRecorder {
 
     async fn record_faces(&self, asset_id: &str, faces: Option<&FacesRecord>) -> Result<(), DomainError> {
         let value = faces.map_or(Value::Null, FacesRecord::to_field);
-        self.record(asset_id, Map::from_iter([("faces".to_string(), value)])).await
+        self.record(asset_id, Map::from_iter([("faces".to_string(), value)]))
+            .await
     }
 
     async fn clear_faces(&self, asset_id: &str) -> Result<(), DomainError> {
@@ -115,8 +116,11 @@ impl AssetIndexRecorderPort for AssetIndexRecorder {
     }
 
     async fn record_face_labels(&self, asset_id: &str, labels: &[FaceLabel]) -> Result<(), DomainError> {
-        self.record(asset_id, Map::from_iter([("face_labels".to_string(), labels_to_field(labels))]))
-            .await
+        self.record(
+            asset_id,
+            Map::from_iter([("face_labels".to_string(), labels_to_field(labels))]),
+        )
+        .await
     }
 }
 

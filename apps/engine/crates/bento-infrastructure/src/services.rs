@@ -443,6 +443,8 @@ pub struct Services {
     pub photos: Arc<PhotosUseCases>,
     /// Guided cleanup reviews (`GET /photos/cleanup`).
     pub cleanup: Arc<CleanupUseCases>,
+    /// People found in photos (`/people` routes and the `faces` job).
+    pub people: Arc<bento_application::people::PeopleService>,
     pub jobs: Arc<JobsUseCases>,
 
     /// Usage statistics, one per data directory (`crate::telemetry`).
@@ -510,6 +512,7 @@ impl Services {
             )),
             clock_port.clone(),
         ));
+        let people = crate::people::people_service(&settings, &database, &storage_pipeline, clock_port.clone());
         let attribution = Arc::new(SQLiteSpaceAttribution::new(database.clone()));
         let jobs = Arc::new(JobsUseCases::new(jobs_queue.clone(), clock_port.clone()));
         let telemetry = crate::telemetry::get_telemetry(&settings, &database)?;
@@ -548,6 +551,7 @@ impl Services {
             drive,
             photos,
             cleanup,
+            people,
             jobs,
             telemetry,
             database,

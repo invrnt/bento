@@ -804,7 +804,9 @@ impl RuntimeAddonManager {
                 )
                 .map(|found| ready("bundled", Some(&found)))
             }
-            "faces" => resolve_faces_binary(Some(&self.data_dir), None).map(|binary| ready("downloaded", Some(&binary))),
+            "faces" => {
+                resolve_faces_binary(Some(&self.data_dir), None).map(|binary| ready("downloaded", Some(&binary)))
+            }
             _ => None,
         }
     }

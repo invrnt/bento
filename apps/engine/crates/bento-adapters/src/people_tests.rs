@@ -64,13 +64,26 @@ async fn regroup(store: &SQLitePeopleStore) {
 async fn analysis_grouping_naming_and_delete_all() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(dir.path().join("bento.sqlite3")).unwrap();
-    seed(&db, &[("asset_a", "2024-01-01"), ("asset_b", "2024-01-02"), ("asset_c", "2024-01-03")]);
+    seed(
+        &db,
+        &[
+            ("asset_a", "2024-01-01"),
+            ("asset_b", "2024-01-02"),
+            ("asset_c", "2024-01-03"),
+        ],
+    );
     let store = SQLitePeopleStore::new(db.clone());
     assert!(store.enabled().await.unwrap());
-    assert_eq!(store.pending_assets(10).await.unwrap(), ["asset_c", "asset_b", "asset_a"]);
+    assert_eq!(
+        store.pending_assets(10).await.unwrap(),
+        ["asset_c", "asset_b", "asset_a"]
+    );
     assert_eq!(store.grouping_input().await.unwrap(), None, "nothing to group yet");
 
-    store.save_faces("asset_a", &record(&[vector(0, 0.0), vector(9, 0.0)])).await.unwrap();
+    store
+        .save_faces("asset_a", &record(&[vector(0, 0.0), vector(9, 0.0)]))
+        .await
+        .unwrap();
     store.save_faces("asset_b", &record(&[vector(0, 0.1)])).await.unwrap();
     store.save_faces("asset_c", &record(&[])).await.unwrap();
     assert!(store.pending_assets(10).await.unwrap().is_empty());
@@ -78,14 +91,21 @@ async fn analysis_grouping_naming_and_delete_all() {
     assert_eq!((counts.photos, counts.analyzed, counts.faces), (3, 3, 3));
 
     regroup(&store).await;
-    assert_eq!(store.grouping_input().await.unwrap(), None, "grouped revision is current");
+    assert_eq!(
+        store.grouping_input().await.unwrap(),
+        None,
+        "grouped revision is current"
+    );
     let groups = store.groups().await.unwrap();
     assert_eq!(groups.len(), 2);
     let big = groups.iter().find(|g| g.face_count == 2).unwrap();
     assert_eq!(big.photo_count, 2);
     assert_eq!(big.newest.as_deref(), Some("2024-01-02"));
     assert_eq!(big.cover.as_ref().unwrap().bbox, [0.1, 0.1, 0.2, 0.3]);
-    assert_eq!(store.group_photos(&big.id, 0, 10).await.unwrap(), ["asset_b", "asset_a"]);
+    assert_eq!(
+        store.group_photos(&big.id, 0, 10).await.unwrap(),
+        ["asset_b", "asset_a"]
+    );
 
     // Naming: a person row (captured) and labels; the next round keeps the faces with the person.
     let person = PersonRow {

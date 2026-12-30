@@ -75,7 +75,10 @@ fn person_row(model: PersonModel) -> PersonRow {
 }
 
 fn read_person(conn: &Connection, person_id: &str) -> Result<Option<PersonRow>, DbError> {
-    let sql = format!("{} WHERE people.id = ?", <PersonModel as crate::db::models::Model>::select_sql());
+    let sql = format!(
+        "{} WHERE people.id = ?",
+        <PersonModel as crate::db::models::Model>::select_sql()
+    );
     Ok(query_model::<PersonModel>(conn, &sql, &[Value::Text(person_id.to_string())])?.map(person_row))
 }
 
@@ -174,7 +177,11 @@ impl SQLitePeopleStore {
         {
             let mut statement = conn.prepare("SELECT asset_id, idx, group_id FROM face_groups")?;
             let rows = statement.query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
             })?;
             for row in rows {
                 let (asset_id, idx, group_id) = row?;
@@ -192,7 +199,9 @@ impl PeopleStorePort for SQLitePeopleStore {
     async fn enabled(&self) -> Result<bool, DomainError> {
         Ok(self
             .db
-            .with_conn_async(|conn| Ok(conn.query_row("SELECT enabled FROM people_meta WHERE id = 1", [], |row| row.get(0))?))
+            .with_conn_async(|conn| {
+                Ok(conn.query_row("SELECT enabled FROM people_meta WHERE id = 1", [], |row| row.get(0))?)
+            })
             .await?)
     }
 
@@ -376,7 +385,11 @@ impl PeopleStorePort for SQLitePeopleStore {
             .db
             .with_conn_async(move |conn| {
                 let record: Option<String> = conn
-                    .query_row("SELECT record FROM asset_faces WHERE asset_id = ?", [&asset_id], |row| row.get(0))
+                    .query_row(
+                        "SELECT record FROM asset_faces WHERE asset_id = ?",
+                        [&asset_id],
+                        |row| row.get(0),
+                    )
                     .optional()?;
                 let Some(record) = record
                     .and_then(|text| serde_json::from_str::<Json>(&text).ok())
@@ -390,7 +403,12 @@ impl PeopleStorePort for SQLitePeopleStore {
                      LEFT JOIN people p ON p.id = g.group_id AND p.deleted_at IS NULL WHERE g.asset_id = ?",
                 )?;
                 let rows = statement.query_map([&asset_id], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get(2)?, row.get(3)?))
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                    ))
                 })?;
                 for row in rows {
                     let (idx, group, person, name) = row?;
@@ -422,7 +440,10 @@ impl PeopleStorePort for SQLitePeopleStore {
 
     async fn person(&self, person_id: &str) -> Result<Option<PersonRow>, DomainError> {
         let person_id = person_id.to_string();
-        Ok(self.db.with_conn_async(move |conn| read_person(conn, &person_id)).await?)
+        Ok(self
+            .db
+            .with_conn_async(move |conn| read_person(conn, &person_id))
+            .await?)
     }
 
     async fn save_person(&self, person: &PersonRow) -> Result<(), DomainError> {
@@ -466,7 +487,8 @@ impl PeopleStorePort for SQLitePeopleStore {
             .db
             .transaction_async(move |session| {
                 let conn = session.conn();
-                let mut statement = conn.prepare("UPDATE face_groups SET group_id = ? WHERE asset_id = ? AND idx = ?")?;
+                let mut statement =
+                    conn.prepare("UPDATE face_groups SET group_id = ? WHERE asset_id = ? AND idx = ?")?;
                 for (asset_id, idx) in faces {
                     statement.execute(rusqlite::params![group_id, asset_id, idx])?;
                 }
@@ -594,7 +616,15 @@ fn run_batch(helper: &Path, paths: &[PathBuf]) -> Result<Vec<Option<FacesRecord>
         if let Some(mut stderr) = child.stderr.take() {
             let _ = std::io::Read::read_to_string(&mut stderr, &mut message);
         }
-        let tail: String = message.trim().chars().rev().take(500).collect::<Vec<_>>().into_iter().rev().collect();
+        let tail: String = message
+            .trim()
+            .chars()
+            .rev()
+            .take(500)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
         tracing::warn!(target: LOGGER, "bento-faces failed ({status:?}): {}: {tail}", error.message);
         return Err(error);
     }

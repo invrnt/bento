@@ -8,6 +8,7 @@ pub mod loopback;
 pub mod models;
 pub mod mtproto;
 pub mod parent_watch;
+pub mod people;
 pub mod runtime;
 pub mod services;
 pub mod settings;

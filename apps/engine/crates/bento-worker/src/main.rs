@@ -328,6 +328,13 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
     )));
     dispatcher.reembed = Some(reembed);
     dispatcher.text = Some(Arc::new(text));
+    dispatcher.people = Some(Arc::new(crate::people::PeopleJobHandler::new(
+        services.people.clone(),
+        Arc::new(SQLiteJobQueue::new(
+            services.database.clone(),
+            Arc::new(SystemClock::default()),
+        )),
+    )));
     Ok(dispatcher)
 }
 
