@@ -157,7 +157,7 @@
     <string name="photos_card_nocloud_later">Not now</string>
     <string name="photos_card_nocloud_action">Turn on backup</string>
     <plurals name="photos_card_nocloud_title">
-        <item quantity="one">Back up your file for free in your Telegram</item>
+        <item quantity="one">Back up %1$s file for free in your Telegram</item>
         <item quantity="other">Back up your %1$s files for free in your Telegram</item>
     </plurals>
 </resources>
