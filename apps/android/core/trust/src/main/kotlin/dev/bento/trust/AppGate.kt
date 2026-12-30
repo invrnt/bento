@@ -29,7 +29,7 @@ sealed interface Gate {
     data object App : Gate
 }
 
-/** Pure decision from `GET /vault` and the "Usar solo en este teléfono" choice (JVM tested). */
+/** Pure decision from `GET /vault` and the "Probar sin cuenta" choice (JVM tested). */
 fun decideGate(vault: VaultStatusResponse?, localChosen: Boolean): Gate = when (vault?.state) {
     "signed_out" -> when {
         localChosen -> Gate.App
@@ -59,7 +59,7 @@ class GateStore @Inject constructor(@ApplicationContext context: Context) {
         get() = prefs.getBoolean(KEY_APP, false)
         set(value) = prefs.edit().putBoolean(KEY_APP, value).apply()
 
-    /** "Usar solo en este teléfono": the person chose not to connect Telegram on this phone. */
+    /** "Probar sin cuenta": the person chose not to connect Telegram on this phone. */
     var localMode: Boolean
         get() = prefs.getBoolean(KEY_LOCAL, false)
         set(value) = prefs.edit().putBoolean(KEY_LOCAL, value).apply()
