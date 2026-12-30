@@ -365,3 +365,41 @@ async fn comments_past_the_daily_limit_are_dropped_by_everyone_else() {
         assert_eq!(texts(device, &space).await.len(), 300, "{}", device.name);
     }
 }
+
+/// A new recovery kit re-keys this person in every shared space (#153), as a device removal does: what they said under
+/// the old member key still checks out for a device that catches up later, and so does what they say afterwards.
+#[tokio::test]
+async fn comments_from_before_and_after_a_new_kit_check_out_for_a_device_that_catches_up() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let (ana, carlos, beto, space) = family(&world).await;
+    let before = SocialOp::Comment {
+        comment_id: comment_id(&[8u8; 16]),
+        asset_id: PHOTO.into(),
+        text: "Antes del kit".into(),
+        hlc: hlc(&carlos),
+    };
+    assert!(record(&carlos, &ana, &space, before).await);
+    settle(&[&ana, &carlos, &beto]).await;
+
+    let version = carlos.key_version(&space).await;
+    carlos.spaces().request_rekey(&space, "kit-e2").await.unwrap();
+    settle(&[&carlos, &ana, &beto]).await;
+    assert_eq!(carlos.key_version(&space).await, version + 1);
+
+    let after = SocialOp::Comment {
+        comment_id: comment_id(&[9u8; 16]),
+        asset_id: PHOTO.into(),
+        text: "Después del kit".into(),
+        hlc: hlc(&carlos),
+    };
+    assert!(record(&carlos, &ana, &space, after).await);
+    settle(&[&carlos, &ana, &beto]).await;
+    let both = vec![Some("Antes del kit".into()), Some("Después del kit".into())];
+    assert_eq!(texts(&ana, &space).await, both);
+
+    wipe_social(&beto, &space).await;
+    beto.cycle().await;
+    assert_eq!(texts(&beto, &space).await, both);
+    assert_eq!(beto.state_value(&space, SKIPPED_OPS).await, None);
+}
