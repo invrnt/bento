@@ -76,10 +76,14 @@ describe("space paths", () => {
     expect(newWindow.currentSpaceId()).toBe("spc_club");
   });
 
-  it("maps the same routes inside a space, and Personas only there", () => {
+  it("maps the same routes inside a space, and a space's /people is its members", () => {
     expect(resolveRoute("/spaces/spc_fam/photos").titleKey).toBe("route.photos.title");
     expect(resolveRoute("/spaces/spc_fam/people").titleKey).toBe("route.spacePeople.title");
-    expect(resolveRoute("/people").titleKey).toBe("route.notFound.title");
+    expect(resolveRoute("/spaces/spc_fam/people/grp_1").titleKey).toBe("route.notFound.title");
+    // People (faces) is of the personal library.
+    expect(resolveRoute("/people").titleKey).toBe("route.people.title");
+    expect(resolveRoute("/people/person_1").titleKey).toBe("route.person.title");
+    expect(navItemsFor("spc_fam").map((item) => item.href)).not.toContain("/spaces/spc_fam/people");
     expect(navItemsFor("personal").map((item) => item.href)).toEqual(navItems.map((item) => item.href));
     expect(navItemsFor("spc_fam").map((item) => item.href)).toContain("/spaces/spc_fam/drive");
     expect(navItemsFor("spc_fam").map((item) => item.href)).toContain("/settings");

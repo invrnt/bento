@@ -248,6 +248,25 @@ pub static DEVICE: TrackedModel = TrackedModel {
     updated_at: false,
 };
 
+/// People found in photos (personal space only, like devices). Releases before 0.9 do not know the entity: the
+/// flush sends its ops in batches of their own.
+pub static PERSON: TrackedModel = TrackedModel {
+    entity: SyncEntity::Person,
+    table: "people",
+    columns: &[
+        ("name", "name"),
+        ("hidden", "hidden"),
+        ("merged_into", "merged_into"),
+        ("created_at", "created_at"),
+        ("deleted_at", "deleted_at"),
+    ],
+    identity_fields: &[],
+    datetimes: &["created_at", "deleted_at"],
+    key_fields: &[],
+    own_space: false,
+    updated_at: true,
+};
+
 /// Asset-scoped like album items (held until the asset's remote original exists). Rows are add-only: a local
 /// delete is a `purge` of the source key, and an asset purge removes its sources on every device.
 pub static ASSET_SOURCE: TrackedModel = TrackedModel {
@@ -269,7 +288,7 @@ pub static ASSET_SOURCE: TrackedModel = TrackedModel {
 };
 
 /// Emission order within one flush: parents before children.
-pub static TRACKED_MODELS: [&TrackedModel; 9] = [
+pub static TRACKED_MODELS: [&TrackedModel; 10] = [
     &FOLDER,
     &ALBUM,
     &ASSET,
@@ -279,6 +298,7 @@ pub static TRACKED_MODELS: [&TrackedModel; 9] = [
     &ALBUM_ITEM,
     &ASSET_SOURCE,
     &DEVICE,
+    &PERSON,
 ];
 
 pub fn by_entity(entity: &SyncEntity) -> Option<&'static TrackedModel> {

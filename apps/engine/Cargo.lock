@@ -603,6 +603,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "bento-adapters",
+ "bento-domain",
  "bento-ocr",
  "ort",
  "serde_json",

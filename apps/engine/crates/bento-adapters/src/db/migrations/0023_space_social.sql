@@ -1,5 +1,5 @@
--- `0021_asset_dhashes` -> `0022_space_social`: the same table text is in schema.sql and
--- tests/fixtures/alembic/0022_space_social.sql. Likes and comments of shared spaces
+-- `0022_people` -> `0023_space_social`: the same table text is in schema.sql and
+-- tests/fixtures/alembic/0023_space_social.sql. Likes and comments of shared spaces
 -- (docs/design/space-reactions-comments.md). `space_likes` and `space_comments` hold what the `.bsoc` documents of
 -- each space say; `message_id` is the Sync message that brought the row (NULL while it is only in this device's
 -- outbox), and comments are ordered by it. `space_social_outbox` holds this device's ops until they are posted.

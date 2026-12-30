@@ -28,6 +28,7 @@ pub mod jobs;
 pub mod manifest;
 pub mod media_buckets;
 pub mod pairing;
+pub mod people;
 pub mod photo_layout;
 pub mod photo_time;
 pub mod photos;

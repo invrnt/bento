@@ -65,6 +65,9 @@ INSERT INTO asset_sources (asset_id, device_id, kind, label, added_at)
   VALUES ('asset_{tag}', 'dev_{n}', 'folder', 'Source {tag}', '{at}');
 INSERT INTO playback_copies (asset_id, state, attempts, updated_at) VALUES ('asset_{tag}', 'skipped', 0, '{at}');
 INSERT INTO asset_dhashes (asset_id, dhash, computed_at) VALUES ('asset_{tag}', {n}, '{at}');
+INSERT INTO asset_faces (asset_id, model, record, face_count, updated_at) VALUES ('asset_{tag}', 'm', '{}', 0, '{at}');
+INSERT INTO face_labels (asset_id, idx, person_id, verdict) VALUES ('asset_{tag}', 0, 'person_{tag}', 'is');
+INSERT INTO face_groups (asset_id, idx, group_id, quality, box) VALUES ('asset_{tag}', 0, 'grp_{tag}', 1.0, '[0,0,1,1]');
 INSERT INTO asset_fts (asset_id, title, text, metadata) VALUES ('asset_{tag}', '{tag}', 'Text {tag}', '');
 INSERT INTO asset_fts (asset_id, title, text, metadata) VALUES ('purged_{tag}', '{tag}', 'Text {tag}', '');
 INSERT INTO asset_embeddings (id, asset_id, provider, vector_ref, dimensions, created_at, space_id)
@@ -301,6 +304,10 @@ async fn purge_leaves_nothing_of_the_space_and_everything_of_the_others() {
     assert!(!fixture.cleanup.needs_cleanup(GONE).await.unwrap());
     let after = fixture.rows();
     for (table, rows) in &before {
+        // Purged faces bump the People revision so grouping runs again.
+        if table == "people_meta" {
+            continue;
+        }
         for row in rows.iter().filter(|row| !row.contains("GONE")) {
             assert!(after[table].contains(row), "{table} lost {row}");
         }

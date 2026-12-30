@@ -489,7 +489,7 @@ restores it. Two things are outside that:
 
 ## 7b. Likes and comments
 
-Design: [likes and comments](../design/space-reactions-comments.md). Storage: migration `0022_space_social`
+Design: [likes and comments](../design/space-reactions-comments.md). Storage: migration `0023_space_social`
 (`space_likes`, `space_comments`, `space_social_outbox`), filled from the `.bsoc` documents of the Sync channel
 ([architecture](../architecture/shared-spaces.md#likes-and-comments)). Every route answers the item's whole
 `SpaceSocialResponse`, so a client redraws from it.

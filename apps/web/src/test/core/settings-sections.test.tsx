@@ -178,6 +178,7 @@ describe("settings information architecture", () => {
       "Dispositivos",
       "Respaldo",
       "Búsqueda inteligente",
+      "Personas",
       "Avanzado",
       "Acerca de",
     ]);

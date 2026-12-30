@@ -78,7 +78,7 @@ fn expected_op(entity: SyncEntity, kind: SyncOpKind, signer: i64, target: &OpTar
     let purge = kind == SyncOpKind::Purge;
     match entity.as_str() {
         // Personal-only entities never belong to a shared space.
-        "device" | "space_membership" | "space_invite" => Err(OpRefusal::WrongSpace),
+        "device" | "space_membership" | "space_invite" | "person" => Err(OpRefusal::WrongSpace),
         "space" => {
             if purge {
                 Err(OpRefusal::Immutable)

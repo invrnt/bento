@@ -380,6 +380,22 @@ impl WorkerRuntime {
                 async move { runtime._orphan_sweep_loop(sweep_stop).await },
             ));
         }
+        if let Some(people) = self.dispatcher.people.clone() {
+            let wake_people = Arc::downgrade(self);
+            let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+                if let Some(runtime) = wake_people.upgrade() {
+                    runtime._wake_jobs();
+                }
+            });
+            tasks.push(tokio::spawn(crate::people::run_people_loop(
+                people,
+                self.services.storage_pipeline.backup_jobs.clone(),
+                std::path::PathBuf::from(&settings.data_dir),
+                settings.app_version.to_string(),
+                wake,
+                stop.clone(),
+            )));
+        }
 
         let result: anyhow::Result<()> = async {
             let mut healthy_after = Some((self._clock)() + HEALTHY_RUN_SECONDS);

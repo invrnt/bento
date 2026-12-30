@@ -37,6 +37,8 @@ crate::str_enum! {
         SpaceUnmount = "space_unmount",
         /// Copy one file to another space (`api/shared-spaces-contract.md` § 7).
         SpaceTransfer = "space_transfer",
+        /// Find the faces of the next batch of photos (`design/people.md`).
+        Faces = "faces",
     }
 }
 
@@ -410,6 +412,7 @@ pub fn work_group(job_type: JobType) -> Option<WorkGroup> {
         | JobType::SpaceRekey
         | JobType::SpaceUnmount => Some(WorkGroup::Sync),
         JobType::TrashPurge | JobType::CacheEvict => Some(WorkGroup::Trash),
+        JobType::Faces => Some(WorkGroup::SmartSearch),
         JobType::Reindex | JobType::Reembed => None,
     }
 }

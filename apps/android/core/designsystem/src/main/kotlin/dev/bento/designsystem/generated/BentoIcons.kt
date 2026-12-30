@@ -57,6 +57,8 @@ public object BentoIcons {
     public val CloudUpload: ImageVector by lazy { cloudUploadIcon(2f, filled = false) }
     /** `code` — Texto monoespaciado */
     public val Code: ImageVector by lazy { codeIcon(2f, filled = false) }
+    /** `combine` — Unir personas */
+    public val Combine: ImageVector by lazy { combineIcon(2f, filled = false) }
     /** `copy` — Copiar */
     public val Copy: ImageVector by lazy { copyIcon(2f, filled = false) }
     /** `crop` — Editor de fotos: recortar y girar */
@@ -196,6 +198,8 @@ public object BentoIcons {
     public val RotateCw: ImageVector by lazy { rotateCwIcon(2f, filled = false) }
     /** `scale` — Licencias de código abierto */
     public val Scale: ImageVector by lazy { scaleIcon(2f, filled = false) }
+    /** `scan-face` — Personas */
+    public val ScanFace: ImageVector by lazy { scanFaceIcon(2f, filled = false) }
     /** `scan-line` — Escanear */
     public val ScanLine: ImageVector by lazy { scanLineIcon(2f, filled = false) }
     /** `search` — Buscar */
@@ -249,6 +253,8 @@ public object BentoIcons {
     public val User: ImageVector by lazy { userIcon(2f, filled = false) }
     /** `users` — Pedir acceso a mis otros dispositivos */
     public val Users: ImageVector by lazy { usersIcon(2f, filled = false) }
+    /** `user-x` — No es esta persona */
+    public val UserX: ImageVector by lazy { userXIcon(2f, filled = false) }
     /** `video` — Colecciones: Videos */
     public val Video: ImageVector by lazy { videoIcon(2f, filled = false) }
     /** `volume-2` — Visor: sonido activado */
@@ -298,6 +304,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "CloudOff" to BentoIcons.CloudOff,
         "CloudUpload" to BentoIcons.CloudUpload,
         "Code" to BentoIcons.Code,
+        "Combine" to BentoIcons.Combine,
         "Copy" to BentoIcons.Copy,
         "Crop" to BentoIcons.Crop,
         "Download" to BentoIcons.Download,
@@ -367,6 +374,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "RotateCcw" to BentoIcons.RotateCcw,
         "RotateCw" to BentoIcons.RotateCw,
         "Scale" to BentoIcons.Scale,
+        "ScanFace" to BentoIcons.ScanFace,
         "ScanLine" to BentoIcons.ScanLine,
         "Search" to BentoIcons.Search,
         "Send" to BentoIcons.Send,
@@ -393,6 +401,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "Upload" to BentoIcons.Upload,
         "User" to BentoIcons.User,
         "Users" to BentoIcons.Users,
+        "UserX" to BentoIcons.UserX,
         "Video" to BentoIcons.Video,
         "Volume2" to BentoIcons.Volume2,
         "VolumeX" to BentoIcons.VolumeX,
@@ -540,6 +549,16 @@ private fun codeIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "Code", stroke, filled,
     "m16 18 6-6-6-6",
     "m8 6-6 6 6 6",
+)
+
+private fun combineIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Combine", stroke, filled,
+    "M14 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1",
+    "M19 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1",
+    "m7 15 3 3",
+    "m7 21 3-3H5a2 2 0 0 1-2-2v-2",
+    "M15 14H20A1 1 0 0 1 21 15V20A1 1 0 0 1 20 21H15A1 1 0 0 1 14 20V15A1 1 0 0 1 15 14Z",
+    "M4 3H9A1 1 0 0 1 10 4V9A1 1 0 0 1 9 10H4A1 1 0 0 1 3 9V4A1 1 0 0 1 4 3Z",
 )
 
 private fun copyIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
@@ -1054,6 +1073,17 @@ private fun scaleIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "M7 21h10",
 )
 
+private fun scanFaceIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "ScanFace", stroke, filled,
+    "M3 7V5a2 2 0 0 1 2-2h2",
+    "M17 3h2a2 2 0 0 1 2 2v2",
+    "M21 17v2a2 2 0 0 1-2 2h-2",
+    "M7 21H5a2 2 0 0 1-2-2v-2",
+    "M8 14s1.5 2 4 2 4-2 4-2",
+    "M9 9h.01",
+    "M15 9h.01",
+)
+
 private fun scanLineIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "ScanLine", stroke, filled,
     "M3 7V5a2 2 0 0 1 2-2h2",
@@ -1248,6 +1278,14 @@ private fun usersIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "M16 3.128a4 4 0 0 1 0 7.744",
     "M22 21v-2a4 4 0 0 0-3-3.87",
     "M5 7A4 4 0 1 0 13 7A4 4 0 1 0 5 7Z",
+)
+
+private fun userXIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "UserX", stroke, filled,
+    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+    "M5 7A4 4 0 1 0 13 7A4 4 0 1 0 5 7Z",
+    "M17 8L22 13",
+    "M22 8L17 13",
 )
 
 private fun videoIcon(stroke: Float, filled: Boolean): ImageVector = lucide(

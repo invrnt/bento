@@ -19,6 +19,7 @@ pub mod ingestion;
 pub mod jobs;
 pub mod media;
 pub mod pairing;
+pub mod people;
 pub mod photo_placement;
 pub mod photo_selection;
 pub mod photo_versions;

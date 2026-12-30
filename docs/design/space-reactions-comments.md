@@ -179,7 +179,7 @@ of the same person, and between an author and the organizer on one comment:
 Each step keeps `main` green and releasable.
 
 1. **Engine, protocol. Built.** `SyncMessageKind::Social` (`.bsoc`), `SealPurpose::Social`
-   (`bento_domain::space_social`: op types, their checks and the rules), migration `0022_space_social` with
+   (`bento_domain::space_social`: op types, their checks and the rules), migration `0023_space_social` with
    `space_likes`, `space_comments` and `space_social_outbox`, the SQLite store
    (`bento_adapters::repositories::space_social`), and the pull, catch-up and posting in
    `bento_application::sync::social`. Tests: the rules and every conflict order in `space_social_tests.rs`, and three

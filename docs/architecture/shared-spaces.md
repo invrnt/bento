@@ -739,7 +739,7 @@ Design and open steps: [`design/space-reactions-comments.md`](../design/space-re
   edits (later clock wins); the author or the owner deletes, and a delete wins over any edit. Refused ops count in
   `skipped_ops`.
 - Comments are ordered by the message that brought them. Rows live in `space_likes` and `space_comments` (migration
-  0022), go with their asset when it is purged and with the space when it ends.
+  0023), go with their asset when it is purged and with the space when it ends.
 - The pull applies them in channel order and keeps `space.social_cursor`. Without one, it first reads every `.bsoc`
   document from the first message up to its cursor. Own ops wait in `space_social_outbox`, are applied here at once,
   and are posted at the start of every flush; one that lands below the epoch floor is posted again. Every device posts

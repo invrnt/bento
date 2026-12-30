@@ -36,6 +36,7 @@ import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.component.BentoTextField
 import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
+import dev.bento.designsystem.component.FloatingAction
 import dev.bento.designsystem.component.FloatingActionBar
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.component.LocalSharedSpace
@@ -84,6 +85,7 @@ fun CollectionGridScreen(
     bottomAction: (@Composable () -> Unit)? = null,
     onRemoveFromAlbum: ((List<String>) -> Unit)? = null,
     onSetCover: ((String) -> Unit)? = null,
+    pageAction: PageAction? = null,
     topActions: @Composable RowScope.() -> Unit = {},
     snackbar: BentoSnackbarHostState = remember { BentoSnackbarHostState() }
 ) {
@@ -172,6 +174,12 @@ fun CollectionGridScreen(
                             selection.clear()
                         }
                     },
+                    pageAction = pageAction?.let { action ->
+                        FloatingAction(action.icon, action.label, {
+                            action.onSelect(selected.map { it.id })
+                            selection.clear()
+                        })
+                    },
                     clear = selection::clear
                 )
             )
@@ -185,6 +193,9 @@ fun CollectionGridScreen(
     }
     MediaSheetHost(sheet, actions, onClose = { sheet = null }, onDone = { scope.launch { selection.clear() } })
 }
+
+/** An action of the screen on the selected photos (a person's page: `No es {nombre}`), first in the overflow. */
+class PageAction(val icon: ImageVector, val label: String, val onSelect: (List<String>) -> Unit)
 
 /** Album messages as snackbars; a deleted album leaves the screen. */
 @Composable

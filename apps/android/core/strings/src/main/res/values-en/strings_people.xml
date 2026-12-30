@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="people_title">People</string>
+    <string name="people_summary">The faces your desktop found</string>
+    <string name="people_add_name">Add a name</string>
+    <string name="people_unnamed">Unnamed person</string>
+    <plurals name="people_photos">
+        <item quantity="one">%1$s photo</item>
+        <item quantity="other">%1$s photos</item>
+    </plurals>
+    <string name="people_open_named">See %1$s’s photos</string>
+    <string name="people_open_unnamed">Unnamed person, %1$s</string>
+    <string name="people_empty_title">No people yet</string>
+    <string name="people_empty_body">Bento finds people on desktop. They will show up here once your computer goes through your photos.</string>
+    <string name="people_analyzing">Going through your photos · %1$s of %2$s</string>
+    <string name="people_error">Could not load people.</string>
+    <string name="people_name">Name</string>
+    <string name="people_name_required">Type a name.</string>
+    <string name="people_rename">Rename</string>
+    <string name="people_named">Now %1$s</string>
+    <string name="people_merge">Merge with…</string>
+    <string name="people_merge_title">Merge with another person</string>
+    <string name="people_merge_confirm_title">Merge %1$s with %2$s?</string>
+    <string name="people_merge_confirm_body">You will see all their photos together.</string>
+    <string name="people_merge_action">Merge</string>
+    <string name="people_merge_none">There are no other people.</string>
+    <string name="people_merged">Merged</string>
+    <string name="people_hide">Hide</string>
+    <string name="people_show">Show</string>
+    <string name="people_hidden">%1$s is hidden</string>
+    <string name="people_show_hidden">Show hidden people</string>
+    <string name="people_not_this_person">Not %1$s</string>
+    <string name="people_not_this_person_unnamed">Not this person</string>
+    <plurals name="people_removed">
+        <item quantity="one">Removed %1$s photo from %2$s</item>
+        <item quantity="other">Removed %1$s photos from %2$s</item>
+    </plurals>
+    <string name="people_remove_none">Those photos have no face of this person.</string>
+    <string name="people_gone_title">This person is gone</string>
+    <string name="people_gone_body">They may have been merged with someone else, or their photos deleted.</string>
+    <string name="people_more">More actions</string>
+    <string name="people_hidden_unnamed">Person hidden</string>
+    <plurals name="people_removed_unnamed">
+        <item quantity="one">Removed %1$s photo from this person</item>
+        <item quantity="other">Removed %1$s photos from this person</item>
+    </plurals>
+    <string name="people_off_title">People is off</string>
+    <string name="people_off_body">You can turn it on in Bento’s settings on your computer.</string>
+</resources>

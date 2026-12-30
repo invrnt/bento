@@ -164,7 +164,7 @@ fn the_steps_form_one_chain_from_0001_to_the_schema_sql_head() {
         expected_from = migration.to;
     }
     assert_eq!(head_revision(), ALEMBIC_HEAD);
-    assert_eq!(ALEMBIC_HEAD, "0022_space_social");
+    assert_eq!(ALEMBIC_HEAD, "0023_space_social");
 }
 
 #[test]

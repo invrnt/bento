@@ -22,8 +22,10 @@ import { Tooltip } from "../../components/Tooltip";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatMessage } from "../../lib/format";
+import { navigateTo } from "../../lib/navigation";
 import { isEditableTarget } from "../../lib/shortcuts";
 import { interceptDownloadClick } from "../downloads/assetDownloads";
+import { PhotoPeople } from "../people/PhotoPeople";
 import { useCurrentSpace } from "../spaces/SpaceContext";
 import { CommentsPanel } from "../spaces/social/CommentsPanel";
 import { SocialBar } from "../spaces/social/SocialBar";
@@ -456,6 +458,17 @@ function PhotoViewer({
             id={infoId}
             onClose={() => setInfoOpen(false)}
             onEditDate={() => setEditOpen(true)}
+            people={
+              inSharedSpace || asset.kind !== "image" ? null : (
+                <PhotoPeople
+                  assetId={asset.id}
+                  onOpenPerson={(id) => {
+                    onClose();
+                    navigateTo(`/people/${encodeURIComponent(id)}`);
+                  }}
+                />
+              )
+            }
           />
         ) : null}
       </div>

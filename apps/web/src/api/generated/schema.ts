@@ -354,6 +354,13 @@ export type ExifSummaryResponse = {
   longitude: number | null;
 };
 
+export type FaceBoxResponse = {
+  asset_id: string;
+  /** [x, y, w, h], fractions of the photo's preview. */
+  box: number[];
+  idx: number;
+};
+
 export type FavoriteRequest = {
   favorite: boolean;
 };
@@ -555,6 +562,58 @@ export type PasswordRequest = {
   password: string;
 };
 
+export type PeopleDeletedResponse = {
+  photos: number;
+};
+
+export type PeopleListResponse = {
+  items: PersonResponse[];
+  status: PeopleStatusResponse;
+};
+
+export type PeopleSettingsRequest = {
+  enabled: boolean;
+};
+
+export type PeopleStatusResponse = {
+  analyzed: number;
+  /** The face addon is installed on this device. */
+  analyzer_available: boolean;
+  enabled: boolean;
+  faces: number;
+  photos: number;
+};
+
+export type PersonFacesRequest = {
+  /** `asset_id:idx` keys. */
+  faces: string[];
+};
+
+export type PersonMergeRequest = {
+  into: string;
+};
+
+export type PersonPatchRequest = {
+  hidden?: boolean | null;
+  name?: string | null;
+};
+
+export type PersonPhotosResponse = {
+  items: AssetResponse[];
+  next_cursor: string | null;
+};
+
+export type PersonResponse = {
+  cover: FaceBoxResponse | null;
+  face_count: number;
+  hidden: boolean;
+  /** A person id, or the `grp_…` id of a group nobody named yet. */
+  id: string;
+  name: string | null;
+  named: boolean;
+  photo_count: number;
+};
+
 export type PhoneRegistrationRequest = {
   /** Absent keeps the push address; null clears it. */
   push?: PushTarget | null;
@@ -606,6 +665,19 @@ export type PhotoCleanupResponse = {
 export type PhotoDateRequest = {
   offset_min?: number | null;
   taken_local: string;
+};
+
+export type PhotoFaceResponse = {
+  /** [x, y, w, h], fractions of the photo's preview. */
+  box: number[];
+  idx: number;
+  name: string | null;
+  person_id: string | null;
+  small: boolean;
+};
+
+export type PhotoFacesResponse = {
+  items: PhotoFaceResponse[];
 };
 
 export type PhotoMemoriesResponse = {

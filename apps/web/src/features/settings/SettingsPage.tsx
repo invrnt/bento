@@ -13,6 +13,7 @@ import { AboutSection } from "./AboutSection";
 import { AdvancedSection } from "./AdvancedSection";
 import { BackupSection } from "./BackupSection";
 import { GeneralSection } from "./GeneralSection";
+import { PeopleSection } from "./PeopleSection";
 import { SettingsApplyStatus } from "./SettingsApplyStatus";
 import { SettingsDirtyBar } from "./SettingsDirtyBar";
 import { SmartSearchSection } from "./SmartSearchSection";
@@ -138,6 +139,7 @@ export function SettingsPage({
             <SmartSearchSection client={client} controller={controller} pollIntervalMs={pollIntervalMs} />
           ) : null}
           {section === "smart-search" ? <RepairIndexCard client={client} /> : null}
+          {section === "people" ? <PeopleSection /> : null}
           {section === "advanced" ? <AdvancedSection controller={controller} /> : null}
           {section === "about" ? <AboutSection controller={controller} /> : null}
           {section === "smart-search" || section === "advanced" ? (

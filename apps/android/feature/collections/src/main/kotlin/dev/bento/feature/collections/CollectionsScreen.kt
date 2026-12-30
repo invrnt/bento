@@ -39,6 +39,7 @@ import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoTopBar
 import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ListRow
+import dev.bento.designsystem.component.LocalSharedSpace
 import dev.bento.designsystem.component.SectionHeader
 import dev.bento.designsystem.component.StatusAvatar
 import dev.bento.designsystem.format.pluralCountResource
@@ -67,7 +68,9 @@ class CollectionsNavigation(
     val openTelegramChat: (Long, String) -> Unit,
     val openTrash: () -> Unit,
     /** Opens the viewer on a registered session (token) at [position]. */
-    val openViewer: (assetId: String, position: Int, session: String?) -> Unit
+    val openViewer: (assetId: String, position: Int, session: String?) -> Unit,
+    val openPeople: () -> Unit = {},
+    val openPerson: (String) -> Unit = {}
 )
 
 object CollectionsTestTags {
@@ -110,6 +113,7 @@ fun CollectionsContent(
     onAlbumVisible: (Int) -> Unit = {}
 ) {
     val c = BentoTheme.colors
+    val personal = LocalSharedSpace.current == null
     Column(modifier.fillMaxSize().background(c.surface)) {
         BentoTopBar(
             searchLabel = stringResource(StringsR.string.common_action_search_bento),
@@ -138,6 +142,17 @@ fun CollectionsContent(
                     navigation.openFavorites,
                     headline = favoritesTitle()
                 )
+            }
+            if (personal) {
+                // People are of the personal library only (docs/design/people.md).
+                fullLine("people") {
+                    HubRow(
+                        BentoIcons.ScanFace,
+                        StringsR.string.people_title,
+                        StringsR.string.people_summary,
+                        navigation.openPeople
+                    )
+                }
             }
             fullLine("videos") {
                 HubRow(
