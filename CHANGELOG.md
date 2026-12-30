@@ -15,6 +15,14 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: People. Bento finds the faces in your photos on your computer and groups them by person, so you can
+  name them, merge two that are the same person, hide someone, and say "not this person" on a photo. On by default;
+  Settings › People turns it off and deletes that data. It needs the new `faces` addon, which Bento installs by itself.
+- **Android**: Collections › People shows the people your computer found, and lets you name, merge, hide and correct
+  them. The phone does not analyze photos itself.
+
 ## [0.8.1] - 2026-12-28
 
 ### Fixed
