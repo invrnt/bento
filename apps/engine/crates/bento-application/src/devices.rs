@@ -136,6 +136,23 @@ fn device_not_found_error(device_id: &str) -> DomainError {
 pub trait DeviceRemovedPort: Send + Sync {
     /// Record what follows from the removal; it must survive a restart. May be called again for the same device.
     async fn device_removed(&self, device_id: &str) -> Result<(), DomainError>;
+
+    /// The vault keys changed with nobody removed (a new recovery kit): what a removal does for the secrets kept under
+    /// them, such as this person's keys in shared spaces. `reason` is a stable id for this change (one per epoch).
+    async fn vault_keys_rotated(&self, reason: &str) -> Result<(), DomainError> {
+        self.device_removed(reason).await
+    }
+}
+
+/// `RecoveryRotationIncompleteError`: keys were rotated for a new kit but its header could not be published; retry.
+pub fn recovery_rotation_incomplete_error(cause: &str) -> DomainError {
+    let mut details = Map::new();
+    details.insert("cause".to_owned(), Value::from(cause));
+    DomainError::new(
+        "recovery_rotation_incomplete",
+        "The vault keys changed but the new recovery kit could not be saved; try again",
+        details,
+    )
 }
 
 pub type DeviceClock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
@@ -341,10 +358,14 @@ impl DeviceService {
             excluded.len()
         );
         let also_removed: BTreeSet<String> = excluded.iter().map(|other| other.id.clone()).collect();
+        let mut removed_ids = also_removed.clone();
+        removed_ids.insert(device_id.to_owned());
         // Independent Telegram work: closing the session does not wait for the rotation, nor the other way round.
         let (closed, rotated) = tokio::join!(
             self.close_telegram_session(&device),
-            self.rotate(&context, device_id, &also_removed)
+            self.rotate(&context, &removed_ids, true, |cause| device_rotation_incomplete_error(
+                device_id, cause
+            ))
         );
         // Not before the vault keys changed: what the hook starts publishes new secrets under them, and the removed
         // device reads everything sealed with the old ones. A rotation that did not get that far must be retried.
@@ -431,29 +452,87 @@ impl DeviceService {
         }
     }
 
+    /// A new recovery kit (#153): a new vault key epoch granted to every active device, a new code wrapping it, and
+    /// new member keys in every shared space (through the removed hook), as a removal does but with nobody removed.
+    ///
+    /// The code is returned only once the new header is published. If that fails, the keys already changed and the
+    /// old kit is stale: retrying builds the next kit on top (`recovery_rotation_incomplete`).
+    pub async fn rotate_for_new_kit(&self) -> Result<String, DomainError> {
+        let _guard = self.removal_lock.lock().await;
+        let context = self.vault.require().await?;
+        let started = Instant::now();
+        if self.vault.read_header().await?.is_none() {
+            // The header is a key epoch behind: the last rotation published its grants but not its kit. Those keys
+            // were never wrapped by any code, so finishing that kit is enough; rotating again could not build on it.
+            tracing::info!(target: LOG_TARGET, "new recovery kit finishes the kit of the last key rotation");
+            return self
+                .publish_kit(&context.keyring, recovery_rotation_incomplete_error)
+                .await;
+        }
+        let rotated = self
+            .rotate(&context, &BTreeSet::new(), false, recovery_rotation_incomplete_error)
+            .await;
+        let epoch = match self.vault.current().await {
+            Ok(Some(current)) if current.keyring.current_epoch > context.keyring.current_epoch => {
+                Some(current.keyring.current_epoch)
+            }
+            _ => None,
+        };
+        if let (Some(epoch), Some(hook)) = (epoch, &self.removed_hook) {
+            // Best effort, like after a removal: the vault keys and the kit are done.
+            if let Err(error) = hook.vault_keys_rotated(&format!("kit-e{epoch}")).await {
+                tracing::warn!(target: LOG_TARGET, "new kit not followed up in shared spaces: {}", error.code);
+            }
+        }
+        tracing::info!(
+            target: LOG_TARGET,
+            "new recovery kit {} in {} ms",
+            if rotated.is_ok() { "finished" } else { "failed" },
+            started.elapsed().as_millis()
+        );
+        rotated
+    }
+
+    /// New keys for every active device not in `removed_device_ids`, then a header with a new recovery code.
+    /// `track`: report the steps in the removal progress. `incomplete` builds the error of an unpublished header.
     async fn rotate(
         &self,
         context: &VaultContext,
-        removed_device_id: &str,
-        also_removed: &BTreeSet<String>,
+        removed_device_ids: &BTreeSet<String>,
+        track: bool,
+        incomplete: impl Fn(&str) -> DomainError,
     ) -> Result<String, DomainError> {
-        let mut removed_device_ids = also_removed.clone();
-        removed_device_ids.insert(removed_device_id.to_owned());
+        let mark = |step| {
+            if track {
+                self.mark(step);
+            }
+        };
         let step = Instant::now();
         // Verified at the epoch that is still current, so the new header may keep its snapshot pointer.
         self.vault.read_header().await?;
         let keyring = self.crypto.rotate_keyring(&context.keyring)?;
-        tracing::info!(target: LOG_TARGET, "removal step keys took {} ms", step.elapsed().as_millis());
-        self.mark(DeviceRemovalStep::Grants);
+        tracing::info!(target: LOG_TARGET, "rotation step keys took {} ms", step.elapsed().as_millis());
+        mark(DeviceRemovalStep::Grants);
         let step = Instant::now();
-        self.publish_grants(context, &keyring, &removed_device_ids).await?;
+        self.publish_grants(context, &keyring, removed_device_ids).await?;
         self.vault.update_keyring(&keyring).await?;
-        tracing::info!(target: LOG_TARGET, "removal step grants took {} ms", step.elapsed().as_millis());
-        self.mark(DeviceRemovalStep::RecoveryKit);
+        tracing::info!(target: LOG_TARGET, "rotation step grants took {} ms", step.elapsed().as_millis());
+        mark(DeviceRemovalStep::RecoveryKit);
         let step = Instant::now();
-        let recovery_code = self.crypto.generate_recovery_code();
-        let wrap = self.crypto.wrap_for_recovery(&keyring, &recovery_code)?;
+        let recovery_code = self.publish_kit(&keyring, incomplete).await?;
+        tracing::info!(target: LOG_TARGET, "rotation step recovery_kit took {} ms", step.elapsed().as_millis());
+        tracing::info!(target: LOG_TARGET, "vault keys rotated to epoch {}", keyring.current_epoch);
+        Ok(recovery_code)
+    }
 
+    /// A new recovery code wrapping `keyring`, in a header at its current epoch.
+    async fn publish_kit(
+        &self,
+        keyring: &VaultKeyring,
+        incomplete: impl Fn(&str) -> DomainError,
+    ) -> Result<String, DomainError> {
+        let recovery_code = self.crypto.generate_recovery_code();
+        let wrap = self.crypto.wrap_for_recovery(keyring, &recovery_code)?;
         let epoch = keyring.current_epoch;
         let new_wrap = wrap.clone();
         let mutate = move |header: VaultHeader| VaultHeader {
@@ -463,19 +542,12 @@ impl DeviceService {
             ..header
         };
         if let Err(error) = self.vault.update_header(&mutate).await {
-            tracing::warn!(
-                target: LOG_TARGET,
-                "key rotation for removed device {} left the header unchanged: {}",
-                removed_device_id,
-                error.code
-            );
-            return Err(device_rotation_incomplete_error(removed_device_id, &error.code));
+            tracing::warn!(target: LOG_TARGET, "key rotation left the header unchanged: {}", error.code);
+            return Err(incomplete(&error.code));
         }
         if let Some(recorder) = self.vault.as_recovery_kit_recorder() {
             recorder.remember_recovery_kit(&wrap).await?;
         }
-        tracing::info!(target: LOG_TARGET, "removal step recovery_kit took {} ms", step.elapsed().as_millis());
-        tracing::info!(target: LOG_TARGET, "vault keys rotated to epoch {}", keyring.current_epoch);
         Ok(recovery_code)
     }
 
@@ -759,6 +831,116 @@ mod tests {
             hook.heard.lock()[1..],
             [(first.device_id.clone(), 3), (second.device_id.clone(), 3)]
         );
+    }
+
+    async fn kit_service(
+        vault: &Arc<MemoryVault>,
+        other: &bento_domain::security::DeviceIdentity,
+    ) -> (DeviceService, Arc<MemoryTransport>, Arc<FailingHook>) {
+        let devices = Arc::new(MemoryDevices::default());
+        let row = Device::new(
+            other.device_id.clone(),
+            "Equipo",
+            DevicePlatform::Linux,
+            b64url_encode(&other.public_key),
+            now(),
+        );
+        devices.save(&row).await.unwrap();
+        let transport = Arc::new(MemoryTransport::default());
+        let hook = Arc::new(FailingHook {
+            vault: Arc::clone(vault),
+            heard: parking_lot::Mutex::new(Vec::new()),
+        });
+        let service = service(
+            Arc::clone(vault),
+            Arc::new(StubAccount::new(true)),
+            devices,
+            Arc::clone(&transport),
+        )
+        .with_removed_hook(hook.clone());
+        (service, transport, hook)
+    }
+
+    #[tokio::test]
+    async fn a_new_kit_rotates_the_vault_keys_for_every_device_and_rekeys_the_shared_spaces() {
+        let crypto = FakeVaultCrypto;
+        let vault = Arc::new(MemoryVault::new(Some(
+            crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap(),
+        )));
+        vault.pin_header();
+        let before = vault.keyring().unwrap().current_epoch;
+        let other = crypto.generate_device_identity();
+        let (service, transport, hook) = kit_service(&vault, &other).await;
+
+        let code = service
+            .rotate_for_new_kit()
+            .await
+            .expect("a failing hook does not fail the kit");
+
+        let keyring = vault.keyring().unwrap();
+        assert_eq!(keyring.current_epoch, before + 1);
+        let header = vault.last_header().unwrap();
+        assert_eq!(header.current_epoch, keyring.current_epoch);
+        let opened = crypto
+            .unwrap_with_recovery(&header.recovery, &code, LAYOUT_VAULT_ID)
+            .unwrap();
+        assert_eq!(opened.current_epoch, keyring.current_epoch);
+        let message: Value = serde_json::from_slice(&transport.documents_of(SyncMessageKind::Keys)[0]).unwrap();
+        let mut grants: Vec<String> = message["grants"].as_object().unwrap().keys().cloned().collect();
+        grants.sort();
+        let mut expected = vec![vault.identity().device_id, other.device_id.clone()];
+        expected.sort();
+        assert_eq!(grants, expected, "every active device keeps access");
+        assert!(
+            message["removed_device_ids"]
+                .as_array()
+                .is_none_or(|items| items.is_empty())
+        );
+        let reason = format!("kit-e{}", keyring.current_epoch);
+        assert_eq!(*hook.heard.lock(), vec![(reason, keyring.current_epoch)]);
+        assert!(service.removal_progress().is_none(), "a new kit is not a removal");
+    }
+
+    #[tokio::test]
+    async fn an_unpublished_kit_is_finished_by_the_next_one_without_rotating_again() {
+        let crypto = FakeVaultCrypto;
+        let vault = Arc::new(MemoryVault::new(Some(
+            crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap(),
+        )));
+        vault.pin_header();
+        let before = vault.keyring().unwrap().current_epoch;
+        let (service, transport, hook) = kit_service(&vault, &crypto.generate_device_identity()).await;
+        vault.fail_header_update(true);
+
+        let error = service.rotate_for_new_kit().await.unwrap_err();
+        assert_eq!(error.code, "recovery_rotation_incomplete");
+        assert_eq!(vault.keyring().unwrap().current_epoch, before + 1);
+        assert_eq!(
+            hook.heard.lock().len(),
+            1,
+            "the spaces follow keys that already changed"
+        );
+
+        vault.fail_header_update(false);
+        let code = service.rotate_for_new_kit().await.unwrap();
+        let keyring = vault.keyring().unwrap();
+        assert_eq!(
+            keyring.current_epoch,
+            before + 1,
+            "the keys of the unfinished kit are kept"
+        );
+        assert_eq!(transport.documents_of(SyncMessageKind::Keys).len(), 1);
+        assert_eq!(hook.heard.lock().len(), 1);
+        let header = vault.last_header().unwrap();
+        assert_eq!(header.current_epoch, keyring.current_epoch);
+        let opened = crypto
+            .unwrap_with_recovery(&header.recovery, &code, LAYOUT_VAULT_ID)
+            .unwrap();
+        assert_eq!(opened.current_epoch, keyring.current_epoch);
+
+        let next = service.rotate_for_new_kit().await.unwrap();
+        assert_ne!(next, code);
+        assert_eq!(vault.keyring().unwrap().current_epoch, before + 2);
     }
 
     #[tokio::test]

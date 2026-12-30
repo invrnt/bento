@@ -47,6 +47,12 @@ turns `[Unreleased]` into the dated release section.
   (usage statistics, or the phone sign-in mailbox). The engine now checks HTTPS certificates against the roots Bento
   ships with, as the relay connection already did.
 
+### Security
+
+- **Desktop**, **Android**, **CLI**: a new recovery kit now also changes your cloud's keys and your keys in your
+  shared spaces, as removing a device does, and hands them to your other devices. A copy of the old kit can no longer
+  open anything added after it was replaced ([#153](https://github.com/invrnt/bento/issues/153)).
+
 ## [0.8.0] - 2026-12-28
 
 Includes everything from 0.7.0 and 0.7.1, which were tagged but never published.

@@ -160,9 +160,11 @@ new key epoch, granted only to the remaining devices, with a new recovery code.
 They get nothing without access to your Telegram account: the kit only unwraps a copy of the keyring that lives
 in Telegram. With account access, they get everything.
 
-Generating a new kit makes the old code useless only once the old header message is gone. Deletion is best effort,
-and the keys themselves are **not** rotated by a new kit. If a kit may have been exposed together with account
-access, rotating keys (today: by removing a device) is the stronger response.
+Generating a new kit rotates the keys, as removing a device does but with nobody removed: a new vault key epoch is
+granted to every active device, this person's member keys are renewed in every shared space, and the new header is
+wrapped by the new code only. The old code still opens a copy of an old header that survived (deletion is best
+effort), but that copy holds only the old epochs: nothing written after the new kit. Old data is not re-encrypted, so
+a kit exposed together with account access still reveals what was stored before it was replaced.
 
 ### 8. A current device or key holder acting maliciously
 
@@ -317,22 +319,21 @@ you to compare again.
 1. File sizes and upload timing are visible to Telegram; there is no padding.
 2. Key rotation does not re-encrypt old data. Removed devices keep read access to everything uploaded before their
    removal, as long as they can reach the account.
-3. A new recovery code does not rotate vault keys ([#153](https://github.com/invrnt/bento/issues/153)).
-4. Sync has no hash chain, so Telegram or any account session can drop messages undetected (denial of service and
+3. Sync has no hash chain, so Telegram or any account session can drop messages undetected (denial of service and
    rollback of recent changes, not disclosure).
-5. Approving a device grants it a full Telegram account session. Pairing is vulnerable to "scan my code" social
+4. Approving a device grants it a full Telegram account session. Pairing is vulnerable to "scan my code" social
    engineering, and in the fallback flow to careless emoji confirmation.
-6. Headless and file-mode installs keep the wrapping key next to the data unless the person sets a passphrase
+5. Headless and file-mode installs keep the wrapping key next to the data unless the person sets a passphrase
    (`bento key protect`, [#155](https://github.com/invrnt/bento/issues/155)). Without one, backups of the data folder
    are sensitive; with one, the daemon cannot start unattended after a reboot unless the passphrase is in a file
    (`BENTO_KEY_PASSPHRASE_FILE`), which then needs the same care.
-7. Availability depends entirely on Telegram: no SLA, possible bans, possible revocation of the API id, and account
+6. Availability depends entirely on Telegram: no SLA, possible bans, possible revocation of the API id, and account
    deletion after inactivity.
-8. Desktop builds for Windows and macOS are not code-signed yet; verify them with the signed `SHA256SUMS`.
-9. No external audit yet.
-10. The library and the local blob cache are not encrypted by Bento; at-rest protection relies on disk encryption
-    (adversary 4).
-11. The headless API without `BENTO_API_TOKEN` trusts every local process and OS user (adversary 9).
+7. Desktop builds for Windows and macOS are not code-signed yet; verify them with the signed `SHA256SUMS`.
+8. No external audit yet.
+9. The library and the local blob cache are not encrypted by Bento; at-rest protection relies on disk encryption
+   (adversary 4).
+10. The headless API without `BENTO_API_TOKEN` trusts every local process and OS user (adversary 9).
 
 ## Reporting
 

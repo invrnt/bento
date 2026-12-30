@@ -128,7 +128,15 @@ pub async fn unlock_vault(
 
 pub async fn rotate_recovery_code(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async {
-        let code = vault_service(&state).rotate_recovery_code().await?;
+        // A new kit also rotates the vault keys (#153), as removing a device does. Without Telegram there are no
+        // other devices nor shared spaces to update, so a new code over the same keys is all there is to do.
+        let code = match crate::routes_pairing::get_device_service(&state) {
+            Ok(devices) => devices.rotate_for_new_kit().await?,
+            Err(error) if error.code == bento_domain::errors::TELEGRAM_NOT_CONFIGURED => {
+                vault_service(&state).rotate_recovery_code().await?
+            }
+            Err(error) => return Err(error),
+        };
         Ok::<_, DomainError>(RecoveryCodeResponse {
             recovery_qr: recovery_qr_matrix(&code),
             recovery_code: code,

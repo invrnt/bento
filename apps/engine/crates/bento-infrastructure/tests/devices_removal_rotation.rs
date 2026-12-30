@@ -353,3 +353,86 @@ async fn rename_validates_and_persists() {
     let current = service.rename(&identity.device_id, "Oficina").await.unwrap();
     assert!(current.current && current.last_seen_at.is_some());
 }
+
+/// #153: a new recovery kit rotates the vault keys like a removal, but every device keeps access, and a leaked old
+/// kit (code plus its header) only opens the keys from before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_kit_rotates_keys_for_every_device_and_the_old_kit_stays_behind() {
+    let world = vault_with_three_devices().await;
+    let (host, laptop, desktop) = (&world.host, &world.removed, &world.kept);
+    let (layout, old_keyring, host_identity) = host.context().await;
+    let (_, _, laptop_identity) = laptop.context().await;
+    let (_, _, desktop_identity) = desktop.context().await;
+    let crypto = host.crypto.clone();
+    let old_text = host.runtime.transport.read_header_text(&layout).await.unwrap().unwrap();
+    let old_header = VaultHeader::from_json(&old_text).unwrap();
+
+    let code = host.device_service(None).rotate_for_new_kit().await.unwrap();
+
+    assert_ne!(code, world.recovery_code);
+    for device in [host, laptop, desktop] {
+        assert!(device.runtime.account.status().await.unwrap().authorized());
+    }
+    let new_keyring = host.keyring().await;
+    assert_eq!(new_keyring.current_epoch, old_keyring.current_epoch + 1);
+
+    let messages = host.keys_messages().await;
+    assert_eq!(messages.len(), 1);
+    assert!(
+        messages[0]["removed_device_ids"]
+            .as_array()
+            .is_none_or(|items| items.is_empty())
+    );
+    let message = parse_keys_message(&serde_json::to_vec(&messages[0]).unwrap()).unwrap();
+    let mut recipients: Vec<&String> = message.grants.keys().collect();
+    recipients.sort();
+    let mut expected = vec![
+        &host_identity.device_id,
+        &laptop_identity.device_id,
+        &desktop_identity.device_id,
+    ];
+    expected.sort();
+    assert_eq!(recipients, expected, "every device keeps access");
+    let grant = &message.grants[&laptop_identity.device_id];
+    let granted = crypto
+        .open_sealed(
+            &laptop_identity,
+            &b64url_decode(&grant.sealed).unwrap(),
+            layout.vault_id.as_bytes(),
+        )
+        .unwrap();
+    assert_eq!(crypto.keyring_from_bytes(&granted).unwrap(), new_keyring);
+
+    // The leaked old kit: its code still opens the old header (a copy may survive), but only the old keys.
+    let leaked = crypto
+        .unwrap_with_recovery(&old_header.recovery, &world.recovery_code, &layout.vault_id)
+        .unwrap();
+    assert_eq!(leaked.current_epoch, old_keyring.current_epoch);
+    assert!(!leaked.keys.contains_key(&new_keyring.current_epoch));
+    let batch = crypto
+        .seal(&new_keyring, SealPurpose::Sync, b"written after the new kit", b"")
+        .unwrap();
+    assert_eq!(
+        crypto.open(&leaked, SealPurpose::Sync, &batch, b"").unwrap_err().code,
+        "integrity_failed"
+    );
+
+    let text = host.runtime.transport.read_header_text(&layout).await.unwrap().unwrap();
+    let header = VaultHeader::from_json(&text).unwrap();
+    assert_eq!(header.current_epoch, new_keyring.current_epoch);
+    assert_eq!(
+        crypto
+            .unwrap_with_recovery(&header.recovery, &world.recovery_code, &layout.vault_id)
+            .unwrap_err()
+            .code,
+        "recovery_code_invalid"
+    );
+    assert_eq!(
+        crypto
+            .unwrap_with_recovery(&header.recovery, &code, &layout.vault_id)
+            .unwrap(),
+        new_keyring
+    );
+    let listed = host.device_service(None).list(false).await.unwrap();
+    assert_eq!(listed.len(), 3, "nobody was removed");
+}

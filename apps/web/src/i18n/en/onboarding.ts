@@ -420,7 +420,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "recovery.rotate.title": "Generate a new code?",
   "recovery.rotate.bodySaved": "Your current code will stop working. You'll need to save the new kit.",
   "recovery.rotate.bodyUnsaved": "Bento will create a new code for your kit. Any previous code will stop working.",
-  "recovery.rotate.note": "The code is shown only once. Have somewhere ready to keep it.",
+  "recovery.rotate.note":
+    "The keys of your vault and shared spaces change too; your other devices update on their own. The code is shown only once, so have somewhere ready to keep it.",
   "recovery.rotate.confirm": "Create code",
   "recovery.rotate.failed": "A new code couldn't be created. Try again.",
   "recovery.kit.title": "Save your recovery kit",
