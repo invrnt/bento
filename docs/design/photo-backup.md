@@ -245,7 +245,7 @@ Accessibility: every row/switch has a TalkBack label that includes count and siz
 
 ## Non-goals
 
-Photo editing beyond rotate, date/time and the [photo editor](photo-editor.md)'s crop and markup (no filters, retouch); face recognition and people (product non-goal); place names and reverse geocoding; maps view; video scrubbing thumbnails (deferred); migration, backfill or reorganisation of existing libraries; RAW formats other than DNG; iOS Live Photo pairing (no iOS app); shared albums and partner sharing (`product/telegram-first-experience.md` deferred); deleting phone originals automatically; two-way sync of deletions.
+Photo editing beyond rotate, date/time and the [photo editor](photo-editor.md)'s crop and markup (no filters, retouch); place names and reverse geocoding; maps view; video scrubbing thumbnails (deferred); migration, backfill or reorganisation of existing libraries; RAW formats other than DNG; iOS Live Photo pairing (no iOS app); shared albums and partner sharing (`product/telegram-first-experience.md` deferred); deleting phone originals automatically; two-way sync of deletions.
 
 ## Risks
 
