@@ -18,7 +18,7 @@ Binding research: `research/embedding-models-2026.md` (model choice, licenses, f
 
 `-c 2048 -ub 2048 -b 2048 -np 1 --pooling mean` for the default (measured working at b12777, see the research doc §Measured). `-c` must be set explicitly because the GGUF advertises 262,144 tokens. Never use F16 weights for EmbeddingGemma 2: its card warns that F16 produces NaN. The SHA-256 values are the HF LFS object ids; the manifest (`bento-infrastructure/src/models/manifest.json`) is the source of truth.
 
-Scope: web UI + desktop (Electron) + headless/CLI daemon + Docker. Android: off for v1 (D6); query-only smart search stays a possible later track (§Android), and full on-phone indexing is out of scope.
+Scope: web UI + desktop (Electron) + headless/CLI daemon + Docker. Android: query-only search by meaning (D6, §Android); full on-phone indexing is out of scope.
 
 ## Product contract (binding for the UI)
 
@@ -145,13 +145,39 @@ Bento needs a permissive way to search images by meaning. It has two steps:
 
 ## Android decision
 
-v1 Android keeps search by meaning **off**, the same as `android-runtime.md` §Defaults. Feasible later as **query-only smart search** (deferred track):
+Android offers **query-only** search by meaning (D6, changed on 2026-12-30). The phone never embeds its library: a
+desktop with the feature on embeds the files and publishes the vectors through `asset_index` ops, and the phone stores
+them per space (`peer_vector_decision`). The phone only embeds the search query, in process.
 
-- The phone does not embed the library. Desktops already publish embeddings through `asset_index` ops, and Android already stores them ("stored, not indexed").
-- The phone embeds only the query: one short text, about 50-150 ms on a mid-range arm64 CPU with EmbeddingGemma 2 Q8_0 (est., to confirm in the spike). The engine does not link llama.cpp, so inference has to run on the Kotlin side. It uses llama.cpp built with the NDK (`-DANDROID_ABI=arm64-v8a -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF`) as a JNI library (`libbento_llama.so`), behind a new `EmbeddingBridge` in `core/engine`. The alternative is LiteRT with `litert-community/embeddinggemma-2-740m-litert-lm` (484.6 MB). The engine calls it through the bridge pattern of `android-runtime.md` §5. There is no `exec` of a server binary.
-- The same managed download, verification and UI states are used, with Wi-Fi only by default, and indexing of the peer vectors happens in the engine's vector index.
-- Cost: about 2-4 MB per ABI for the `.so` (estimate), plus a model download of the default's size. The model is memory-mapped, and the mapped size counts toward PSS under memory pressure only when its pages are touched. Budget: the engine's 160 MB plus about the model's resident size. Gate on 6 GB RAM devices and up; below that the option is hidden.
-- Go/no-go criteria for the spike: the query embedding has identical cosine to desktop's (≥ 0.999) for 100 fixed queries, p90 query latency ≤ 300 ms on the floor device, no OOM kill during a search session on a 4 GB device with the option hidden, and the APK grows ≤ 5 MB.
+- **Runtime.** llama.cpp (the same pinned `b12777` source as `llama-server`) is built as static libraries per ABI by
+  `scripts/build-llama-embed.sh` and linked into `libbento_ffi.so` through the `bento-llama` crate (a small C shim and a
+  safe Rust wrapper). `bento-adapters/src/runtime/in_process.rs` implements `EmbeddingRuntimePort` with it and publishes
+  the endpoint `bento-inproc://embedder`, which `LlamaCppEmbeddingProvider` serves without HTTP. The activation flow,
+  the endpoint file and the provider are the desktop ones; only `build_runtime` picks the in-process runtime when
+  `platform == "android"`. There is no Kotlin bridge and no `exec`.
+  - Why not a JNI library behind a Kotlin `EmbeddingBridge` (the earlier plan): two copies of the runtime contract, a
+    JNI hop per query, and no host tests. Linking into the engine keeps one code path, tested on the host with a fake
+    loader and, opt-in, with the real model (`BENTO_LLAMA_TEST_MODEL`).
+- **Memory.** Weights are memory-mapped and not repacked (no `extra_bufts`): about 144 MB of private memory while
+  loaded, against 292 MB with the repacked copy. Context 512 tokens, up to 4 threads. The model loads when the runtime
+  starts and is released after 60 s without a query; the next query loads it again (about 1 s). The runtime supervisor
+  runs only while the app is on screen (worker `full` mode); background drains never load it.
+- **CPU.** arm64 is built for `armv8.2-a+dotprod` and the engine only loads the model when the CPU reports dotprod;
+  x86_64 (emulators) at SSE4.2. Measured on host x86 against `llama-server`: cosine ≥ 0.99985 over 52 queries, p50
+  31.7 ms; emulated armv8.2: cosine 0.99984. Q4/Q6 shift the query (min cosine 0.954/0.9975), so the phone uses the
+  same Q8_0 file as desktops.
+- **Gate.** `device_supported` in the status: the in-process model is linked and the CPU supported, and the phone has
+  at least 5 GiB of RAM ("6 GB" phones). Otherwise Settings says why and activation answers
+  `409 smart_search_device_unsupported`. Only the default model is offered (it must match the desktops').
+- **Query only.** `embeds_documents("android") == false`: OCR and text extraction queue no embedding jobs, embedding
+  jobs are no-ops, and `reembed` queues nothing, so a new space is complete at once and the status goes to `ready`.
+  Removing the feature deletes the model but keeps the synced vectors (the phone could not rebuild them; the space
+  janitor and the stop hook skip them). Visual search (`mmproj`) is never offered on the phone (`images: null`): it
+  searches the photos a desktop described.
+- **Download.** The same managed download, verification and states. The sheet states size and host and warns on
+  mobile data; the person decides. No Wi-Fi-only job class is added for it.
+- **Cost.** Static llama.cpp adds about 2-3 MB compressed per ABI to the APK. Still to confirm on real phones: query
+  latency on a low-end core, load time, and no low-memory kill during a search session.
 
 ## Legal
 
@@ -178,7 +204,6 @@ Each sits behind its own gate and is not part of the shipped default.
 | Track                   | Scope                                                                                                                                                                | Gate                                                                                                                                                                                               |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | image-meaning (desktop) | mmproj manifest entry, `--mmproj` launch option and `embed_image` with preview input in `bento-adapters/src/embeddings/**` + `bento-adapters/src/runtime/**`, an image `reembed` pass, the UI sub-switch (the fake server gains content-part image inputs) | D5. Spike done 2026-12-08 (§Images: #30195 did not reproduce, ~1.6 s/photo); quality check: ≥ 0.6 recall@10 on a 200-photo es/en labelled fixture kept outside the repo |
-| android-query-only      | `EmbeddingBridge` and an NDK build of llama.cpp in `apps/android/core/engine`, `bento-adapters/src/android/embeddings_bridge.rs`, a smart search screen in settings           | Spike go/no-go in §Android; decision D6                                                                                                                                                            |
 
 ## Test strategy
 
@@ -218,7 +243,7 @@ No real AI providers, no network, no large files in the default suite:
 - **D3 — Download source: decided, Hugging Face only for now (2026-11-27).** The manifest lists only the Hugging Face URL pinned to a commit. The GitHub Releases mirror was never published, and its URL answered 404, so it was removed: during a stalled connection it cost each attempt a second 30 s timeout. Without a mirror, an HF outage only delays activation (the download waits, retries for about 72 min, then offers Retry and resumes from the `.part`); installed models keep working offline, and normal search is unaffected. Publish the mirror (a release asset with the Apache-2.0 text, same hash) and add its URL back when users report HF blocked on their network, or before a wide launch as insurance against the repo being deleted. The downloader still supports several URLs.
 - **D4 — Binary distribution: decided.** Bento builds `llama-server` itself (§Distribution) and ships it as an on-demand runtime addon verified against the release `SHA256SUMS`; it can also be bundled in the desktop installer. Bento never downloads third-party executables.
 - **D5 — Image search: decided.** Text only for now (OCR + metadata through the text model). Photo search by pixels uses the EG2 mmproj as an opt-in add-on; the image-meaning spike passed on 2026-12-08 (llama.cpp #30195 did not reproduce, ~1.6 s/photo at ≤ 512 px). SigLIP2 on ONNX stays plan B. No captioning.
-- **D6 — Android: decided, off.** Search by meaning is not offered on Android. Peer vectors are still stored there ("stored, not indexed"). The query-only track in §Android stays deferred.
+- **D6 — Android: decided, query-only (2026-12-30; replaces "off").** The maintainer asked for search by meaning on Android. The phone embeds only the query with llama.cpp linked into the engine, and searches the vectors desktops publish (§Android).
 - **D7 — sqlite-vec: decided, bundled.** The `sqlite-vec` crate is statically linked into the engine on every platform. The exact-scan fallback stays for load failures.
 - **D8 — Defaults: decided.** Onboarding suggests smart search, like OCR, on machines with ≥ 4 cores and ≥ 8 GiB RAM (`suggest_in_onboarding`). The first-run flow shows the suggestion on its last step (`SmartSearchSuggestion.tsx` in `FirstRun.tsx`). It is **never enabled without the person's consent**: the suggestion opens the same confirmation sheet with size, host and license, and nothing downloads until "Descargar y activar".
 - **D9 — Matryoshka dims: decided, 768** (maintainer, 2026-11-27; supersedes the 2026-11-26 choice of 512). EG2 runs at its native 768 dimensions (`default_dims: 768` in the manifest, `DEFAULT_EMBEDDING_DIMENSIONS = 768`). 512, 256 and 128 stay available as truncations with re-normalisation (`embedding_dimensions`, Advanced).

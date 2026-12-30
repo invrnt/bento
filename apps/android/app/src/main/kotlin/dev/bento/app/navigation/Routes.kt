@@ -44,6 +44,10 @@ sealed interface Route : NavKey {
 
     @Serializable data object Favorites : Route
 
+    @Serializable data object People : Route
+
+    @Serializable data class Person(val personId: String) : Route
+
     @Serializable data object Videos : Route
 
     @Serializable data object Documents : Route
@@ -72,6 +76,9 @@ sealed interface Route : NavKey {
 
     /** First run (Bienvenida → Telegram → nube → respaldo → avisos → kit → Listo). */
     @Serializable data object Onboarding : Route
+
+    /** "Activar respaldo" from a library with no cloud yet: Telegram sign-in → nube → back to Fotos. */
+    @Serializable data object ActivateBackup : Route
 
     /**
      * Join by pairing code (from `bento://join` / App Links, typed or scanned). [choose] starts at the join choice

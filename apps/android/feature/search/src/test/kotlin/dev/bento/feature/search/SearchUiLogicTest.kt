@@ -49,7 +49,7 @@ class SearchUiLogicTest {
         assertEquals(ReasonCopy(StringsR.string.search_reason_name), reasonCopy(MatchReason.Name, item))
         assertEquals(ReasonCopy(StringsR.string.search_reason_folder_plain), reasonCopy(MatchReason.Folder, item))
         assertEquals(ReasonCopy(StringsR.string.search_reason_capture_date), reasonCopy(MatchReason.CaptureDate, item))
-        assertEquals(ReasonCopy(StringsR.string.search_reason_generic), reasonCopy(MatchReason.Meaning, item))
+        assertEquals(ReasonCopy(StringsR.string.search_reason_meaning), reasonCopy(MatchReason.Meaning, item))
         assertEquals(ReasonCopy(StringsR.string.search_reason_generic), reasonCopy(MatchReason.Generic, item))
         MatchReason.entries.filter { it != MatchReason.ImageText && it != MatchReason.DocumentText }.forEach {
             assertFalse(reasonCopy(it, item).quotesQuery)

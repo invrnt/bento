@@ -65,6 +65,9 @@ INSERT INTO asset_sources (asset_id, device_id, kind, label, added_at)
   VALUES ('asset_{tag}', 'dev_{n}', 'folder', 'Source {tag}', '{at}');
 INSERT INTO playback_copies (asset_id, state, attempts, updated_at) VALUES ('asset_{tag}', 'skipped', 0, '{at}');
 INSERT INTO asset_dhashes (asset_id, dhash, computed_at) VALUES ('asset_{tag}', {n}, '{at}');
+INSERT INTO asset_faces (asset_id, model, record, face_count, updated_at) VALUES ('asset_{tag}', 'm', '{}', 0, '{at}');
+INSERT INTO face_labels (asset_id, idx, person_id, verdict) VALUES ('asset_{tag}', 0, 'person_{tag}', 'is');
+INSERT INTO face_groups (asset_id, idx, group_id, quality, box) VALUES ('asset_{tag}', 0, 'grp_{tag}', 1.0, '[0,0,1,1]');
 INSERT INTO asset_fts (asset_id, title, text, metadata) VALUES ('asset_{tag}', '{tag}', 'Text {tag}', '');
 INSERT INTO asset_fts (asset_id, title, text, metadata) VALUES ('purged_{tag}', '{tag}', 'Text {tag}', '');
 INSERT INTO asset_embeddings (id, asset_id, provider, vector_ref, dimensions, created_at, space_id)
@@ -106,6 +109,10 @@ INSERT INTO sync_outbox (op_id, hlc, entity, entity_id, kind, fields, size_bytes
 INSERT INTO sync_field_clocks (space_id, entity, entity_id, field, hlc) VALUES ('{space}', 'asset', 'asset_{tag}', 'filename', '1');
 INSERT INTO sync_purged (space_id, entity, entity_id, hlc, purged_at) VALUES ('{space}', 'asset', 'purged_{tag}', '1', '{at}');
 INSERT INTO trash_seen (entity, entity_id, space_id, deleted_at, seen_at) VALUES ('asset', 'trashed_{tag}', '{space}', '{at}', '{at}');
+INSERT INTO space_likes (space_id, asset_id, user_id, liked, hlc) VALUES ('{space}', 'asset_{tag}', {n}, 1, '1');
+INSERT INTO space_comments (space_id, id, asset_id, author_user_id, text, created_hlc, text_hlc)
+  VALUES ('{space}', 'cmt_{tag}', 'asset_{tag}', {n}, 'Text {tag}', '1', '1');
+INSERT INTO space_social_outbox (space_id, op, created_at) VALUES ('{space}', '{}', '{at}');
 INSERT INTO sync_applied_batches (space_id, batch_id, message_id, applied_at) VALUES ('{space}', 'bat_{tag}', {n}, '{at}');
 INSERT INTO space_sync_state (space_id, key, value, updated_at) VALUES ('{space}', 'last_applied_message_id', '{n}', '{at}');
 INSERT INTO space_events (space_id, user_id, day, kind, last_at, sample_asset_ids)
@@ -297,6 +304,10 @@ async fn purge_leaves_nothing_of_the_space_and_everything_of_the_others() {
     assert!(!fixture.cleanup.needs_cleanup(GONE).await.unwrap());
     let after = fixture.rows();
     for (table, rows) in &before {
+        // Purged faces bump the People revision so grouping runs again.
+        if table == "people_meta" {
+            continue;
+        }
         for row in rows.iter().filter(|row| !row.contains("GONE")) {
             assert!(after[table].contains(row), "{table} lost {row}");
         }

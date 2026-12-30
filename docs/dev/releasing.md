@@ -143,7 +143,7 @@ downloads the CycloneDX plugin 3.6.1.
 |---|---|---|
 | CycloneDX 1.5 SBOMs: Cargo (the crates `bento-cli` links, read from `apps/engine/Cargo.lock` with the same `pkg:cargo` purls as the desktop app's embedded SBOM), npm (`@cyclonedx/cyclonedx-npm` 6.0.1 on the web and desktop lock files) | `sbom` | `bento-X.Y.Z-cargo.cdx.json`, `bento-X.Y.Z-npm-{web,desktop}.cdx.json` |
 | CLI: the Rust `bento` binary from [`scripts/build-engine.sh`](../../scripts/build-engine.sh) with its libheif libraries and a `build-config.json` of the public build values, smoke-tested (`--version`, daemon start/status/stop), `.deb`, installers | `cli` | `bento-cli-X.Y.Z-linux-x64.tar.gz`, `bento-cli_X.Y.Z_amd64.deb`, `install.sh`, `install.ps1` |
-| Runtime addons the slim desktop and CLI download on demand (see [Runtime addons](#runtime-addons)) | `addons` | `bento-ocr-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
+| Runtime addons the slim desktop and CLI download on demand (see [Runtime addons](#runtime-addons)) | `addons` | `bento-ocr-linux-x64.tar.gz`, `bento-faces-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
 | Desktop Linux x64 (Electron Forge), smoke-tested, verified; the AppImage is packaged from the same bundle by [`scripts/install/build_appimage.sh`](../../scripts/install/build_appimage.sh) and smoke-tested through its runtime (`--appimage-extract-and-run`) | `desktop` | `bento-desktop_X.Y.Z_amd64.deb` (Forge names it after the npm package), `Bento-linux-x64-X.Y.Z.zip`, `Bento-linux-x64-X.Y.Z.tar.xz`, `Bento-X.Y.Z-x86_64.AppImage`, `bento-update-linux-x64.json` (kinds `installer`, `portable-archive`, `appimage`), `SHA256SUMS-linux-x64` |
 | Android APKs via [`apps/android/scripts/release.sh`](android-release.md) | `android` | `bento-android-X.Y.Z-{arm64-v8a,universal}.apk`, `bento-update-android-*.json(.sig)`, `SHA256SUMS-android-X.Y.Z.txt` |
 | Android SBOMs: Gradle (CycloneDX plugin 3.6.1 through an init script, `releaseRuntimeClasspath`) and Cargo (the crates `bento-ffi` links, from `Cargo.lock`) | `android-sbom` | `bento-X.Y.Z-android-{gradle,cargo}.cdx.json` |
@@ -152,36 +152,38 @@ On macOS and Windows the default is `desktop,cli,addons`; on Linux arm64 it is `
 
 ### Runtime addons
 
-The base desktop app and CLI ship without the OCR addon (`bento-ocr`) and without `llama-server`. When a user turns on OCR or smart
-search, the app downloads `https://github.com/invrnt/bento/releases/latest/download/<archive>` and refuses to
+The base desktop app and CLI ship without the OCR addon (`bento-ocr`), the face analyzer (`bento-faces`) and
+`llama-server`. When a user turns on OCR or smart search, or People first has photos to analyze, the app downloads `https://github.com/invrnt/bento/releases/latest/download/<archive>` and refuses to
 install it unless the release's `SHA256SUMS` lists that exact file name
 ([`addon_manager.rs`](../../apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs)). So every host that builds the
 desktop app or the CLI also builds `addons`, and **a release without them is incomplete**: `REPORT.md` lists the
 `addons-<host>` targets as missing and `publish` refuses until they are present (or knowingly allowed with
-`--allow-missing addons-<host>`, which leaves OCR and smart search uninstallable on that platform).
+`--allow-missing addons-<host>`, which leaves OCR, People and smart search uninstallable on that platform).
 
 | Target | Built on | Archives (unversioned; `releases/latest` serves them) |
 |---|---|---|
-| `addons-linux-x64` | Linux x64 | `bento-ocr-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
-| `addons-linux-arm64` | Linux arm64 | `bento-ocr-linux-arm64.tar.gz`, `bento-llama-server-linux-arm64.tar.gz` |
-| `addons-macos-x64` | macOS Intel | `bento-ocr-darwin-x64.tar.gz`, `bento-llama-server-darwin-x64.tar.gz` |
-| `addons-macos-arm64` | macOS Apple silicon | `bento-ocr-darwin-arm64.tar.gz`, `bento-llama-server-darwin-arm64.tar.gz` |
-| `addons-windows-x64` | Windows x64 | `bento-ocr-win32-x64.zip`, `bento-llama-server-win32-x64.zip` |
+| `addons-linux-x64` | Linux x64 | `bento-ocr-linux-x64.tar.gz`, `bento-faces-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
+| `addons-linux-arm64` | Linux arm64 | `bento-ocr-linux-arm64.tar.gz`, `bento-faces-linux-arm64.tar.gz`, `bento-llama-server-linux-arm64.tar.gz` |
+| `addons-macos-x64` | macOS Intel | `bento-ocr-darwin-x64.tar.gz`, `bento-faces-darwin-x64.tar.gz`, `bento-llama-server-darwin-x64.tar.gz` |
+| `addons-macos-arm64` | macOS Apple silicon | `bento-ocr-darwin-arm64.tar.gz`, `bento-faces-darwin-arm64.tar.gz`, `bento-llama-server-darwin-arm64.tar.gz` |
+| `addons-windows-x64` | Windows x64 | `bento-ocr-win32-x64.zip`, `bento-faces-win32-x64.zip`, `bento-llama-server-win32-x64.zip` |
 
 The names use Node's platform names (`linux`, `darwin`, `win32`), unlike the CLI archives (`macos`, `windows`),
 because the addon manager builds them that way. What goes in each archive:
 
 - **`bento-ocr`**: the Rust OCR helper (`apps/engine/crates/bento-ocr`) with its models, built and smoke-tested by
   [`scripts/build-addons.sh`](../../scripts/build-addons.sh).
+- **`bento-faces`**: the Rust face analyzer (`apps/engine/crates/bento-faces`) with the YuNet and SFace models and
+  the same ONNX Runtime, smoke-tested with `bento-faces --check` by the same script.
 - **`llama-server`**: the pinned build of [`scripts/build-llama-server.sh`](../../scripts/build-llama-server.sh)
   (`.ps1` on Windows) with its libraries and licenses, smoke-tested with `llama-server --version`. It reuses
   `dist/llama-server/<platform>-<arch>/` when it already matches the pin.
 
 On every system the component runs [`scripts/build-addons.sh`](../../scripts/build-addons.sh) `--out <work dir>`
 (Git Bash on Windows, where it writes `.zip` files; also usable by hand). Afterwards it checks that each archive contains its
-executable (`bento-ocr`/`llama-server`, `.exe` on Windows; the installer picks the shallowest match) and copies
+executable (`bento-ocr`/`bento-faces`/`llama-server`, `.exe` on Windows; the installer picks the shallowest match) and copies
 the archives into `vX.Y.Z/`, where they are listed in the signed `SHA256SUMS` like every other asset.
-`BENTO_SKIP_LLAMA_SERVER=1` builds only the OCR addon in a dry run; a release build refuses it.
+`BENTO_SKIP_LLAMA_SERVER=1` builds only the OCR and faces addons in a dry run; a release build refuses it.
 
 Without `dpkg-deb` and `fakeroot` a dry run builds the desktop `.zip` only (no `.deb`, so no Linux update
 manifest) and skips the CLI `.deb`, and says so in `REPORT.md`; a release build refuses. Likewise without

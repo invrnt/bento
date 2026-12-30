@@ -724,6 +724,33 @@ Steps 3–5 need no interaction. When both people are in the app they take secon
 - Deterministic photo folder ids (`bento_domain::photo_layout`) include the space id for shared spaces, so the same month in two spaces is two folders.
 - Peer indexing (`index_peer_assets`) and the Telegram-origin rule apply per asset exactly as today; other members' assets are peer assets.
 
+## Likes and comments
+
+Design and open steps: [`design/space-reactions-comments.md`](../design/space-reactions-comments.md).
+
+- They travel in `<uuid>.bsoc` documents of the space's Sync channel, sealed with `SealPurpose::Social` (5) and signed
+  as `BSGN` like a batch, with the payload `{"bento": "space-social", "v": 1, "space_id", "device_id", "ops": [...]}`
+  (at most 200 ops, 64 KiB). Never inside a `.bsync` batch: releases up to 0.8.1 drop a whole batch with an unknown
+  entity, while they do not list a `.bsoc` document at all.
+- Ops: `like` (`asset_id`, `on`), `comment` (`comment_id` `cmt_` + 22 base64url characters, `asset_id`, `text` of 1 to
+  2,000 characters), `comment_edit`, `comment_delete`, each with an `hlc`. An op that does not read is dropped alone.
+- The signer must be an active member at their current key version, as for a batch. A like is keyed by item and signer,
+  so only that person writes it; the later clock wins. The first `comment` with an id names its author; only the author
+  edits (later clock wins); the author or the owner deletes, and a delete wins over any edit. Refused ops count in
+  `skipped_ops`.
+- Comments are ordered by the message that brought them. Rows live in `space_likes` and `space_comments` (migration
+  0023), go with their asset when it is purged and with the space when it ends.
+- The pull applies them in channel order and keeps `space.social_cursor`. Without one, it first reads every `.bsoc`
+  document from the first message up to its cursor. Own ops wait in `space_social_outbox`, are applied here at once,
+  and are posted at the start of every flush; one that lands below the epoch floor is posted again. Every device posts
+  one document per space (empty if it has nothing yet); receivers keep its signer in `space.social_readers`.
+- Documents read out of order (a catch-up) may be signed with a member key that a keys message replaced since, when
+  sealed below that message's epoch (`space.retired_member_keys`), or by someone removed since, when sealed below the
+  epoch that removed them. At most 300 comments and 2,000 likes per person, space and UTC day are applied.
+- The owner's snapshot carries a top-level `"social"` (`likes`, `comments`, `readers`) when its device read every
+  `.bsoc` through the snapshot's cursor; releases that do not know the key ignore it. A device without a social cursor
+  takes it from the header's snapshot and reads the documents after it.
+
 ## Moving between spaces
 
 Copy and move are local operations of the device that asks for them (`bento_application::spaces::transfer`, contract

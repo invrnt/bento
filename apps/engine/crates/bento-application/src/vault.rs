@@ -330,6 +330,14 @@ impl VaultService {
         if creation.is_some() {
             status.creation = creation;
         }
+        // A library with no cloud copy ("Probar sin cuenta", or signed out) still says how much it holds: the apps
+        // tell the person how many files exist only on this device and offer the backup.
+        if matches!(
+            status.state,
+            VaultState::LocalOnly | VaultState::NoVault | VaultState::SignedOut
+        ) {
+            status.usage = self.usage.usage().await?;
+        }
         Ok(status)
     }
 
@@ -1986,7 +1994,7 @@ pub(crate) mod tests_support {
     #[async_trait]
     impl VaultUsagePort for FixedUsage {
         async fn usage(&self) -> Result<VaultUsage, DomainError> {
-            Ok(VaultUsage::default())
+            Ok(VaultUsage { files: 3, bytes: 30 })
         }
     }
 
@@ -2640,18 +2648,25 @@ mod tests {
     async fn status_reflects_local_signed_out_and_no_vault() {
         let cloud = Cloud::new();
         let local = make_device_with(&cloud, "local", Some(Arc::new(|| Ok(None))));
-        assert_eq!(local.vault.status().await.unwrap().state, VaultState::LocalOnly);
+        let status = local.vault.status().await.unwrap();
+        assert_eq!(status.state, VaultState::LocalOnly);
+        // The library on this device is counted with no cloud: the apps offer to back it up.
+        assert_eq!((status.usage.files, status.usage.bytes), (3, 30));
         assert!(local.vault.current().await.unwrap().is_none());
         assert_eq!(local.vault.require().await.unwrap_err().code, "vault_not_found");
 
         let device = make_device(&cloud, "desk");
-        assert_eq!(device.vault.status().await.unwrap().state, VaultState::SignedOut);
+        let status = device.vault.status().await.unwrap();
+        assert_eq!(status.state, VaultState::SignedOut);
+        assert_eq!(status.usage.files, 3);
         assert_eq!(
             device.vault.require().await.unwrap_err().code,
             "telegram_not_authorized"
         );
         device.account.sign_in();
-        assert_eq!(device.vault.status().await.unwrap().state, VaultState::NoVault);
+        let status = device.vault.status().await.unwrap();
+        assert_eq!(status.state, VaultState::NoVault);
+        assert_eq!(status.usage.files, 3);
         assert_eq!(device.vault.require().await.unwrap_err().code, "vault_not_found");
     }
 

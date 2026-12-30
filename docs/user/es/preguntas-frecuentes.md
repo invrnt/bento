@@ -26,7 +26,7 @@ Para quedarse lejos de esos límites, Bento limita cuántas transferencias hace 
 
 ## ¿Puedo usar Bento sin Telegram?
 
-Sí. En la bienvenida elige **Usar solo en este equipo**: tu biblioteca se queda en ese equipo, sin nube, sin sincronización con otros dispositivos y sin kit de recuperación.
+Sí. En la bienvenida elige **Probar sin cuenta**: tu biblioteca se queda en ese equipo, sin nube, sin sincronización con otros dispositivos y sin kit de recuperación. Cuando quieras, **Activar respaldo** la sube cifrada a tu Telegram sin perder nada.
 
 ## ¿Qué pasa si pierdo el móvil?
 

@@ -37,15 +37,17 @@ The simplest way is one line, pasted into a terminal. It downloads Bento from th
 
 ## First run
 
-1. **Welcome.** Press **Get started**. If you already use Bento on another computer, choose **I already use Bento on another device** and follow [Add a device](add-a-device.md).
+1. **Welcome.** Press **Start with Telegram backup** (the recommended option). If you already use Bento on another computer, choose **I already use Bento on another device** and follow [Add a device](add-a-device.md).
 2. **Connect your Telegram.** Open Telegram on your phone › Settings › Devices › Link Desktop Device and scan the QR code. You can also use your phone number. More in [Connect your Telegram](connect-telegram.md).
 3. **Creating your cloud.** In a few seconds Bento creates your private channels and your keys, and shows “Connected as” with your name.
 4. **Save your recovery kit.** It is the spare key to your cloud. Save it as a PDF, print it or copy it, and confirm by typing the whole code back from where you saved it. You can press **Later**, but Bento will remind you until you save it. More in [Recovery kit](recovery-kit.md).
 5. **Done.** Everything you keep in Bento will also be in your Telegram, encrypted.
 
-### Use Bento only on this computer
+### Try Bento without an account
 
-On the welcome screen, the **Use only on this computer** link keeps your library on that computer only: no Telegram, no cloud, no sync with other devices and no recovery kit. If you change your mind, the storage type is in Settings › Advanced.
+On the welcome screen, **Try without an account** opens Bento right away, without Telegram. Your photos and files stay on that computer only: no cloud, no sync with other devices and no recovery kit. While there is no backup, the sidebar shows **No backup** and Photos reminds you how many files exist only there (press **Not now** to hide it for a week).
+
+Whenever you want, press **Turn on backup**: scan the QR code with Telegram (or use your phone number) and you are done. Bento uploads everything you already had, encrypted; nothing is lost. Then save your recovery kit from the reminder in Activity.
 
 ## Knowing what Bento is doing
 

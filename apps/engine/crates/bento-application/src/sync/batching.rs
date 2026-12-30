@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use bento_domain::storage::BlobKind;
-use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
+use bento_domain::sync::{NEW_IN_0_9, SyncEntity, SyncOpKind, SyncOperation};
 use bento_domain::sync_index::{MAX_INDEX_OP_BYTES, fit_index_fields};
 use bento_domain::vault::canonical_json;
 use bento_ports::sync::{AssetHoldState, OutboxEntry};
@@ -226,7 +226,14 @@ pub fn plan_flush(
     let batches = if options.shared {
         split_groups(assets_first(ordered), options.max_ops, options.max_bytes)
     } else {
-        split_batches(&ordered, options.max_ops, options.max_bytes)
+        // Releases before 0.9 reject a whole batch that holds an entity they do not know: those ops go last, in
+        // batches of their own.
+        let (newer, known): (Vec<OutboxEntry>, Vec<OutboxEntry>) = ordered
+            .into_iter()
+            .partition(|entry| NEW_IN_0_9.contains(&entry.operation.entity));
+        let mut batches = split_batches(&known, options.max_ops, options.max_bytes);
+        batches.extend(split_batches(&newer, options.max_ops, options.max_bytes));
+        batches
     };
 
     let mut all_dropped: Vec<i64> = dropped.into_iter().chain(oversized.iter().copied()).collect();
@@ -417,6 +424,17 @@ mod tests {
         assert_eq!(seqs(&plan.batches), vec![vec![1, 7, 2, 3, 4, 5, 9, 10]]);
         assert_eq!(plan.held, vec![6]);
         assert_eq!(plan.dropped, vec![8]);
+    }
+
+    #[test]
+    fn person_ops_travel_in_batches_of_their_own() {
+        let entries = vec![
+            entry(1, SyncEntity::Person, "per_1", json!({"name": "Ana"})),
+            entry(2, SyncEntity::Folder, "folder_1", json!({"name": "A"})),
+            entry(3, SyncEntity::Person, "per_2", json!({"name": "Luis"})),
+        ];
+        let plan = plan_flush(&entries, &HashMap::new(), PlanFlushOptions::default());
+        assert_eq!(seqs(&plan.batches), vec![vec![2], vec![1, 3]]);
     }
 
     #[test]

@@ -5,7 +5,7 @@ import { desktopBridge } from "../../api/settingsDesktop";
 
 const storageKey = "bento:local-mode";
 
-/** True when the person chose "Usar solo en este equipo" (or skipped Telegram) on this device. */
+/** True when the person chose "Probar sin cuenta" (or another local-only choice) on this device. */
 export function hasChosenLocalMode(): boolean {
   try {
     return window.localStorage.getItem(storageKey) === "1";

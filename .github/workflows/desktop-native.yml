@@ -41,6 +41,11 @@ concurrency:
   group: desktop-native-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  # Keep equal to RUST_TOOLCHAIN in ci.yml, and keep it defined: rust-cache hashes RUST* variables into its cache key,
+  # so every workflow that shares a cache must define the same ones (scripts/ci/rust-cache-keys.test.ts).
+  RUST_TOOLCHAIN: "1.98.0"
+
 jobs:
   native:
     name: ${{ matrix.id }} unsigned package
@@ -48,16 +53,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - id: linux-x64
-            runner: ubuntu-22.04
-          - id: windows-x64
-            runner: windows-2025
-          - id: macos-x64
-            runner: macos-15-intel
-          - id: macos-arm64
-            runner: macos-15
-    runs-on: ${{ matrix.runner }}
+        # Pull requests skip macos-x64: the Intel runner took 25-42 minutes, twice the other platforms, and Intel-only
+        # breakage is rare. Pushes to main, the Monday schedule and manual runs still build it.
+        id: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '["linux-x64", "windows-x64", "macos-arm64"]'
+          || '["linux-x64", "windows-x64", "macos-x64", "macos-arm64"]') }}
+    runs-on: >-
+      ${{ fromJSON('{"linux-x64": "ubuntu-22.04", "windows-x64": "windows-2025", "macos-x64": "macos-15-intel",
+      "macos-arm64": "macos-15"}')[matrix.id] }}
     timeout-minutes: 90
     steps:
       - name: Keep LF line endings on Windows
@@ -84,6 +88,7 @@ jobs:
         with:
           cache-key: ${{ matrix.id }}
           save-cache: ${{ github.event_name != 'pull_request' }}
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Install locked dependencies
         shell: bash
         run: |

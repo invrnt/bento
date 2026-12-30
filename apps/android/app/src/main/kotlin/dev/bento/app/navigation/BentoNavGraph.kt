@@ -26,6 +26,8 @@ import dev.bento.feature.collections.DocumentsRoute
 import dev.bento.feature.collections.FilteredRoute
 import dev.bento.feature.collections.LibraryPickerRoute
 import dev.bento.feature.collections.MediaFilter
+import dev.bento.feature.collections.PeopleRoute
+import dev.bento.feature.collections.PersonRoute
 import dev.bento.feature.collections.TelegramChatsRoute
 import dev.bento.feature.collections.TelegramImportsContent
 import dev.bento.feature.collections.TelegramMediaRoute
@@ -92,6 +94,8 @@ fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
     entry<Route.AlbumPicker> { key ->
         LibraryPickerRoute(key.albumId, key.albumTitle, collectionsNavigation(navigator)) { navigator.back() }
     }
+    entry<Route.People> { PeopleRoute(collectionsNavigation(navigator)) }
+    entry<Route.Person> { key -> PersonRoute(key.personId, collectionsNavigation(navigator)) }
     entry<Route.Favorites> { FilteredRoute(MediaFilter.Favorites, collectionsNavigation(navigator)) }
     entry<Route.Videos> { FilteredRoute(MediaFilter.Videos, collectionsNavigation(navigator)) }
     entry<Route.Documents> { DocumentsRoute(collectionsNavigation(navigator)) }
@@ -116,6 +120,7 @@ fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
     // Onboarding, pairing, recovery and devices: wrappers in TrustDestinations.kt.
     entry<Route.Onboarding> { OnboardingDestination(navigator, reconnect = false) }
     entry<Route.Reconnect> { OnboardingDestination(navigator, reconnect = true) }
+    entry<Route.ActivateBackup> { OnboardingDestination(navigator, reconnect = false, activateBackup = true) }
     entry<Route.Join> { key -> JoinDestination(navigator, key) }
     entry<Route.Recovery> { RecoveryManageScreen(onBack = { navigator.back() }) }
     entry<Route.Devices> { DevicesDestination(navigator) }
@@ -142,7 +147,8 @@ private fun photosNavigation(navigator: Navigator) = PhotosNavigation(
     openAccount = { navigator.navigate(Route.Account) },
     openBackupSettings = { navigator.navigate(Route.Settings(SettingsSection.Backup.name)) },
     openRecoveryKit = { navigator.navigate(Route.Recovery) },
-    reconnect = { navigator.navigate(Route.Onboarding) }
+    reconnect = { navigator.navigate(Route.Onboarding) },
+    activateBackup = { navigator.navigate(Route.ActivateBackup) }
 )
 
 private fun viewerNavigation(navigator: Navigator) = ViewerNavigation(
@@ -166,7 +172,9 @@ private fun collectionsNavigation(navigator: Navigator) = CollectionsNavigation(
     openTelegramChats = { navigator.navigate(Route.TelegramChats) },
     openTelegramChat = { id, title -> navigator.navigate(Route.TelegramChat(id, title)) },
     openTrash = { navigator.navigate(Route.Trash) },
-    openViewer = { id, position, session -> navigator.navigate(Route.Viewer(id, position, session)) }
+    openViewer = { id, position, session -> navigator.navigate(Route.Viewer(id, position, session)) },
+    openPeople = { navigator.navigate(Route.People) },
+    openPerson = { navigator.navigate(Route.Person(it)) }
 )
 
 /** Every route as a placeholder (shell screenshots and navigation tests run without Hilt). */

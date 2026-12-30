@@ -1,0 +1,8 @@
+yunet_640: AP@0.5 (faces>=32px) 0.882  max recall 0.892  ms/img 8.4
+yunet_640: AP@0.5 (faces>=64px) 0.916  max recall 0.927  ms/img 7.9
+scrfd10g_640(NC ref): AP@0.5 (faces>=32px) 0.937  max recall 0.948  ms/img 112.3
+scrfd10g_640(NC ref): AP@0.5 (faces>=64px) 0.957  max recall 0.961  ms/img 116.0
+blazeface_back: AP@0.5 (faces>=32px) 0.408  max recall 0.431  ms/img 7.2
+blazeface_back: AP@0.5 (faces>=64px) 0.737  max recall 0.758  ms/img 8.2
+yunet_1280: AP@0.5 (faces>=32px) 0.893  max recall 0.905  ms/img 20.8
+yunet_1280: AP@0.5 (faces>=64px) 0.904  max recall 0.912  ms/img 22.9

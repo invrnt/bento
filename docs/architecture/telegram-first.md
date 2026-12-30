@@ -152,8 +152,9 @@ The vault is stored locally as the **space `personal`** ([`shared-spaces.md`](sh
 | `blob` | blob id | `asset_id`, `kind`, `size_bytes`, `sha256`, `encryption_mode`, `key_epoch`, `format_version`, `cipher_header_sha256`, `parts` (list of `{index, channel_id, message_id, size_bytes}`) |
 | `thumbnail` | thumbnail id | `asset_id`, `blob_id`, `width`, `height` |
 | `thumbnail_pack` | pack id | `blob_id`, `asset_ids`, `min_taken_local`, `max_taken_local`, `entry_count`, `created_at`, `deleted_at` (see [`thumbnails.md`](thumbnails.md)) |
-| `asset_index` | asset id | `ocr_text`, `pdf_pages` (list), `language`, `embedding` (`{provider, dimensions, vector_b64_f32}` or null) |
+| `asset_index` | asset id | `ocr_text`, `pdf_pages` (list), `language`, `embedding` (`{provider, dimensions, vector_b64_f32}` or null), `faces` (`{model, items}` or null), `face_labels` (list of `{face, person, verdict}`; see [`../design/people.md`](../design/people.md)) |
 | `device` | device id | `name`, `platform`, `public_key`, `telegram_auth_hash`, `added_at`, `removed_at` |
+| `person` | person id | `name`, `hidden`, `merged_into`, `created_at`, `deleted_at` (personal space only; travels in batches of its own, which releases before 0.9 skip) |
 
 `processing_state`, `origin`, the device rows' `introduced_by`/`first_seen_at`/`reviewed_at`, jobs, local cache paths, settings, and search index tables are device-local and never synced. Peers create received assets as `indexed`; the uploading device settles each asset to `indexed` (or `failed_partial` after a step failed for good) once no thumbnail/OCR/embedding job is left for it. Those jobs never save the whole asset they read at the start: they update only `processing_state` (and `thumbhash`) of the stored row, and never create a purged one again.
 

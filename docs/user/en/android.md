@@ -38,9 +38,9 @@ The result must match the published value exactly. Every Bento APK is signed wit
 
 The welcome screen offers three paths:
 
-- **Get started:** connect your Telegram and create your cloud. If the Telegram app is on the phone, **Continue with Telegram** asks you to confirm the sign-in there. You can also use your phone number: Telegram sends a code to its app and, if you use two-step verification, asks for your password. Bento then creates your cloud, offers to back up the phone’s photos and gives you your **recovery kit**: save it (PDF, print or copy); it is the spare key to your cloud.
+- **Start with Telegram backup** (recommended): connect your Telegram and create your cloud. If the Telegram app is on the phone, **Continue with Telegram** asks you to confirm the sign-in there. You can also use your phone number: Telegram sends a code to its app and, if you use two-step verification, asks for your password. Bento then creates your cloud, offers to back up the phone’s photos and gives you your **recovery kit**: save it (PDF, print or copy); it is the spare key to your cloud.
 - **I already use Bento on another device:** add the phone to the cloud you already have (next section).
-- **Use only on this phone:** no Telegram. Your photos and files stay on the phone, with no cloud and no sync. You can connect your Telegram later from Settings.
+- **Try without an account:** no Telegram. Your photos and files stay on the phone, with no cloud and no sync. Photos reminds you how many exist only on the phone; **Turn on backup** connects your Telegram with your number and uploads everything, encrypted.
 
 Bento asks for permissions only when it needs them and always says why: photos and videos when you turn on backup, notifications to show progress, the camera to scan a QR code. If you say no, everything else keeps working.
 
@@ -95,6 +95,18 @@ Your most-used folders also appear as shortcuts in the share menu. Text or a lin
 ## Edit a photo
 
 In the viewer, tap **Edit** (the sliders icon next to Share). You can crop, rotate and flip, and add arrows, lines, boxes, ellipses, freehand strokes, highlighter, text and numbers, or hide something with a block or pixelation. Everything can be moved or undone until you tap **Save copy**. Bento saves a copy next to the original, with the same date; the original never changes.
+
+## Search by meaning
+
+Settings › Search › **Search by meaning** finds photos and documents even when you don’t remember the exact words, like “birthday at the beach”. When you turn it on, Bento shows the size (about 310 MB), where it downloads from and the license, and warns you if you are on mobile data. Choose **Download and turn on**; you can pause or cancel the download.
+
+The phone only understands what you type: Bento on your computer describes your photos and documents, with search by meaning turned on there, and the phone receives that description encrypted when it syncs. What you search for never leaves the phone. Results found this way say “Related content”.
+
+It needs a phone with 6 GB of memory or more and a processor from 2018 or later; if yours can’t run it, Settings says so. To remove it, turn the switch off: Bento deletes the model and frees the space.
+
+## People
+
+Collections › People shows the people your computer found in your photos. Tap a person to see their photos. On a group without a name, tap **Add a name**. From a person's menu you can rename, merge them with someone else or hide them. If a photo is not of that person, select it and choose **Not {name}** in the bar's menu. The phone does not look for faces itself: new people show up once your computer has gone through the photos.
 
 ## App lock
 

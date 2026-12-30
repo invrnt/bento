@@ -15,6 +15,10 @@ small team has. There are no dates on purpose.
   certificate yet, so both are unsigned and the system warns before the first launch
   ([#67](https://github.com/invrnt/bento/issues/67), [code signing policy](CODE_SIGNING.md)).
 - Move the desktop build to Electron Forge 8 ([#96](https://github.com/invrnt/bento/issues/96)).
+- People: find the faces in your photos, group them by person, and name, merge and correct the groups, all on your
+  devices. Desktop analyzes; Android shows, names and corrects ([design](docs/design/people.md)).
+- Search by meaning on Android: the phone embeds only the query and searches what a desktop described; confirm its
+  speed and memory on real phones ([smart search, Android decision](docs/design/smart-search.md#android-decision)).
 - Android on physical phones: performance budgets and the overnight and battery behaviour of photo backup
   ([Android performance](docs/dev/android-performance.md#open-items)).
 
@@ -22,8 +26,6 @@ small team has. There are no dates on purpose.
 
 - More ways to install: Flatpak for Linux ([#69](https://github.com/invrnt/bento/issues/69); the x64 AppImage ships since
   0.6.0), F-Droid ([#68](https://github.com/invrnt/bento/issues/68)) and Google Play for Android.
-- Search by meaning on Android, embedding only the query on the phone
-  ([smart search, Android decision](docs/design/smart-search.md#android-decision)).
 - An external security audit of the encryption and pairing protocols before 1.0 ([threat model](docs/security/threat-model.md)).
 
 ## Later
@@ -49,8 +51,7 @@ design documents first.
   ([usage statistics](docs/user/en/telemetry.md), [privacy and security](docs/user/en/privacy-and-security.md)).
 - Using what comes from Telegram (inbox, imported chats) for text recognition or search by meaning, as the Telegram
   API terms require ([Telegram-first design](docs/design/telegram-first.md)).
-- Face recognition, automatic captions, place names and a map view
-  ([photo backup non-goals](docs/design/photo-backup.md#non-goals)).
+- Automatic captions, place names and a map view ([photo backup non-goals](docs/design/photo-backup.md#non-goals)).
 - Photo filters and retouching: the [photo editor](docs/design/photo-editor.md) crops, turns and marks up a copy, and
   stops there.
 - Deleting originals from the phone automatically, and two-way sync of deletions

@@ -125,7 +125,9 @@ private fun navigation(log: MutableList<String> = mutableListOf()) = Collections
     openTelegramChats = { log += "telegram-chats" },
     openTelegramChat = { id, _ -> log += "chat:$id" },
     openTrash = { log += "trash" },
-    openViewer = { id, _, _ -> log += "viewer:$id" }
+    openViewer = { id, _, _ -> log += "viewer:$id" },
+    openPeople = { log += "people" },
+    openPerson = { log += "person:$it" }
 )
 
 class CollectionsModelTest {
@@ -193,6 +195,7 @@ class CollectionsUiTest {
             }
         }
         compose.onNodeWithText("Favoritos").performClick()
+        compose.onNodeWithText("Personas").performClick()
         compose.onNodeWithText("Capturas").performClick()
         compose.onNodeWithText("Papelera").performClick()
         compose.onNodeWithText("Importado de Telegram").performClick()
@@ -200,7 +203,7 @@ class CollectionsUiTest {
         compose.onNodeWithText("12 elementos", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Viaje a Cartagena").performClick()
         compose.onNodeWithText("Nuevo álbum").performClick()
-        assertEquals(listOf("favorites", "screenshots", "trash", "telegram", "album:a1", "new-album"), log)
+        assertEquals(listOf("favorites", "people", "screenshots", "trash", "telegram", "album:a1", "new-album"), log)
     }
 
     @Test
@@ -425,6 +428,8 @@ class CollectionsScreenshotTest(private val state: ScreenState) {
             },
             ScreenState("collections-documents-error") { DocumentsContent(Loadable.Failed, {}, {}, {}) },
             ScreenState("collections-telegram") { TelegramImportsContent({}, {}) },
+            ScreenState("collections-people") { PeopleSample(PeopleSamples.list) },
+            ScreenState("collections-people-empty") { PeopleSample(PeopleSamples.empty) },
             ScreenState("collections-telegram-media") {
                 TelegramMediaContent("Mensajes guardados", Loadable.Ready(sampleTelegram), "all", setOf(11L), {
                 }, {}, {}, {}, {}, {})

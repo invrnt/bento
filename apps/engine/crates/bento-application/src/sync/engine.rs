@@ -619,7 +619,12 @@ impl SyncEngine {
     ) -> Result<i64, DomainError> {
         let _guard = self.lock.lock().await;
         self.shared_for(context)?;
-        if self.stopped(context).await? || (!force && !self.flush_due().await?) {
+        if self.stopped(context).await? {
+            return Ok(0);
+        }
+        let due = force || self.flush_due().await?;
+        let social = context.kind == SpaceKind::Shared;
+        if !due && !social {
             return Ok(0);
         }
         if self.awaiting_admission(context).await? {
@@ -629,7 +634,11 @@ impl SyncEngine {
         if context.kind == SpaceKind::Shared && epoch_gap(self.state.as_ref()).await? {
             return Ok(0);
         }
-        let mut published = 0;
+        // Likes and comments go out at once: there are few of them and somebody is waiting for the answer.
+        let mut published = self.post_social(context).await?;
+        if !due {
+            return Ok(published);
+        }
         let deadline = budget_seconds.map(|budget| self.now_monotonic() + budget);
         let mut rescan = RescanGuard {
             runtime: &self.runtime,
@@ -963,6 +972,8 @@ impl SyncEngine {
         if let Some(message_id) = self.take_shared_keys(&mut context).await? {
             cursor = cursor.min(message_id);
         }
+        // Likes and comments posted before this device read them (an update, a new device) come first.
+        self.catch_up_social(&context, cursor).await?;
         let nothing_passed = self.read_passed_entities(&context, cursor).await?;
         let mut own = self.own_batches().await?;
         let mut rebuilt = false;
@@ -1045,6 +1056,9 @@ impl SyncEngine {
             };
             return Ok((context, result));
         }
+        if context.kind == SpaceKind::Shared {
+            self.mark_social_read(self.values.get_int(CURSOR, 0).await?).await?;
+        }
         self.values.set_datetime(LAST_PULL_AT, self.clock.now()).await?;
         if self.state.get_value(BOOTSTRAP).await?.is_some() {
             self.values.delete(BOOTSTRAP).await?;
@@ -1108,6 +1122,15 @@ impl SyncEngine {
                     }
                     None => self.observe_header(context, message, floor).await?,
                 };
+                Ok(Processed::new(context.clone(), floor))
+            }
+            SyncMessageKind::Social => {
+                if let Some(shared) = shared {
+                    if message.edited {
+                        return Err(ProcessError::Skip(EDITED.to_string()));
+                    }
+                    self.apply_social_message(shared, context, message, floor).await?;
+                }
                 Ok(Processed::new(context.clone(), floor))
             }
             // Snapshots matter only while bootstrapping (through the header); pairing has its own cursor.

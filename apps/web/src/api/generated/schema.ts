@@ -354,6 +354,13 @@ export type ExifSummaryResponse = {
   longitude: number | null;
 };
 
+export type FaceBoxResponse = {
+  asset_id: string;
+  /** [x, y, w, h], fractions of the photo's preview. */
+  box: number[];
+  idx: number;
+};
+
 export type FavoriteRequest = {
   favorite: boolean;
 };
@@ -555,6 +562,58 @@ export type PasswordRequest = {
   password: string;
 };
 
+export type PeopleDeletedResponse = {
+  photos: number;
+};
+
+export type PeopleListResponse = {
+  items: PersonResponse[];
+  status: PeopleStatusResponse;
+};
+
+export type PeopleSettingsRequest = {
+  enabled: boolean;
+};
+
+export type PeopleStatusResponse = {
+  analyzed: number;
+  /** The face addon is installed on this device. */
+  analyzer_available: boolean;
+  enabled: boolean;
+  faces: number;
+  photos: number;
+};
+
+export type PersonFacesRequest = {
+  /** `asset_id:idx` keys. */
+  faces: string[];
+};
+
+export type PersonMergeRequest = {
+  into: string;
+};
+
+export type PersonPatchRequest = {
+  hidden?: boolean | null;
+  name?: string | null;
+};
+
+export type PersonPhotosResponse = {
+  items: AssetResponse[];
+  next_cursor: string | null;
+};
+
+export type PersonResponse = {
+  cover: FaceBoxResponse | null;
+  face_count: number;
+  hidden: boolean;
+  /** A person id, or the `grp_…` id of a group nobody named yet. */
+  id: string;
+  name: string | null;
+  named: boolean;
+  photo_count: number;
+};
+
 export type PhoneRegistrationRequest = {
   /** Absent keeps the push address; null clears it. */
   push?: PushTarget | null;
@@ -606,6 +665,19 @@ export type PhotoCleanupResponse = {
 export type PhotoDateRequest = {
   offset_min?: number | null;
   taken_local: string;
+};
+
+export type PhotoFaceResponse = {
+  /** [x, y, w, h], fractions of the photo's preview. */
+  box: number[];
+  idx: number;
+  name: string | null;
+  person_id: string | null;
+  small: boolean;
+};
+
+export type PhotoFacesResponse = {
+  items: PhotoFaceResponse[];
 };
 
 export type PhotoMemoriesResponse = {
@@ -852,6 +924,8 @@ export type SmartSearchModelResponse = {
 
 export type SmartSearchStatusResponse = {
   can_use_now: boolean;
+  /** This device can run search by meaning: always on desktops; a phone needs the in-process query model for its CPU and at least 5 GiB of RAM. Activation answers 409 smart_search_device_unsupported otherwise. */
+  device_supported: boolean;
   download: SmartSearchDownloadResponse;
   error_code: string | null;
   failed_step: string | null;
@@ -887,6 +961,26 @@ export type SpaceApproveRequest = {
   /** The key that was shown (base64url), or null when none was. */
   sign_pub?: string | null;
   user_id: number;
+};
+
+export type SpaceCommentRequest = {
+  text: string;
+};
+
+export type SpaceCommentResponse = {
+  author_user_id: number;
+  can_delete: boolean;
+  can_edit: boolean;
+  /** When its author wrote it, by their clock. */
+  created_at: string | null;
+  deleted: boolean;
+  deleted_by_user_id: number | null;
+  edited: boolean;
+  id: string;
+  /** Still only on this device. */
+  pending: boolean;
+  /** Null once deleted. */
+  text: string | null;
 };
 
 export type SpaceCreateRequest = {
@@ -1051,6 +1145,10 @@ export type SpaceLeftResponse = {
   left: boolean;
 };
 
+export type SpaceLikeRequest = {
+  liked: boolean;
+};
+
 export type SpaceLinkRequest = {
   link: string;
 };
@@ -1136,6 +1234,24 @@ export type SpaceResponse = {
   /** One of `active`, `bootstrapping`, `left`, `removed`, `closed`. */
   state: string;
   usage: SpaceUsageResponse;
+};
+
+export type SpaceSocialLikesResponse = {
+  count: number;
+  liked_by_me: boolean;
+  user_ids: number[];
+};
+
+export type SpaceSocialResponse = {
+  asset_id: string;
+  /** In the order of the space's channel; this device's unposted ones last. */
+  comments: SpaceCommentResponse[];
+  likes: SpaceSocialLikesResponse;
+  /** This person. */
+  me_user_id: number;
+  /** Active members whose Bento may not show likes and comments yet. */
+  not_reading_user_ids: number[];
+  space_id: string;
 };
 
 export type SpaceTransferFailureResponse = {

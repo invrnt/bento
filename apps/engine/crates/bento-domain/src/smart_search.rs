@@ -1497,6 +1497,22 @@ pub fn follows_smart_search_status<S: AsRef<str>>(configured_provider: &str, loc
     configured_provider == "managed" || (configured_provider == "disabled" && !locked)
 }
 
+/// Android (§Android in `docs/design/smart-search.md`): the phone embeds only search queries, in process. Its
+/// documents' vectors come from a desktop through sync, so it never queues document embeddings, and it keeps the
+/// synced vectors when the feature is removed (it could not rebuild them).
+pub fn embeds_documents(platform: &str) -> bool {
+    platform != "android"
+}
+
+/// Physical RAM a phone needs for the query model: "6 GB" phones report about 5.5 GiB.
+pub const ANDROID_MIN_RAM_BYTES: i64 = 5 * 1024 * 1024 * 1024;
+
+/// Whether this device can run search by meaning. Desktops always can (the server is a separate process); a phone
+/// needs the in-process model (`in_process`: linked, and a CPU it was built for) and enough RAM.
+pub fn device_supports_smart_search(platform: &str, in_process: bool, ram_bytes: i64) -> bool {
+    embeds_documents(platform) || (in_process && ram_bytes >= ANDROID_MIN_RAM_BYTES)
+}
+
 /// D8: onboarding offers smart search on capable machines; it is never enabled without the person's explicit
 /// consent (the activation sheet).
 pub fn suggest_in_onboarding(cpu_cores: i64, ram_bytes: i64) -> bool {
@@ -1962,6 +1978,17 @@ mod tests {
     }
 
     #[test]
+    fn phones_embed_queries_only_and_need_enough_memory() {
+        let gib = 1024_i64.pow(3);
+        assert!(embeds_documents("auto"));
+        assert!(!embeds_documents("android"));
+        assert!(device_supports_smart_search("auto", false, 0));
+        assert!(device_supports_smart_search("android", true, 6 * gib));
+        assert!(!device_supports_smart_search("android", false, 12 * gib));
+        assert!(!device_supports_smart_search("android", true, 4 * gib));
+    }
+
+    #[test]
     fn onboarding_suggestion_and_threads() {
         let gib = 1024_i64.pow(3);
         assert!(suggest_in_onboarding(4, 8 * gib));
@@ -1981,7 +2008,9 @@ mod tests {
             ("disabled", true, auto, false),
             ("custom", false, auto, false),
             ("mock", false, auto, false),
-            ("disabled", false, android, false),
+            ("disabled", false, android, true),
+            ("managed", false, android, true),
+            ("custom", false, android, false),
         ] {
             assert_eq!(
                 follows_smart_search_status(provider, locked, offered),

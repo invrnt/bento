@@ -14,6 +14,7 @@ sha1 = { workspace = true }
 encoding_rs = { workspace = true }
 bento-domain = { path = "../bento-domain" }
 bento-ports = { path = "../bento-ports" }
+bento-llama = { path = "../bento-llama" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

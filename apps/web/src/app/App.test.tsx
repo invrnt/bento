@@ -116,7 +116,7 @@ describe("first-run gate", () => {
     window.history.pushState({}, "", "/photos");
     render(<App />);
     expect(
-      await screen.findByRole("heading", { name: "Tu nube privada, sin límite de espacio, guardada en tu Telegram." }),
+      await screen.findByRole("heading", { name: "Tus fotos y archivos, en orden y privados." }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Navegación principal" })).not.toBeInTheDocument();
   });
@@ -183,7 +183,7 @@ describe("first-run gate", () => {
     });
     routeApi({ "GET /vault": vault("signed_out") });
     render(<App />);
-    await screen.findByRole("button", { name: "Empezar" });
+    await screen.findByRole("button", { name: /Empezar con respaldo/ });
     expect(bridge.onDeepLink).toHaveBeenCalled();
 
     act(() => emit({ code: "K7Q2-MXR9-T4WA", kind: "join" }));

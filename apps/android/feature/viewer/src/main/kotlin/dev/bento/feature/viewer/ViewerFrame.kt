@@ -37,7 +37,9 @@ internal class ViewerBars(
     val onOffline: (AssetResponse, Boolean) -> Unit,
     val onRotate: (AssetResponse) -> Unit,
     /** Opens the photo editor (docs/design/photo-editor.md); null hides `Editar`. */
-    val onEdit: ((AssetResponse) -> Unit)? = null
+    val onEdit: ((AssetResponse) -> Unit)? = null,
+    /** Likes and comments of the page on screen (shared spaces); null hides them. */
+    val social: ViewerSocial? = null
 )
 
 /** The viewer's layout: backdrop, the gesture-driven pager, the wide-screen info pane and the fading bars. */

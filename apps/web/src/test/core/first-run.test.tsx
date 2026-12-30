@@ -76,11 +76,9 @@ describe("first run", () => {
         new Promise((resolve) => (releaseVault = () => resolve({ recovery_code: recoveryCode, vault: vault() }))),
     });
 
-    expect(
-      screen.getByRole("heading", { name: "Tu nube privada, sin límite de espacio, guardada en tu Telegram." }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tus fotos y archivos, en orden y privados." })).toBeInTheDocument();
     expect(screen.getByText(/no está afiliado a Telegram/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Empezar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Empezar con respaldo/ }));
 
     expect(screen.getByRole("heading", { name: "Conecta tu Telegram" })).toHaveFocus();
     expect(
@@ -154,7 +152,7 @@ describe("first run", () => {
       "POST /account/login/phone": status({ step: "code_required" }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Empezar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Empezar con respaldo/ }));
     await screen.findByRole("img", { name: "Código QR para vincular tu cuenta de Telegram" });
     fireEvent.click(screen.getByRole("button", { name: "Usar mi número de teléfono" }));
 
@@ -183,7 +181,7 @@ describe("first run", () => {
         throw new FakeHttpError(429, "telegram_flood_wait", { retry_after_seconds: 240 });
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Empezar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Empezar con respaldo/ }));
     await screen.findByRole("img", { name: "Código QR para vincular tu cuenta de Telegram" });
     fireEvent.click(screen.getByRole("button", { name: "Usar mi número de teléfono" }));
     fireEvent.change(screen.getByLabelText("Número de teléfono"), { target: { value: "+57 300 123 4567" } });
@@ -201,7 +199,7 @@ describe("first run", () => {
         throw new FakeHttpError(400, "telegram_code_invalid");
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Empezar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Empezar con respaldo/ }));
     fireEvent.change(await screen.findByLabelText("Código de Telegram"), { target: { value: "99999" } });
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -223,7 +221,7 @@ describe("first run", () => {
         values: {},
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Usar solo en este equipo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Probar sin cuenta" }));
     await waitFor(() => expect(onLocalOnly).toHaveBeenCalledOnce());
     expect(api.callsTo("PATCH /settings/values")[0].body).toEqual({
       revision: 4,
@@ -239,7 +237,7 @@ describe("first run", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Ya uso Bento en otro dispositivo" }));
     expect(onJoin).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Empezar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Empezar con respaldo/ }));
     await waitFor(() => expect(onExistingVault).toHaveBeenCalledOnce());
     expect(api.callsTo("POST /vault")).toHaveLength(0);
   });
@@ -250,7 +248,7 @@ describe("first run", () => {
       "session_closed",
     );
     expect(screen.getByRole("heading", { name: "Tu sesión de Telegram se cerró en este equipo" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Empezar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Empezar con respaldo/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Conectar Telegram" }));
     await waitFor(() => expect(onExistingVault).toHaveBeenCalledOnce());
     expect(api.callsTo("POST /vault")).toHaveLength(0);
@@ -264,7 +262,7 @@ describe("first run", () => {
 
   it("lets the person save the kit later", async () => {
     setup({ "GET /account": authorized });
-    fireEvent.click(screen.getByRole("button", { name: "Empezar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Empezar con respaldo/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Más tarde" }));
     expect(await screen.findByRole("heading", { name: "Todo listo" })).toBeInTheDocument();
   });

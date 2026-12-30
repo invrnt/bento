@@ -26,7 +26,7 @@ use crate::db::engine::Database;
 
 use super::index_data::AssetIndexData;
 use super::mapping::{
-    ALBUM_ITEM, ASSET, ASSET_SOURCE, BLOB, BlobPartRow, DEVICE, FOLDER, REMOVED_FIELD, Row, TELEGRAM_BACKEND,
+    ALBUM_ITEM, ASSET, ASSET_SOURCE, BLOB, BlobPartRow, DEVICE, FOLDER, PERSON, REMOVED_FIELD, Row, TELEGRAM_BACKEND,
     THUMBNAIL, THUMBNAIL_PACK, TRACKED_MODELS, TrackedModel, col, col_text, entity_key, load_pack_asset_ids,
     load_parts_for, query_rows, row_fields, split_album_item_key,
 };
@@ -488,12 +488,12 @@ impl SQLiteFullStatePublisher {
     }
 }
 
-/// The device registry belongs to the personal space.
+/// The device registry and people belong to the personal space.
 fn tracked_models(space_id: &str) -> Vec<&'static TrackedModel> {
     TRACKED_MODELS
         .iter()
         .copied()
-        .filter(|tracked| space_id == PERSONAL_SPACE_ID || !tracked.is(&DEVICE))
+        .filter(|tracked| space_id == PERSONAL_SPACE_ID || !(tracked.is(&DEVICE) || tracked.is(&PERSON)))
         .collect()
 }
 
@@ -519,7 +519,7 @@ fn space_filter(tracked: &TrackedModel, space_id: &str) -> Option<(String, Vec<S
     if tracked.is(&ALBUM_ITEM) {
         return Some(in_space("album_id", "albums", space_id));
     }
-    if tracked.is(&DEVICE) {
+    if tracked.is(&DEVICE) || tracked.is(&PERSON) {
         return None;
     }
     Some(("space_id = ?".to_owned(), vec![SqlValue::Text(space_id.to_owned())]))

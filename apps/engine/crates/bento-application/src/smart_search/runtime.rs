@@ -36,7 +36,8 @@ pub const ENDPOINT_FILE_NAME: &str = "embedder.json";
 pub const SUPERVISE_INTERVAL_SECONDS: f64 = 5.0;
 pub const CUSTOM_MODEL_ID: &str = "custom";
 const CUSTOM_PLACEHOLDER_URL: &str = "https://custom-model.invalid/";
-const URL_PREFIXES: [&str; 3] = ["http://", "https://", "http+unix://"];
+/// `bento-inproc://` is the Android in-process model (`bento_adapters::runtime::in_process`).
+const URL_PREFIXES: [&str; 4] = ["http://", "https://", "http+unix://", "bento-inproc://"];
 
 pub const EMBEDDING_RUNTIME_UNAVAILABLE: &str = "embedding_runtime_unavailable";
 pub const EMBEDDING_RUNTIME_FAILED: &str = "embedding_runtime_failed";

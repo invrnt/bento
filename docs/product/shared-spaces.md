@@ -107,6 +107,7 @@ Opening the link (or scanning the QR with the phone camera or Bento's scanner) s
 - **Many deletions**: when someone sends more than 200 items to the trash in a day, the others get an attention item "Carlos movió 240 elementos a la papelera de Familia" → `Ver papelera`.
 - **Photo backup to a space**: Ajustes › Respaldo, each folder row gets `Guardar en: Mi espacio ▾`. Choosing a shared space asks once: "Las fotos nuevas de «Cámara» las verán todas las personas de Familia." Existing photos are not moved. The confirmation also says that each file stays in the space the folder had when Bento first saw it, and how many files left behind by an ended space would go along. If the folder's own space ended, it names the date since which the files not saved yet go too.
 - **Telegram**: `Enviar por Telegram…` and `Importar de Telegram` work in any space. The Bandeja belongs to Mi espacio.
+- **Me gusta y comentarios** ([design](../design/space-reactions-comments.md)): the viewer of a shared space shows `Me gusta` (a thumbs up, because the heart is already Favoritos) with its count, and the comments button with theirs. Comments open beside the photo on wide screens and as a sheet on the phone: who likes it ("Tú, Ana y Beto"), each comment with its time, "editado" and "Enviando…" until it is posted, `Editar` for its author and `Eliminar` for its author or the organizer. A comment its author deleted disappears; one the organizer deleted leaves "Eliminado por Ana". Members whose Bento is too old to show them are named: "Lucía aún no ve me gusta ni comentarios: necesita actualizar Bento." Past the daily limit (300 comments, 2,000 likes per space): "Llegaste al límite de hoy en este espacio. Inténtalo mañana."
 
 ## Personas (the space's page)
 
@@ -154,4 +155,4 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 
 ## Not in this version
 
-Letting an account that was removed or left back into the same space, transferring the organizer role, co-organizers, read-only members, permissions per folder, a shared Bandeja, public links, comments or reactions, sharing a single album without a space, and automatic sharing rules ("comparte las fotos donde aparece…").
+Letting an account that was removed or left back into the same space, transferring the organizer role, co-organizers, read-only members, permissions per folder, a shared Bandeja, public links, reactions other than `Me gusta`, sharing a single album without a space, and automatic sharing rules ("comparte las fotos donde aparece…").

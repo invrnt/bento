@@ -11,7 +11,7 @@ import {
   SquareLibrary,
   X,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlbumsApi } from "../../api/albums";
 import type { PhotoAsset, PhotosApi, TimelineFilter } from "../../api/photos";
@@ -19,6 +19,7 @@ import { assetDownloadUrl } from "../../api/photos";
 import type { TakeoutApi } from "../../api/takeout";
 import { restoreTrash } from "../../api/trash";
 import { Button } from "../../components/Button";
+import type { MenuItem } from "../../components/Menu";
 import { Menu } from "../../components/Menu";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
@@ -59,6 +60,15 @@ import { usePhotoActions } from "./usePhotoActions";
 import { usePhotoSearch } from "./usePhotoSearch";
 import { neighborsToPreload } from "./viewer/usePreloadNeighbors";
 
+/** One more action on the selected photos and in a photo's menu (a person's page: "No es Ana"). */
+export type PhotoPageAction = {
+  icon: ReactElement;
+  id: string;
+  label: string;
+  /** Resolves once done; the page then clears the selection and reloads. */
+  run: (assetIds: string[]) => Promise<unknown>;
+};
+
 export type PhotosPageProps = {
   albumsApi?: AlbumsApi;
   api?: PhotosApi;
@@ -77,6 +87,8 @@ export type PhotosPageProps = {
   onSearchAllSpaces?: () => void;
   /** Runs the shown query over all of Bento (the results page). */
   onSearchEverywhere?: () => void;
+  /** See [`PhotoPageAction`]. */
+  pageAction?: PhotoPageAction;
   /** Called after assets are taken out of the album shown by an `album:<id>` filter. */
   onRemovedFromAlbum?: (assetIds: string[]) => void;
   /** A search from the app's search box: the grid shows the photos it finds in place of the timeline. */
@@ -103,6 +115,7 @@ export function PhotosPage({
   onRemovedFromAlbum,
   onSearchAllSpaces,
   onSearchEverywhere,
+  pageAction,
   query = "",
   restoreFromTrash = restoreTrash,
   shareApi,
@@ -187,6 +200,32 @@ export function PhotosPage({
         : { assetIds: [...selection.state.ids], folderIds: [] }),
     });
   const { bulkBusy, nextAsset, previousAsset, selectedAsset, selectedIndex, setSelectedAsset } = actions;
+  const [pageActionBusy, setPageActionBusy] = useState(false);
+  async function runPageAction(assetIds: string[]) {
+    if (!pageAction || assetIds.length === 0) return;
+    setPageActionBusy(true);
+    try {
+      await pageAction.run(assetIds);
+      selection.clear();
+      await refreshAll();
+    } finally {
+      setPageActionBusy(false);
+    }
+  }
+  // A selection of "everything" has no ids on this side: the page action needs them.
+  const selectedIds = selection.state.all ? null : [...selection.state.ids];
+  const pageActionItem = (assetIds: string[] | null): MenuItem[] =>
+    pageAction
+      ? [
+          {
+            disabled: pageActionBusy || !assetIds?.length,
+            icon: pageAction.icon,
+            id: pageAction.id,
+            label: pageAction.label,
+            onSelect: () => void runPageAction(assetIds ?? []),
+          },
+        ]
+      : [];
 
   function closeSlideshow(last: PhotoAsset | null) {
     // Started from the viewer: go back to it on the photo the slideshow ended on.
@@ -246,7 +285,7 @@ export function PhotosPage({
             onClear: selection.clear,
             onFavorite: (favorite) => void actions.bulkFavorite(favorite),
             onTrash: () => void actions.trashSelection(),
-            transferItems: selectionTransfers(),
+            transferItems: [...pageActionItem(selectedIds), ...selectionTransfers()],
           }),
         onOpenChange: (open) => {
           if (open) albumList.load();
@@ -267,7 +306,10 @@ export function PhotosPage({
             setShareTarget({ hasPlayback: Boolean(asset.playback_url), id: asset.id, name: asset.filename }),
           onToggleFavorite: () => void actions.toggleFavoriteFromMenu(asset),
           onTrash: () => void actions.trashIds([asset.id]),
-          transferItems: transfers.itemsFor({ assetIds: [asset.id], folderIds: [] }),
+          transferItems: [
+            ...pageActionItem([asset.id]),
+            ...transfers.itemsFor({ assetIds: [asset.id], folderIds: [] }),
+          ],
         }),
       onOpenChange: (open) => {
         if (!open) return;
@@ -440,6 +482,16 @@ export function PhotosPage({
                 onFavorite={(favorite) => void actions.bulkFavorite(favorite)}
                 onLoadAlbums={albumList.load}
                 onTrash={() => void actions.trashSelection()}
+                pageAction={
+                  pageAction
+                    ? {
+                        busy: pageActionBusy || !selectedIds?.length,
+                        icon: pageAction.icon,
+                        label: pageAction.label,
+                        onClick: () => void runPageAction(selectedIds ?? []),
+                      }
+                    : undefined
+                }
                 transferItems={selectionTransfers()}
               />
             </div>

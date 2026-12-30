@@ -171,9 +171,10 @@ object MatchReasons {
         return visible(labels.filter { (label) -> label in text }.map { it.second })
     }
 
-    // Search by meaning is not offered on Android (product/android.md §4.7): never surfaced as a reason.
-    private fun visible(found: List<MatchReason>): List<MatchReason> =
-        found.filterNot { it == MatchReason.Meaning }.ifEmpty { listOf(MatchReason.Generic) }
+    // A hit found only by meaning reads "Contenido relacionado"; next to a stronger reason it adds nothing.
+    private fun visible(found: List<MatchReason>): List<MatchReason> = found
+        .filterNot { it == MatchReason.Meaning && found.size > 1 }
+        .ifEmpty { listOf(MatchReason.Generic) }
 
     fun fold(value: String): String = Normalizer.normalize(
         value,

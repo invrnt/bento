@@ -77,8 +77,7 @@ data class OnboardingState(
     val account: TelegramAccountResponse? = null,
     val avatar: ImageBitmap? = null,
     val creating: CreatingState = CreatingState(),
-    val kit: PendingKit? = null,
-    val localSheet: Boolean = false
+    val kit: PendingKit? = null
 )
 
 sealed interface OnboardingEffect {
@@ -93,6 +92,9 @@ sealed interface OnboardingEffect {
 
     /** Signed in again only to learn another device removed this phone: explain it and offer to join again. */
     data object RemovedWhileAway : OnboardingEffect
+
+    /** Back out of "Activar respaldo" before signing in: the library stays as it was. */
+    data object Cancelled : OnboardingEffect
 }
 
 @HiltViewModel
@@ -108,24 +110,45 @@ class OnboardingViewModel @Inject constructor(
     private var creatingJob: Job? = null
     private var initialized = false
 
-    fun begin(reconnect: Boolean) {
+    /** "Activar respaldo" from the library ("Probar sin cuenta"): sign in, create the cloud, back to Fotos. */
+    private var activating = false
+
+    fun begin(reconnect: Boolean, activateBackup: Boolean = false) {
         if (initialized) return
         initialized = true
-        if (reconnect) _state.update { it.copy(step = OnboardingStep.Reconnect) }
+        activating = activateBackup && !reconnect
+        when {
+            reconnect -> _state.update { it.copy(step = OnboardingStep.Reconnect) }
+
+            activating -> {
+                go(OnboardingStep.SignIn)
+                // Already signed in (no cloud yet): straight to creating it.
+                viewModelScope.launch {
+                    val status = (attempt { login.status() } as? Outcome.Ok)?.value ?: return@launch
+                    val account = status.account
+                    if (status.step == "authorized" && account != null && _state.value.step == OnboardingStep.SignIn) {
+                        authorized(account)
+                    }
+                }
+            }
+        }
     }
 
     fun start() = go(OnboardingStep.SignIn)
 
-    fun showLocalSheet(show: Boolean) = _state.update { it.copy(localSheet = show) }
-
     fun confirmLocalMode() {
         gate.chooseLocalMode()
-        _state.update { it.copy(localSheet = false) }
         effects.trySend(OnboardingEffect.Finished)
     }
 
     /** Back from sign-in returns to the welcome (or reconnect) screen. */
-    fun backToStart(reconnect: Boolean) = go(if (reconnect) OnboardingStep.Reconnect else OnboardingStep.Welcome)
+    fun backToStart(reconnect: Boolean) {
+        if (activating) {
+            effects.trySend(OnboardingEffect.Cancelled)
+            return
+        }
+        go(if (reconnect) OnboardingStep.Reconnect else OnboardingStep.Welcome)
+    }
 
     fun authorized(account: TelegramAccountResponse) {
         _state.update { it.copy(account = account, step = OnboardingStep.Creating) }
@@ -158,7 +181,7 @@ class OnboardingViewModel @Inject constructor(
                 "ready", "bootstrapping" -> {
                     slow.cancel()
                     _state.update { it.copy(creating = CreatingState(done = true)) }
-                    toBackup()
+                    if (activating) activated() else toBackup()
                     return@launch
                 }
             }
@@ -184,7 +207,7 @@ class OnboardingViewModel @Inject constructor(
                         )
                     }
                     delay(DONE_PAUSE_MS)
-                    toBackup()
+                    if (activating) activated() else toBackup()
                 }
 
                 is Outcome.Err -> if (created.problem.code == "vault_already_exists") {
@@ -195,6 +218,15 @@ class OnboardingViewModel @Inject constructor(
             }
             slow.cancel()
         }
+    }
+
+    /**
+     * The backup is on: the library keeps what it had and uploads it in the background. The phone backup setup and the
+     * kit are not asked here (one step); Fotos keeps asking for the kit until it is saved.
+     */
+    private fun activated() {
+        _state.update { it.copy(kit = null) }
+        finish()
     }
 
     private suspend fun toBackup() {

@@ -501,6 +501,143 @@ async fn only_the_owner_or_whoever_added_it_deletes_an_item_forever() {
     assert!(items(&carlos.get("/trash").await.expect(200)).is_empty());
 }
 
+#[tokio::test]
+async fn members_like_and_comment_and_only_touch_what_they_may() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (ana, _) = Person::with_vault(dir.path(), "ana", ANA).await;
+    let (carlos, _) = Person::with_vault(dir.path(), "carlos", CARLOS).await;
+    let space = ana.create_space("Familia").await;
+    admit(&ana, &carlos, &space, CARLOS).await;
+    let asset = upload(&carlos.app, &space, "playa.txt", b"playa").await.expect(200);
+    let asset_id = asset["id"].as_str().unwrap();
+    let social = format!("/spaces/{space}/assets/{asset_id}/social");
+
+    let empty = carlos.get(&social).await.expect(200);
+    assert_eq!(
+        empty["likes"],
+        json!({"count": 0, "liked_by_me": false, "user_ids": []})
+    );
+    assert_eq!(empty["comments"], json!([]));
+
+    let liked = carlos
+        .request(
+            "PUT",
+            &format!("/spaces/{space}/assets/{asset_id}/like"),
+            Some(json!({"liked": true})),
+        )
+        .await
+        .expect(200);
+    assert_eq!(
+        liked["likes"],
+        json!({"count": 1, "liked_by_me": true, "user_ids": [CARLOS]})
+    );
+    let commented = carlos
+        .post(
+            &format!("/spaces/{space}/assets/{asset_id}/comments"),
+            json!({"text": "Qué día"}),
+        )
+        .await
+        .expect(200);
+    let comment = &commented["comments"][0];
+    assert_eq!(
+        (&comment["text"], &comment["pending"]),
+        (&json!("Qué día"), &json!(true))
+    );
+    assert_eq!(
+        (&comment["can_edit"], &comment["can_delete"]),
+        (&json!(true), &json!(true))
+    );
+    let comment_id = comment["id"].as_str().unwrap().to_string();
+    carlos
+        .post(
+            &format!("/spaces/{space}/assets/{asset_id}/comments"),
+            json!({"text": "  "}),
+        )
+        .await
+        .expect_error(400, "validation_failed");
+
+    let path = format!("/spaces/{space}/comments/{comment_id}");
+    let edited = carlos
+        .patch(&path, json!({"text": "Qué día tan bonito"}))
+        .await
+        .expect(200);
+    let comment = &edited["comments"][0];
+    assert_eq!(
+        (&comment["text"], &comment["edited"]),
+        (&json!("Qué día tan bonito"), &json!(true))
+    );
+
+    // What the space's sync records of a comment the organizer wrote.
+    exec_sql(
+        &carlos.app.data_dir(),
+        &format!(
+            "INSERT INTO space_comments (space_id, id, asset_id, author_user_id, text, created_hlc, text_hlc, \
+             edited, message_id) VALUES ('{space}', 'c_ana', '{asset_id}', {ANA}, 'Hola', '1', '1', 0, 9)"
+        ),
+    );
+    let both = carlos.get(&social).await.expect(200);
+    let theirs = both["comments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "c_ana")
+        .unwrap();
+    assert_eq!(
+        (&theirs["can_edit"], &theirs["can_delete"]),
+        (&json!(false), &json!(false)),
+        "{both}"
+    );
+    let others = format!("/spaces/{space}/comments/c_ana");
+    carlos
+        .patch(&others, json!({"text": "Otro"}))
+        .await
+        .expect_error(403, "space_comment_not_allowed");
+    carlos
+        .request("DELETE", &others, None)
+        .await
+        .expect_error(403, "space_comment_not_allowed");
+
+    let deleted = carlos.request("DELETE", &path, None).await.expect(200);
+    let mine = deleted["comments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == comment_id.as_str())
+        .unwrap();
+    assert_eq!((&mine["deleted"], &mine["text"]), (&json!(true), &Value::Null));
+    assert_eq!(mine["deleted_by_user_id"], json!(CARLOS));
+    let unliked = carlos
+        .request(
+            "PUT",
+            &format!("/spaces/{space}/assets/{asset_id}/like"),
+            Some(json!({"liked": false})),
+        )
+        .await
+        .expect(200);
+    assert_eq!(unliked["likes"]["count"], json!(0));
+    // Past the daily limit the others would drop it, so it is refused here.
+    let today = chrono::Utc::now().format("%Y-%m-%d");
+    exec_sql(
+        &carlos.app.data_dir(),
+        &format!(
+            "UPDATE space_sync_state SET value = '{{\"day\": \"{today}\", \"comments\": 300, \"likes\": 2}}' \
+             WHERE space_id = '{space}' AND key = 'space.social_sent'"
+        ),
+    );
+    carlos
+        .post(
+            &format!("/spaces/{space}/assets/{asset_id}/comments"),
+            json!({"text": "Uno más"}),
+        )
+        .await
+        .expect_error(429, "space_social_limit");
+    carlos
+        .request("DELETE", &format!("/spaces/{space}/comments/nope"), None)
+        .await
+        .expect_error(404, "space_comment_not_found");
+}
+
 // Invitations ----------------------------------------------------------------------------------------------------
 
 #[tokio::test]

@@ -5,6 +5,7 @@ pub mod dispatch;
 pub mod handlers_models;
 #[path = "main.rs"]
 pub mod main_module;
+pub mod people;
 pub mod runtime;
 pub mod smart_search;
 pub mod spaces;

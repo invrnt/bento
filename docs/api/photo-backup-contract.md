@@ -278,7 +278,7 @@ class TimelineFilterSpec:
     kind: TimelineFilter = TimelineFilter.ALL
     value: str | None = None          # album id / device id
     @staticmethod
-    def parse(raw: str | None) -> TimelineFilterSpec: ...   # "all" | "favorites" | ... | "album:<id>" | "device:<id>"; invalid -> ValidationFailedError
+    def parse(raw: str | None) -> TimelineFilterSpec: ...   # "all" | "favorites" | ... | "album:<id>" | "device:<id>" | "person:<id>"; invalid -> ValidationFailedError
 
 @dataclass(frozen=True, slots=True)
 class TimelineMonth: month: str; count: int; first_cursor: str     # month "YYYY-MM" (local)

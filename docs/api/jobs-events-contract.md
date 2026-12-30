@@ -84,7 +84,7 @@ the page `GET /api/jobs` returns. The former Python backend did not serve these 
 }
 ```
 
-- Groups (always all seven, in this order) map job types by purpose: `smart_search` (embedding, model_download),
+- Groups (always all seven, in this order) map job types by purpose: `smart_search` (embedding, model_download, faces),
   `uploads` (remote_upload, backup_upload, backup_scan, takeout_import, space_transfer), `downloads` (telegram_import, inbox_import),
   `text_extraction` (ocr, text_extract), `thumbnails` (thumbnail, pdf_thumbnail, video_thumbnail, pack_thumbnails,
   video_playback, metadata), `sync` (sync_snapshot, journal_export, account_reload, space_rekey, space_unmount), `trash` (trash_purge, cache_evict). `reindex`
@@ -159,4 +159,4 @@ The manifest is local only; devices replicate through the sync protocol (`archit
 
 ## Change Stream
 
-`GET /api/events` (Server-Sent Events) announces which topics changed (`library`, `jobs`, `imports`, `sync`, `spaces`) so clients refetch instead of polling; see `api/android-endpoints.md` § 11 Events. It carries no data and replays nothing. The `imports` topic covers Android content imports and Google Takeout imports (`GET /api/imports/takeout/{id}`).
+`GET /api/events` (Server-Sent Events) announces which topics changed (`library`, `jobs`, `imports`, `sync`, `spaces`) so clients refetch instead of polling (`library` also covers People: new faces, people and corrections); see `api/android-endpoints.md` § 11 Events. It carries no data and replays nothing. The `imports` topic covers Android content imports and Google Takeout imports (`GET /api/imports/takeout/{id}`).

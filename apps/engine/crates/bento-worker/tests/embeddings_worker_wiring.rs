@@ -44,12 +44,22 @@ fn workers_pinned_elsewhere_keep_their_wiring() {
     let dir = tempfile::tempdir().unwrap();
     let mock = settings(&dir.path().join("mock"), "mock");
     assert!(_worker_embedding(&mock).runtime.is_none());
+}
 
+#[test]
+fn a_phone_follows_the_status_with_the_model_in_process() {
+    let dir = tempfile::tempdir().unwrap();
     let android = Settings {
         platform: "android".to_string(),
         ..settings(&dir.path().join("android"), "disabled")
     };
-    assert!(_worker_embedding(&android).runtime.is_none());
+    let runtime = _worker_embedding(&android).runtime.clone().expect("managed on a phone");
+    // Nothing is served while the status is `off`; the endpoint it would publish is in process, not a server.
+    assert!(runtime.current_endpoint().is_none());
+    assert!(matches!(
+        bento_infrastructure::embedding_setup::build_runtime(&android, None),
+        bento_infrastructure::embedding_setup::EmbeddingRuntime::InProcess(_)
+    ));
 }
 
 #[test]

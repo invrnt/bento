@@ -36,9 +36,9 @@ El resultado debe ser idéntico al publicado. Todos los APK de Bento están firm
 
 En la bienvenida tienes tres caminos:
 
-- **Empezar:** conecta tu Telegram y crea tu nube. Si tienes la app de Telegram en el teléfono, **Continuar con Telegram** te pide confirmar allí el inicio de sesión. También puedes usar tu número de teléfono: Telegram te envía un código a su app y, si tienes verificación en dos pasos, te pide tu contraseña. Después, Bento crea tu nube, te ofrece respaldar las fotos del teléfono y te da tu **kit de recuperación**: guárdalo (PDF, imprimir o copiar), es la llave de repuesto de tu nube.
+- **Empezar con respaldo en Telegram** (recomendado): conecta tu Telegram y crea tu nube. Si tienes la app de Telegram en el teléfono, **Continuar con Telegram** te pide confirmar allí el inicio de sesión. También puedes usar tu número de teléfono: Telegram te envía un código a su app y, si tienes verificación en dos pasos, te pide tu contraseña. Después, Bento crea tu nube, te ofrece respaldar las fotos del teléfono y te da tu **kit de recuperación**: guárdalo (PDF, imprimir o copiar), es la llave de repuesto de tu nube.
 - **Ya uso Bento en otro dispositivo:** une el teléfono a la nube que ya tienes (siguiente apartado).
-- **Usar solo en este teléfono:** sin Telegram. Tus fotos y archivos se quedan en el teléfono, sin nube ni sincronización. Puedes conectar tu Telegram más tarde desde Ajustes.
+- **Probar sin cuenta:** sin Telegram. Tus fotos y archivos se quedan en el teléfono, sin nube ni sincronización. Fotos te recuerda cuántos están solo en el teléfono; **Activar respaldo** conecta tu Telegram con tu número y sube todo, cifrado.
 
 Bento te pide permisos solo cuando los necesita y siempre te explica para qué: fotos y videos al activar el respaldo, notificaciones para avisarte del progreso, la cámara al escanear un QR. Si dices que no, todo lo demás sigue funcionando.
 
@@ -93,6 +93,18 @@ Las carpetas que más usas aparecen también como accesos directos en el menú d
 ## Editar una foto
 
 En el visor toca **Editar** (el icono de ajustes, junto a Compartir). Puedes recortar, girar y voltear, y añadir flechas, líneas, recuadros, círculos, trazos, resaltador, texto y números, o tapar algo con un bloque o pixelado. Todo se puede mover o deshacer hasta que tocas **Guardar copia**. Bento guarda una copia junto al original, con la misma fecha; el original no cambia.
+
+## Buscar por significado
+
+Ajustes › Búsqueda › **Buscar por significado** encuentra fotos y documentos aunque no recuerdes las palabras exactas, como «cumpleaños en la playa». Al activarla, Bento te muestra el tamaño (unos 310 MB), desde dónde se descarga y la licencia, y te avisa si estás con datos móviles. Elige **Descargar y activar**; puedes pausar o cancelar la descarga.
+
+El teléfono solo entiende lo que escribes: tus fotos y documentos los describe Bento en tu computador, con la búsqueda por significado activada allí, y el teléfono recibe esa descripción cifrada al sincronizar. Lo que buscas no sale del teléfono. Los resultados encontrados así dicen «Contenido relacionado».
+
+Necesita un teléfono con 6 GB de memoria o más y un procesador de 2018 en adelante; si el tuyo no sirve, Ajustes lo dice. Para quitarla, apaga el interruptor: Bento borra el modelo y libera el espacio.
+
+## Personas
+
+Colecciones › Personas muestra las personas que tu computador encontró en tus fotos. Toca una persona para ver sus fotos. En un grupo sin nombre, toca **Añadir nombre**. Desde el menú de una persona puedes cambiarle el nombre, unirla con otra u ocultarla. Si una foto no es de esa persona, selecciónala y elige **No es {nombre}** en el menú de la barra. El teléfono no busca caras por su cuenta: las personas nuevas aparecen cuando tu computador ha revisado las fotos.
 
 ## Bloqueo de la app
 

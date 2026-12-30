@@ -1,18 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- feature/onboarding: first run, Telegram sign-in, cloud creation, reconnect (product/android.md §4.1, §11). -->
 <resources>
-    <string name="onboarding_welcome_title">Your private cloud, in order.</string>
-    <string name="onboarding_welcome_point_space">Unlimited space, in your own Telegram</string>
-    <string name="onboarding_welcome_point_encrypted">Encrypted on your phone before it leaves</string>
-    <string name="onboarding_welcome_point_devices">Your photos and files on all your devices</string>
-    <string name="onboarding_welcome_start">Get started</string>
+    <string name="onboarding_welcome_title">Your photos and files, tidy and private.</string>
+    <string name="onboarding_welcome_body">Start now on this phone. Whenever you like, back everything up encrypted, with no storage limit, in your Telegram.</string>
+    <string name="onboarding_welcome_point_try">Use it now, no account</string>
+    <string name="onboarding_welcome_point_backup">Free, encrypted backup in your Telegram</string>
+    <string name="onboarding_welcome_point_devices">With backup on, your photos and files on all your devices</string>
+    <string name="onboarding_welcome_recommended">Recommended</string>
+    <string name="onboarding_welcome_start_backup">Start with Telegram backup</string>
+    <string name="onboarding_welcome_try">Try without an account</string>
+    <string name="onboarding_welcome_try_note">Without an account, your photos and files stay only on this phone until you turn on backup.</string>
     <string name="onboarding_welcome_join">I already use Bento on another device</string>
-    <string name="onboarding_welcome_local">Use only on this phone</string>
-    <string name="onboarding_local_title">Use Bento only on this phone?</string>
-    <string name="onboarding_local_body">Your photos and files stay on this phone: nothing syncs with other devices or is backed up to your cloud.</string>
-    <string name="onboarding_local_later">You can connect your Telegram later from Settings.</string>
-    <string name="onboarding_local_confirm">Use only on this phone</string>
-    <string name="onboarding_local_cancel">Go back</string>
     <string name="onboarding_not_now">Not now</string>
 
     <string name="onboarding_signin_title">Connect your Telegram</string>

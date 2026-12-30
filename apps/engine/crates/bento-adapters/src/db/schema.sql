@@ -1,4 +1,4 @@
--- SQLite schema of the Bento catalog at Alembic head `0021_asset_dhashes` (apps/api/migrations), generated
+-- SQLite schema of the Bento catalog at Alembic head `0023_space_social` (apps/api/migrations), generated
 -- from a database upgraded by `alembic upgrade head`. New databases are created from this file;
 -- `bento_adapters::db::engine` then stamps `alembic_version`. Older catalogs are upgraded by
 -- `bento_adapters::db::migrations`. FTS5 shadow tables and `sqlite_sequence` are created by SQLite itself.
@@ -677,9 +677,95 @@ CREATE TABLE asset_dhashes (
 	PRIMARY KEY (asset_id), 
 	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
 );
+CREATE TABLE space_likes (
+	space_id VARCHAR(64) NOT NULL, 
+	asset_id VARCHAR(64) NOT NULL, 
+	user_id BIGINT NOT NULL, 
+	liked BOOLEAN NOT NULL, 
+	hlc VARCHAR(64) NOT NULL, 
+	message_id BIGINT, 
+	PRIMARY KEY (space_id, asset_id, user_id)
+);
+CREATE TABLE space_comments (
+	space_id VARCHAR(64) NOT NULL, 
+	id VARCHAR(64) NOT NULL, 
+	asset_id VARCHAR(64) NOT NULL, 
+	author_user_id BIGINT NOT NULL, 
+	text TEXT, 
+	created_hlc VARCHAR(64) NOT NULL, 
+	text_hlc VARCHAR(64) NOT NULL, 
+	edited BOOLEAN DEFAULT 0 NOT NULL, 
+	message_id BIGINT, 
+	deleted_by_user_id BIGINT, 
+	PRIMARY KEY (space_id, id)
+);
+CREATE INDEX ix_space_comments_asset ON space_comments (space_id, asset_id);
+CREATE TABLE space_social_outbox (
+	seq INTEGER NOT NULL, 
+	space_id VARCHAR(64) NOT NULL, 
+	op TEXT NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (seq)
+);
+CREATE INDEX ix_space_social_outbox_space_id ON space_social_outbox (space_id);
 CREATE INDEX ix_blob_parts_message_id ON blob_parts (message_id);
 
--- Seed rows written by the migrations (0003, 0009, 0015). Python stores `spaces` timestamps with microseconds.
+CREATE TABLE people (
+	id VARCHAR(64) NOT NULL, 
+	name VARCHAR(255), 
+	hidden BOOLEAN DEFAULT 0 NOT NULL, 
+	merged_into VARCHAR(64), 
+	created_at DATETIME NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	deleted_at DATETIME, 
+	PRIMARY KEY (id)
+);
+CREATE TABLE asset_faces (
+	asset_id VARCHAR(64) NOT NULL, 
+	model VARCHAR(64) NOT NULL, 
+	record TEXT NOT NULL, 
+	face_count INTEGER NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (asset_id), 
+	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
+);
+CREATE TABLE face_labels (
+	asset_id VARCHAR(64) NOT NULL, 
+	idx INTEGER NOT NULL, 
+	person_id VARCHAR(64) NOT NULL, 
+	verdict VARCHAR(8) NOT NULL, 
+	PRIMARY KEY (asset_id, idx, person_id), 
+	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
+);
+CREATE INDEX ix_face_labels_person_id ON face_labels (person_id);
+CREATE TABLE face_groups (
+	asset_id VARCHAR(64) NOT NULL, 
+	idx INTEGER NOT NULL, 
+	group_id VARCHAR(64) NOT NULL, 
+	quality FLOAT DEFAULT 0 NOT NULL, 
+	box VARCHAR(64), 
+	PRIMARY KEY (asset_id, idx), 
+	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
+);
+CREATE INDEX ix_face_groups_group_id ON face_groups (group_id);
+CREATE TABLE people_meta (
+	id INTEGER NOT NULL CHECK (id = 1), 
+	revision INTEGER NOT NULL, 
+	grouped_revision INTEGER NOT NULL, 
+	enabled BOOLEAN DEFAULT 1 NOT NULL, 
+	PRIMARY KEY (id)
+);
+CREATE TRIGGER tr_people_insert AFTER INSERT ON people BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_people_update AFTER UPDATE ON people BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_people_delete AFTER DELETE ON people BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_asset_faces_insert AFTER INSERT ON asset_faces BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_asset_faces_update AFTER UPDATE ON asset_faces BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_asset_faces_delete AFTER DELETE ON asset_faces BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_face_labels_insert AFTER INSERT ON face_labels BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_face_labels_update AFTER UPDATE ON face_labels BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_face_labels_delete AFTER DELETE ON face_labels BEGIN UPDATE people_meta SET revision = revision + 1; END;
+-- Seed rows written by the migrations (0003, 0009, 0015, 0022). Python stores `spaces` timestamps with microseconds.
 INSERT INTO settings_meta (id, revision, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP);
 INSERT INTO smart_search_status (id, state, updated_at) VALUES (1, 'off', CURRENT_TIMESTAMP);
 INSERT INTO spaces (id, kind, role, state, notify, created_at, updated_at) VALUES ('personal', 'personal', 'owner', 'active', 1, strftime('%Y-%m-%d %H:%M:%f000', 'now'), strftime('%Y-%m-%d %H:%M:%f000', 'now'));
+INSERT INTO people_meta (id, revision, grouped_revision, enabled) VALUES (1, 0, 0, 1);

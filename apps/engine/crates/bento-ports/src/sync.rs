@@ -310,4 +310,30 @@ pub trait AssetIndexRecorderPort: Send + Sync {
     ) -> Result<(), DomainError>;
 
     async fn record_embedding(&self, asset_id: &str, record: &EmbeddingIndexRecord) -> Result<(), DomainError>;
+
+    /// The `faces` field (`asset_index.faces`; `None` clears it on peers). Default: nothing is published.
+    async fn record_faces(
+        &self,
+        asset_id: &str,
+        faces: Option<&bento_domain::people::FacesRecord>,
+    ) -> Result<(), DomainError> {
+        let _ = (asset_id, faces);
+        Ok(())
+    }
+
+    /// Clears both face fields of one photo on peers, in one op. Default: nothing is published.
+    async fn clear_faces(&self, asset_id: &str) -> Result<(), DomainError> {
+        let _ = asset_id;
+        Ok(())
+    }
+
+    /// The `face_labels` field: every correction of one photo's faces. Default: nothing is published.
+    async fn record_face_labels(
+        &self,
+        asset_id: &str,
+        labels: &[bento_domain::people::FaceLabel],
+    ) -> Result<(), DomainError> {
+        let _ = (asset_id, labels);
+        Ok(())
+    }
 }

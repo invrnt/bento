@@ -5,12 +5,13 @@
 # Bash), with the exact names the addon manager downloads (apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs):
 #
 #   bento-ocr-<os>-<arch>.tar.gz            Rust `bento-ocr` (apps/engine/crates/bento-ocr) + ONNX Runtime + models
+#   bento-faces-<os>-<arch>.tar.gz          Rust `bento-faces` (apps/engine/crates/bento-faces) + ONNX Runtime + models
 #   bento-llama-server-<os>-<arch>.tar.gz   scripts/build-llama-server.sh output (pinned llama.cpp)
 #
 # <os>-<arch> are Node's names (linux|darwin|win32, x64|arm64); Windows archives are .zip. Each executable is
 # smoke-tested before it is archived. `bento-release build` runs this as its `addons` component.
 #
-#   scripts/build-addons.sh [--out dist/addons] [--only ocr|llama-server|all]
+#   scripts/build-addons.sh [--out dist/addons] [--only ocr|faces|llama-server|all, or a comma-separated list]
 #
 # OCR archive layout (one top-level folder; the addon manager installs the folder holding the executable):
 #   bento-ocr/bento-ocr[.exe]            release build of the bento-ocr crate (libheif not linked)
@@ -20,6 +21,13 @@
 #   bento-ocr/bento-ocr.json             pins of the bundled runtime and models
 # Downloads (the RapidOCR wheel the models come from, ONNX Runtime) are pinned by SHA-256 and cached in
 # BENTO_OCR_CACHE (default ~/.cache/bento/ocr).
+#
+# Faces archive layout (same rules):
+#   bento-faces/bento-faces[.exe]        release build of the bento-faces crate
+#   bento-faces/<ONNX Runtime library>   the same pinned ONNX Runtime as the OCR addon
+#   bento-faces/models/*.onnx            OpenCV Zoo YuNet 2026may (MIT) and SFace 2021dec (Apache-2.0)
+#   bento-faces/licenses/                ONNX Runtime license, model notice
+#   bento-faces/bento-faces.json         pins of the bundled runtime and models
 set -euo pipefail
 # A failing command under `set -e` otherwise exits without saying which one.
 trap 'rc=$?; echo "$(basename "$0"): line $LINENO: \"$BASH_COMMAND\" exited $rc" >&2' ERR
@@ -32,6 +40,12 @@ CACHE="${BENTO_OCR_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/bento/ocr}"
 # RapidOCR 3.9.0 (the version the Python helper used): its wheel ships the default models.
 RAPIDOCR_WHEEL_URL="https://files.pythonhosted.org/packages/b6/e0/3d3c394448c3527aa99b858647b5404110c5e30a5549f9e2bc4c645bb6b8/rapidocr-3.9.0-py3-none-any.whl"
 RAPIDOCR_WHEEL_SHA256="f9e624d11315aa1ffe8ecf486a9ae7c2f7bef741d25a1e508fc5e25cb75dfed5"
+# Face models (docs/research/face-models-2026.md): name sha256 url. YuNet's dynamic-shape 2026may export is only in the
+# opencv_zoo repository (Git LFS); SFace comes from Hugging Face at a fixed revision.
+FACE_MODELS=(
+  "face_detection_yunet_2026may.onnx ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2026may.onnx"
+  "face_recognition_sface_2021dec.onnx 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79 https://huggingface.co/opencv/face_recognition_sface/resolve/3d7082438a6e4551e840c9b2bb60b71e8da4b524/face_recognition_sface_2021dec.onnx"
+)
 # name sha256 (also published at modelscope.cn/models/RapidAI/RapidOCR, revision v3.9.0, onnx/PP-OCRv6 and PP-OCRv4/cls)
 OCR_MODELS=(
   "PP-OCRv6_det_small.onnx 090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
@@ -58,15 +72,21 @@ die() { echo "build-addons: $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="${2:?--out needs a directory}"; shift 2 ;;
-    --only) ONLY="${2:?--only needs ocr|llama-server|all}"; shift 2 ;;
+    --only) ONLY="${2:?--only needs ocr|faces|llama-server|all}"; shift 2 ;;
     -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument $1" ;;
   esac
 done
 case "$ONLY" in
-  all|ocr|llama-server) ;;
-  *) die "--only must be ocr, llama-server, or all" ;;
+  all) ONLY="ocr,faces,llama-server" ;;
 esac
+IFS=',' read -r -a ADDONS <<<"$ONLY"
+for addon in "${ADDONS[@]}"; do
+  case "$addon" in
+    ocr|faces|llama-server) ;;
+    *) die "--only must be ocr, faces, llama-server, all, or a comma-separated list of them" ;;
+  esac
+done
 
 WINDOWS=0
 case "$(uname -s)" in
@@ -139,11 +159,29 @@ archive_dir() {
   fi
 }
 
-build_ocr() {
-  local pin ort_version ort_asset ort_sha
+# stage_ort WORK STAGE: the pinned ONNX Runtime library and its license into STAGE.
+stage_ort() {
+  local work="$1" stage="$2" pin ort_version ort_asset ort_sha
   pin="$(ort_pin "$TARGET")" || die "no ONNX Runtime build pinned for $TARGET"
   read -r ort_version ort_asset ort_sha <<<"$pin"
+  mkdir -p "$work/ort" "$stage/licenses"
+  local ort_archive="$CACHE/$ort_asset"
+  fetch "https://github.com/microsoft/onnxruntime/releases/download/v${ort_version}/${ort_asset}" "$ort_sha" "$ort_archive"
+  local ort_root="$work/ort/${ort_asset%.*}"
+  case "$ort_asset" in
+    *.zip) unzip_to "$ort_archive" "$work/ort" ;;
+    *) tar -xzf "$ort_archive" -C "$work/ort"; ort_root="$work/ort/${ort_asset%.tgz}" ;;
+  esac
+  [ -d "$ort_root" ] || die "unexpected ONNX Runtime archive layout in $ort_asset"
+  case "$OS_NAME" in
+    linux) cp -L "$ort_root/lib/libonnxruntime.so" "$stage/libonnxruntime.so" ;;
+    darwin) cp -L "$ort_root/lib/libonnxruntime.dylib" "$stage/libonnxruntime.dylib" ;;
+    win32) cp "$ort_root/lib/onnxruntime.dll" "$stage/onnxruntime.dll" ;;
+  esac
+  cp "$ort_root/LICENSE" "$stage/licenses/onnxruntime-LICENSE.txt"
+}
 
+build_ocr() {
   local work="$OUT/.work-ocr"
   local stage="$work/bento-ocr"
   rm -rf "$work"
@@ -164,20 +202,7 @@ build_ocr() {
   done
 
   # 3. ONNX Runtime.
-  local ort_archive="$CACHE/$ort_asset"
-  fetch "https://github.com/microsoft/onnxruntime/releases/download/v${ort_version}/${ort_asset}" "$ort_sha" "$ort_archive"
-  local ort_root="$work/ort/${ort_asset%.*}"
-  case "$ort_asset" in
-    *.zip) unzip_to "$ort_archive" "$work/ort" ;;
-    *) tar -xzf "$ort_archive" -C "$work/ort"; ort_root="$work/ort/${ort_asset%.tgz}" ;;
-  esac
-  [ -d "$ort_root" ] || die "unexpected ONNX Runtime archive layout in $ort_asset"
-  case "$OS_NAME" in
-    linux) cp -L "$ort_root/lib/libonnxruntime.so" "$stage/libonnxruntime.so" ;;
-    darwin) cp -L "$ort_root/lib/libonnxruntime.dylib" "$stage/libonnxruntime.dylib" ;;
-    win32) cp "$ort_root/lib/onnxruntime.dll" "$stage/onnxruntime.dll" ;;
-  esac
-  cp "$ort_root/LICENSE" "$stage/licenses/onnxruntime-LICENSE.txt"
+  stage_ort "$work" "$stage"
   cp "$ort_root/ThirdPartyNotices.txt" "$stage/licenses/onnxruntime-ThirdPartyNotices.txt"
   cat >"$stage/licenses/MODELS.txt" <<'EOF'
 models/*.onnx: PaddleOCR PP-OCRv6 small text detection and recognition and PP-OCR mobile v2.0 text direction
@@ -211,6 +236,49 @@ EOF
   echo "build-addons: wrote $OUT/bento-ocr-${TARGET}.${EXT}"
 }
 
+build_faces() {
+  local work="$OUT/.work-faces"
+  local stage="$work/bento-faces"
+  rm -rf "$work"
+  mkdir -p "$stage/models" "$stage/licenses"
+
+  # 1. The binary, built alone like bento-ocr (libheif stays off).
+  (cd "$REPO_ROOT/apps/engine" && cargo build --release --locked -p bento-faces)
+  cp "$REPO_ROOT/apps/engine/target/release/bento-faces$EXE" "$stage/"
+
+  # 2. Models, pinned by SHA-256.
+  local entry name digest url pins=""
+  for entry in "${FACE_MODELS[@]}"; do
+    read -r name digest url <<<"$entry"
+    fetch "$url" "$digest" "$CACHE/faces/$name"
+    cp "$CACHE/faces/$name" "$stage/models/$name"
+    pins="$pins${pins:+, }\"$name\": \"$digest\""
+  done
+
+  # 3. ONNX Runtime and notices.
+  stage_ort "$work" "$stage"
+  cat >"$stage/licenses/MODELS.txt" <<'NOTICE'
+models/face_detection_yunet_2026may.onnx: YuNet face detector (Shiqi Yu and contributors, MIT,
+https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet).
+models/face_recognition_sface_2021dec.onnx: SFace face recognition (Yaoyao Zhong and Weihong Deng, Apache-2.0,
+https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface).
+NOTICE
+  local pin
+  pin="$(ort_pin "$TARGET")"
+  printf '{\n  "onnxruntime": "%s",\n  "models": {%s}\n}\n' "${pin%% *}" "$pins" >"$stage/bento-faces.json"
+
+  # 4. Smoke: the runtime and both models load with the environment the engine gives the helper.
+  env -u BENTO_FACES_MODELS_DIR -u BENTO_FACES_ONNXRUNTIME -u ORT_DYLIB_PATH "$stage/bento-faces$EXE" --check \
+    | grep -q '"ok"' || die "smoke test failed: bento-faces --check"
+  if [ "$OS_NAME" = linux ] && command -v ldd >/dev/null 2>&1 && ldd "$stage/bento-faces" | grep -q libheif; then
+    die "bento-faces links libheif; build it alone (-p bento-faces)"
+  fi
+
+  archive_dir "$work" bento-faces "$OUT/bento-faces-${TARGET}.${EXT}"
+  rm -rf "$work"
+  echo "build-addons: wrote $OUT/bento-faces-${TARGET}.${EXT}"
+}
+
 build_llama() {
   local llama_dir="$REPO_ROOT/dist/llama-server/$TARGET"
   # A no-op when the folder already matches the pinned llama.cpp build.
@@ -226,11 +294,13 @@ build_llama() {
   echo "build-addons: wrote $OUT/bento-llama-server-${TARGET}.${EXT}"
 }
 
-case "$ONLY" in
-  all) build_ocr; build_llama ;;
-  ocr) build_ocr ;;
-  llama-server) build_llama ;;
-esac
+for addon in "${ADDONS[@]}"; do
+  case "$addon" in
+    ocr) build_ocr ;;
+    faces) build_faces ;;
+    llama-server) build_llama ;;
+  esac
+done
 
 (
   cd "$OUT"

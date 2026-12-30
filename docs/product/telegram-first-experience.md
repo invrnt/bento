@@ -11,11 +11,21 @@ Audience: non-technical people who want "una nube sin límite" using the Telegra
 
 ## First run (new user)
 
-1. **Bienvenida** — "Tu nube privada, sin límite de espacio, guardada en tu Telegram." Buttons: `Empezar` (primary), `Ya uso Bento en otro dispositivo`, small link `Usar solo en este equipo` (local mode, Advanced choice).
+1. **Bienvenida** — "Tus fotos y archivos, en orden y privados." Three points (organize on this device, back up free to your own Telegram, see everything on every device). Buttons: `Empezar con respaldo en Telegram` (primary, with a **Recomendado** badge), `Probar sin cuenta` (secondary, with the note that files stay only on this device until backup is turned on), and a small `Ya uso Bento en otro dispositivo`.
 2. **Conecta tu Telegram** — QR (refreshes automatically every ~25 s) + steps: "Abre Telegram en tu móvil › Ajustes › Dispositivos › Vincular dispositivo de escritorio y escanea." Secondary: `Usar mi número de teléfono` (phone → code → 2FA password if needed). Errors in human words with retry.
 3. **Creando tu nube** — progress while channels/folder/keys are created (≤ 10 s). Shows avatar + name: "Conectado como Ana".
 4. **Guarda tu kit de recuperación** — explains in one sentence why; shows the code in 9 groups; buttons `Guardar PDF` (desktop) / `Imprimir`, `Copiar`; checkbox-free confirmation: `Ya lo guardé` hides the code and asks for all of it back, typed from where it was saved. `Más tarde` allowed but the app keeps a gentle attention item until saved.
 5. **Listo** — "Todo lo que guardes aquí estará también en tu Telegram, cifrado." Tips: Bandeja de Telegram, arrastrar archivos, atajo de búsqueda.
+
+### Trying Bento without an account
+
+`Probar sin cuenta` opens the library right away in local mode (no Telegram, nothing leaves the device). Backup stays one tap away and always recommended:
+
+- **Sidebar card** "Sin respaldo · N archivos están solo en este equipo" with `Activar respaldo`, shown whenever there is no cloud (local mode or signed in without a vault; not for a device that lost its session, which gets the reconnect screen).
+- **Banner** on Fotos and Drive: "Respalda tus N archivos gratis en tu Telegram" with `Activar respaldo` / `Ahora no` (hidden for 7 days). Shown once there is at least one file. Android shows the same message as the first Fotos card.
+- `Activar respaldo` opens a **one-step dialog** (desktop) or the sign-in screen (Android): Telegram QR (phone number as the alternative; Android goes straight to phone + code because Telegram refuses a QR on the same phone) → the vault is created → toast "Respaldo activado". The recovery kit is not shown in that flow: Actividad keeps the `Guardar kit` attention item and the toast links to it.
+- Nothing is lost: on vault creation every local row is published and every local blob is queued for upload (`initial_publish` + storage backfill). If the account already has a vault, the device goes to the join/locked flow instead.
+- `GET /vault` reports `usage` from the local library in `local_only`, `no_vault` and `signed_out`, so the counts above are real before any cloud exists.
 
 First run proposes no folders to back up (people did not want many GB uploading by default): folders are added in Ajustes › Respaldo or with the file manager's **Respaldar con Bento**.
 

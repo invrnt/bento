@@ -12,6 +12,7 @@ pub mod mappers;
 pub mod pagination;
 pub mod photo_details;
 pub mod space_filter;
+pub mod space_social;
 pub mod space_transfers;
 pub mod takeout_imports;
 pub mod thumbnail_packs;

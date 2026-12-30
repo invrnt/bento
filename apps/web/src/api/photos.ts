@@ -124,7 +124,8 @@ export type TimelineFilter =
   | "screenshots"
   | "motion"
   | `album:${string}`
-  | `device:${string}`;
+  | `device:${string}`
+  | `person:${string}`;
 
 /**
  * `PhotoTimelineGroupResponse` with the client's `PhotoAsset` (a subset of `AssetResponse`, hence `Override`).

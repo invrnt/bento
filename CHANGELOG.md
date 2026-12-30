@@ -15,6 +15,32 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: People. Bento finds the faces in your photos on your computer and groups them by person, so you can
+  name them, merge two that are the same person, hide someone, and say "not this person" on a photo. On by default;
+  Settings › People turns it off and deletes that data. It needs the new `faces` addon, which Bento installs by itself.
+- **Android**: Collections › People shows the people your computer found, and lets you name, merge, hide and correct
+  them. The phone does not analyze photos itself.
+- **Sync**: likes and comments on the photos and files of a shared space, end-to-end encrypted like everything else
+  in it. The viewer on desktop, web and Android shows `Me gusta` and the comments; members on older versions are
+  named until they update, and their Bento keeps working.
+- **Desktop**: try Bento without an account from the welcome screen. Until backup is on, a "No backup" card in the
+  sidebar and a banner in Photos say how many files exist only on this computer, and **Turn on backup** connects
+  Telegram in one step (QR or phone number) and uploads everything already there.
+- **Android**: the same "Try without an account" path, with a first Photos card that turns on Telegram backup with
+  the phone number and code.
+- **Android**: search by meaning. Settings › Search downloads the same model as the desktop (310 MB, only when you
+  turn it on) and finds photos and documents by what they are about, using what Bento on your computer described. Your
+  search stays on the phone. It needs a phone with 6 GB of memory or more.
+
+### Changed
+
+- **Desktop**, **Android**: the welcome screen recommends starting with Telegram backup; the local-only choice is now
+  a visible second button instead of a small link.
+
+## [0.8.1] - 2026-12-28
+
 ### Fixed
 
 - **Android**: Bento 0.8.0 closed by itself a few seconds after opening, once it made its first secure connection
@@ -518,7 +544,8 @@ Tagged but never published: its changes shipped in 0.4.9.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.8.0...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/invrnt/bento/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/invrnt/bento/compare/v0.6.0...v0.8.0
 [0.6.0]: https://github.com/invrnt/bento/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/invrnt/bento/compare/v0.4.9...v0.5.0

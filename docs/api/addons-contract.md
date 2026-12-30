@@ -1,7 +1,7 @@
 # Runtime Addons Contract
 
-Contract for the optional runtime addons that slim desktop and CLI packages download on demand: the OCR helper (`ocr`)
-and the `llama-server` binary used by Smart Search (`llama-server`).
+Contract for the optional runtime addons that slim desktop and CLI packages download on demand: the OCR helper (`ocr`),
+the `llama-server` binary used by Smart Search (`llama-server`) and the face analyzer of People (`faces`).
 
 The code lives in `apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs` (`RuntimeAddonManager`, tests in
 its `mod tests`) and the routes in `apps/engine/crates/bento-http/src/routes_addons.rs`. The code is the source of
@@ -13,7 +13,7 @@ All endpoints are loopback-only like the rest of the API.
 
 | Method and path | Effect | Errors |
 |---|---|---|
-| `GET /api/addons` | `{items: [AddonStatus]}` for `ocr` and `llama-server`, in that order | — |
+| `GET /api/addons` | `{items: [AddonStatus]}` for `ocr`, `llama-server` and `faces`, in that order | — |
 | `POST /api/addons/{id}/install` | Starts a background install and returns the current status at once (`downloading`, or the existing status when already installed or already installing). Poll `GET /api/addons` for progress | `404 addon_not_found` |
 | `DELETE /api/addons/{id}` | Deletes `<data_dir>/runtimes/<id>/` and returns the resulting status. Builtin and bundled runtimes are not touched, so the status may stay `ready` | `404 addon_not_found` |
 
@@ -50,6 +50,7 @@ The CLI exposes the same operations as `bento addons list|install|remove`.
 |---|---|---|
 | `ocr` | `bento-ocr-<os>-<arch>.<ext>` | `bento-ocr` (`bento-ocr.exe` on Windows) |
 | `llama-server` | `bento-llama-server-<os>-<arch>.<ext>` | `llama-server` (`llama-server.exe` on Windows) |
+| `faces` | `bento-faces-<os>-<arch>.<ext>` | `bento-faces` (`bento-faces.exe` on Windows) |
 
 Archives are built by `scripts/build-addons.sh` and published as release assets next to a `SHA256SUMS` file.
 
@@ -64,6 +65,18 @@ Helper contract (used by `RapidOCRAdapter` in `bento-adapters/src/ocr/rapid.rs`)
 "lines": []}` with exit 2; a file the image allowlist does not identify prints `{"error": "unsupported_image",
 "lines": []}` with exit 3; any other failure exits 1 with a message on stderr. `bento-ocr --check` loads everything
 and prints `{"status": "ok"}`. The engine kills a run after 120 s.
+
+The faces archive holds one `bento-faces/` folder with the same layout: the `bento-faces` binary (crate
+`apps/engine/crates/bento-faces`), the same ONNX Runtime library, `models/` with YuNet 2026may (MIT) and SFace 2021dec
+(Apache-2.0), `licenses/` and `bento-faces.json` (pins). Overrides: `BENTO_FACES_MODELS_DIR`, `BENTO_FACES_ONNXRUNTIME`;
+`BENTO_FACES_BINARY_PATH` points the engine at another executable (development and tests).
+
+Helper contract (used by `FaceAddonAnalyzer` in `bento-adapters/src/people.rs`): `bento-faces --batch` loads the
+models once, then reads one image path per line on stdin and answers one JSON line per path, in order:
+`{"faces": <asset_index.faces field>}` (`api/people-contract.md`), or `{"error": "unreadable"}` for a file it cannot
+decode. Closing stdin ends it with exit 0. The engine gives each photo 30 s and kills the helper when one takes longer.
+`bento-faces --check` loads everything and prints `{"status": "ok"}`. With People on, desktop installs this addon in
+the background the first time there are photos to analyze, and tries again after 6 hours when the install fails.
 
 ## Download and verification
 

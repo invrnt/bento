@@ -178,6 +178,7 @@ describe("settings information architecture", () => {
       "Dispositivos",
       "Respaldo",
       "Búsqueda inteligente",
+      "Personas",
       "Avanzado",
       "Acerca de",
     ]);
@@ -541,6 +542,7 @@ describe("Búsqueda inteligente", () => {
     space_id: null,
     state: "off",
     suggest_in_onboarding: false,
+    device_supported: true,
     update_available: null,
     waiting_network: false,
   };

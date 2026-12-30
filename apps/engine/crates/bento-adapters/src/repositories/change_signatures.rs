@@ -79,6 +79,11 @@ fn signature(conn: &Connection, topic: ChangeTopic) -> Result<String, DbError> {
             parts.extend(row(conn, "albums", "updated_at")?);
             parts.push(scalar(conn, "SELECT count(*) FROM album_assets")?);
             parts.extend(row(conn, "thumbnails", "created_at")?);
+            // People: new faces, people and corrections bump the revision (here or from a peer).
+            parts.push(scalar(
+                conn,
+                "SELECT revision || ',' || enabled FROM people_meta WHERE id = 1",
+            )?);
         }
         ChangeTopic::Jobs => {
             parts.extend(row(conn, "jobs", "updated_at")?);

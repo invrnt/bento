@@ -28,6 +28,7 @@ object OssLicenses {
         OssComponent("UniFFI", "MPL 2.0"),
         OssComponent("Tokio, Axum, Tower, Hyper", "MIT License"),
         OssComponent("grammers", "MIT License / Apache License 2.0"),
+        OssComponent("llama.cpp, ggml", "MIT License"),
         OssComponent("SQLite, rusqlite, sqlite-vec", "Public domain / MIT License / Apache License 2.0"),
         OssComponent("RustCrypto, x25519-dalek, spake2", "MIT License / Apache License 2.0"),
         OssComponent("rustls, reqwest, tokio-tungstenite", "MIT License / Apache License 2.0 / ISC"),

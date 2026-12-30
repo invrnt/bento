@@ -50,7 +50,8 @@ class StartRouter(private val navigator: Navigator) {
     }
 
     private fun inSetup(): Boolean = navigator.backStack.any {
-        it is Route.Onboarding || it is Route.Reconnect || it is Route.Join || it is Route.DeviceRemoved
+        it is Route.Onboarding || it is Route.Reconnect || it is Route.ActivateBackup || it is Route.Join ||
+            it is Route.DeviceRemoved
     }
 
     companion object {

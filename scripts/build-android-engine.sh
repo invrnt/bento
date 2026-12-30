@@ -15,6 +15,11 @@
 #   --ndk DIR           Android NDK (default $ANDROID_NDK_HOME, else $ANDROID_HOME/ndk/<ndk from
 #                       apps/android/gradle/libs.versions.toml>)
 #   --jobs N            CARGO_BUILD_JOBS (rustc peaks at ~1 GB per job on the larger crates)
+#   --no-llama          link no llama.cpp (search by meaning then reports the device as unsupported)
+#
+# For arm64-v8a and x86_64 it first builds static llama.cpp (scripts/build-llama-embed.sh, cached under
+# $BENTO_LLAMA_CACHE or ~/.cache/bento/llama.cpp) and links it through BENTO_LLAMA_DIR_<rust target>, so the phone
+# embeds search queries in process (docs/design/smart-search.md §Android). Needs cmake for that step.
 #
 # With neither --jni-libs nor --bindings it builds both into apps/android/core/engine/build/rust-engine/.
 # Needs: cargo (stable), `cargo install cargo-ndk --version 4.1.2 --locked`, and the Rust targets of the ABIs
@@ -30,6 +35,8 @@ ABIS="arm64-v8a,x86_64"
 PROFILE="release"
 PLATFORM=26
 NDK="${ANDROID_NDK_HOME:-}"
+LLAMA=1
+LLAMA_CACHE="${BENTO_LLAMA_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/bento/llama.cpp}"
 
 die() { echo "build-android-engine: $*" >&2; exit 1; }
 say() { echo "build-android-engine: $*" >&2; }
@@ -44,7 +51,8 @@ while [ $# -gt 0 ]; do
     --platform) PLATFORM="${2:?--platform needs an API level}"; shift 2 ;;
     --ndk) NDK="${2:?--ndk needs a directory}"; shift 2 ;;
     --jobs) export CARGO_BUILD_JOBS="${2:?--jobs needs a number}"; shift 2 ;;
-    -h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-llama) LLAMA=0; shift ;;
+    -h|--help) sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
@@ -92,6 +100,15 @@ if [ -n "$JNI_OUT" ]; then
       die "Rust target $triple is missing: rustup target add $triple"
     fi
     TARGETS+=(-t "$abi")
+    case "$abi" in
+      arm64-v8a | x86_64)
+        if [ "$LLAMA" -eq 1 ]; then
+          "$ROOT/scripts/build-llama-embed.sh" --abi "$abi" --out "$LLAMA_CACHE/dist/$abi" --ndk "$NDK" \
+            --platform "$PLATFORM" --cache "$LLAMA_CACHE" ${CARGO_BUILD_JOBS:+--jobs "$CARGO_BUILD_JOBS"}
+          export "BENTO_LLAMA_DIR_${triple//-/_}=$LLAMA_CACHE/dist/$abi"
+        fi
+        ;;
+    esac
   done
   [ ${#TARGETS[@]} -gt 0 ] || die "no ABI given"
 

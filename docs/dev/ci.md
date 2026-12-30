@@ -43,7 +43,7 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `Lint` | Biome | `make lint` (also runs `cargo fmt --check`) |
 | `Web` | generated API types match the OpenAPI snapshot (`npm run check:api`), vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
 | `Desktop` | vitest and the main-process `tsc` of `apps/desktop` | `scripts/local-ci.sh --desktop` |
-| `Engine (Rust)` | the backend gate: `cargo fmt --all --check`, `cargo test --workspace --locked --no-fail-fast`, and `cargo clippy --workspace --all-targets --locked -- -D warnings` (non-blocking for now) in `apps/engine` | `scripts/local-ci.sh --engine`, `make clippy` |
+| `Engine (Rust)` | the backend gate: `cargo fmt --all --check`, `cargo nextest run --workspace --locked --no-fail-fast` (test binaries run side by side; doc tests through `cargo test --doc`), and `cargo clippy --workspace --all-targets --locked -- -D warnings` (non-blocking for now) in `apps/engine` | `scripts/local-ci.sh --engine`, `make clippy` |
 | `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
 | `Site and docs` | site build and tests, including the docs link checker | `scripts/local-ci.sh --site` |
 | `Tooling (Bun)` | `bun test` over `scripts/` (release tool, README generator, setup, seed, doctor, smoke helpers), `bento-release version check`, `bento-release changelog check`, `bun scripts/readme/build.ts --check` | `scripts/local-ci.sh --release` |
@@ -81,13 +81,15 @@ fuller superset):
 
 ### Android (`android.yml`)
 
-The fuller Android check, still without an emulator, split into two parallel jobs:
+The fuller Android check, still without an emulator, split into parallel jobs:
 
 - `checks` (with Git LFS goldens, `ndk: "false"`): generator tests, build-logic tests, `check` (Android lint included)
   and design-system lint tests.
-- `assemble` (without Git LFS): debug, unsigned release and instrumented-test APKs for both ABIs (`arm64-v8a`,
-  `x86_64`). Manual dispatches accept optional `abis`, `skip_release` and `skip_checks` inputs for faster debug/test
-  APK runs.
+- `debug` (without Git LFS): debug and instrumented-test APKs for both ABIs (`arm64-v8a`, `x86_64`), engine in the
+  `android-dev` profile. It saves the `android` Rust cache that ci.yml's Android job restores.
+- `release` (one job per ABI): the unsigned release APK (release engine, R8), each with its own Rust cache
+  (`android-release-<abi>`; release-build.yml restores the arm64-v8a one). Manual dispatches accept optional `abis`,
+  `skip_release` and `skip_checks` inputs for faster debug/test APK runs.
 
 Local equivalent: `scripts/local-ci.sh --android-full`. The emulator journeys run in `android-journeys.yml` (and
 locally via `--journeys`); benchmarks (`--benchmarks`) run only locally.
@@ -116,7 +118,8 @@ budget holds on real devices and the local AVD, not on the software-GPU runner e
 Unsigned desktop packages on `linux-x64`, `windows-x64`, `macos-x64` and `macos-arm64`, each with engine tests on
 that OS, the desktop tests, the Rust sidecar (`bento-sidecar` with libheif + libde265 bundled, see
 [below](#desktop-builds)), Electron Forge makers, a smoke test of the packaged app and artifact verification. Draft
-pull requests skip this workflow until marked ready for review (`ready_for_review`). On ready pull requests and pushes
+pull requests skip this workflow until marked ready for review (`ready_for_review`), and pull requests never build
+`macos-x64` (the Intel runner is the slowest by far; `main`, the schedule and manual runs still do). On ready pull requests and pushes
 to `main` it runs `cargo test -p bento-cli` (CLI, desktop launcher, runtime) on each OS; the weekly schedule and
 manual dispatches run the whole workspace (`cargo test --workspace`) on every OS. It catches Windows or macOS path,
 locking and process problems that a Linux machine cannot. Local equivalent for `linux-x64`:

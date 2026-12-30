@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Personas (feature/collections, docs/design/people.md): faces found by the desktop, named and corrected here. -->
+<resources>
+    <string name="people_title">Personas</string>
+    <string name="people_summary">Las caras que encontró tu escritorio</string>
+    <string name="people_add_name">Añadir nombre</string>
+    <string name="people_unnamed">Persona sin nombre</string>
+    <plurals name="people_photos">
+        <item quantity="one">%1$s foto</item>
+        <item quantity="many">%1$s de fotos</item>
+        <item quantity="other">%1$s fotos</item>
+    </plurals>
+    <string name="people_open_named">Ver las fotos de %1$s</string>
+    <string name="people_open_unnamed">Persona sin nombre, %1$s</string>
+    <string name="people_empty_title">Todavía no hay personas</string>
+    <string name="people_empty_body">Las personas las encuentra Bento en el escritorio. Aparecerán aquí cuando tu computador revise tus fotos.</string>
+    <string name="people_analyzing">Revisando tus fotos · %1$s de %2$s</string>
+    <string name="people_error">No se pudieron cargar las personas.</string>
+    <string name="people_name">Nombre</string>
+    <string name="people_name_required">Escribe un nombre.</string>
+    <string name="people_rename">Cambiar nombre</string>
+    <string name="people_named">Ahora es %1$s</string>
+    <string name="people_merge">Unir con…</string>
+    <string name="people_merge_title">Unir con otra persona</string>
+    <string name="people_merge_confirm_title">¿Unir a %1$s con %2$s?</string>
+    <string name="people_merge_confirm_body">Verás todas sus fotos juntas.</string>
+    <string name="people_merge_action">Unir</string>
+    <string name="people_merge_none">No hay otras personas.</string>
+    <string name="people_merged">Unidas</string>
+    <string name="people_hide">Ocultar</string>
+    <string name="people_show">Mostrar</string>
+    <string name="people_hidden">%1$s ya no se muestra</string>
+    <string name="people_show_hidden">Mostrar personas ocultas</string>
+    <string name="people_not_this_person">No es %1$s</string>
+    <string name="people_not_this_person_unnamed">No es esta persona</string>
+    <plurals name="people_removed">
+        <item quantity="one">Quitada %1$s foto de %2$s</item>
+        <item quantity="many">Quitadas %1$s de fotos de %2$s</item>
+        <item quantity="other">Quitadas %1$s fotos de %2$s</item>
+    </plurals>
+    <string name="people_remove_none">En esas fotos no hay ninguna cara de esta persona.</string>
+    <string name="people_gone_title">Esta persona ya no está</string>
+    <string name="people_gone_body">Puede que se haya unido con otra o que sus fotos se hayan borrado.</string>
+    <string name="people_more">Más acciones</string>
+    <string name="people_hidden_unnamed">Persona oculta</string>
+    <plurals name="people_removed_unnamed">
+        <item quantity="one">Quitada %1$s foto de esta persona</item>
+        <item quantity="many">Quitadas %1$s de fotos de esta persona</item>
+        <item quantity="other">Quitadas %1$s fotos de esta persona</item>
+    </plurals>
+    <string name="people_off_title">Personas está apagado</string>
+    <string name="people_off_body">Puedes encenderlo en Ajustes de Bento en tu computador.</string>
+</resources>
