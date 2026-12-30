@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -102,7 +103,7 @@ internal fun likesLine(ui: SocialUi): String {
 @Composable
 private fun joinNames(names: List<String>): String {
     if (names.size == 1) return names.first()
-    val and = if (Locale.getDefault().language == "es") " y " else " and "
+    val and = if (LocalConfiguration.current.locales[0].language == "es") " y " else " and "
     return names.dropLast(1).joinToString(", ") + and + names.last()
 }
 
@@ -291,7 +292,7 @@ private fun CommentRow(ui: SocialUi, comment: SpaceCommentResponse, social: View
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             val meta = listOfNotNull(
-                commentTime(comment.createdAt),
+                commentTime(comment.createdAt, locale = LocalConfiguration.current.locales[0]),
                 stringResource(StringsR.string.social_comment_edited).takeIf { comment.edited },
                 stringResource(StringsR.string.social_comment_pending).takeIf { comment.pending }
             ).joinToString(" · ")
