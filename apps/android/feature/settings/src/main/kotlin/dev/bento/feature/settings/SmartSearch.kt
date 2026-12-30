@@ -61,7 +61,9 @@ enum class SmartSearchPhase {
     companion object {
         fun of(status: SmartSearchStatusResponse?): SmartSearchPhase = when {
             status == null -> Unknown
+
             status.state == "off" && !status.deviceSupported -> Unsupported
+
             else -> when (status.state) {
                 "off" -> Off
                 "downloading" -> if (status.waitingNetwork) Waiting else Downloading
@@ -139,8 +141,10 @@ class SmartSearchViewModel internal constructor(
                 _state.update { it.copy(confirmActivate = true, metered = isMetered(), failed = false) }
 
             // Still downloading: cancel drops the partial file, nothing to confirm.
-            !on && (phase == SmartSearchPhase.Downloading || phase == SmartSearchPhase.Waiting ||
-                phase == SmartSearchPhase.Paused) -> act { api.cancelSmartSearch() }
+            !on && (
+                phase == SmartSearchPhase.Downloading || phase == SmartSearchPhase.Waiting ||
+                    phase == SmartSearchPhase.Paused
+                ) -> act { api.cancelSmartSearch() }
 
             !on && phase.on -> _state.update { it.copy(confirmRemove = true, failed = false) }
         }
@@ -181,12 +185,14 @@ class SmartSearchViewModel internal constructor(
     private fun poll() {
         if (poller?.isActive == true) return
         poller = viewModelScope.launch {
-            while (isActive) {
+            var moving = true
+            while (isActive && moving) {
                 delay(pollMs)
                 val result = attempt { api.smartSearchStatus() }
-                if (result !is Outcome.Ok) continue
-                _state.update { it.copy(status = result.value) }
-                if (!SmartSearchPhase.of(result.value).moving) break
+                if (result is Outcome.Ok) {
+                    _state.update { it.copy(status = result.value) }
+                    moving = SmartSearchPhase.of(result.value).moving
+                }
             }
         }
     }

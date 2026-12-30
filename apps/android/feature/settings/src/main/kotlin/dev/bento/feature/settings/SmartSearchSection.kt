@@ -124,7 +124,10 @@ fun SmartSearchActivateBody(status: SmartSearchStatusResponse, metered: Boolean,
             style = BentoTheme.typography.caption
         )
         if (metered) {
-            Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.settings_smart_search_activate_metered))
+            Callout(
+                tone = CalloutTone.Warning,
+                body = stringResource(StringsR.string.settings_smart_search_activate_metered)
+            )
         }
         if (!enoughSpace) {
             Callout(
@@ -175,12 +178,25 @@ private fun smartSearchSummary(phase: SmartSearchPhase, status: SmartSearchStatu
     val done = bytes(status.download.bytesDone)
     val total = bytes(status.download.bytesTotal.takeIf { it > 0 } ?: status.model.sizeBytes)
     return when (phase) {
-        SmartSearchPhase.Downloading -> stringResource(StringsR.string.settings_smart_search_downloading, done, total)
+        SmartSearchPhase.Downloading -> stringResource(
+            StringsR.string.settings_smart_search_downloading,
+            done,
+            total
+        )
+
         SmartSearchPhase.Waiting -> stringResource(StringsR.string.settings_smart_search_waiting)
+
         SmartSearchPhase.Paused -> stringResource(StringsR.string.settings_smart_search_paused, done, total)
+
         SmartSearchPhase.Verifying -> stringResource(StringsR.string.settings_smart_search_verifying)
+
         SmartSearchPhase.Preparing -> stringResource(StringsR.string.settings_smart_search_preparing)
-        SmartSearchPhase.Ready -> stringResource(StringsR.string.settings_smart_search_ready, bytes(status.model.sizeBytes))
+
+        SmartSearchPhase.Ready -> stringResource(
+            StringsR.string.settings_smart_search_ready,
+            bytes(status.model.sizeBytes)
+        )
+
         SmartSearchPhase.Error -> stringResource(
             when (status.errorCode) {
                 "checksum" -> StringsR.string.settings_smart_search_error_checksum
@@ -189,6 +205,7 @@ private fun smartSearchSummary(phase: SmartSearchPhase, status: SmartSearchStatu
                 else -> StringsR.string.settings_smart_search_error_download
             }
         )
+
         else -> stringResource(StringsR.string.settings_smart_search_summary)
     }
 }
