@@ -124,6 +124,17 @@ pub const SPACE_FORGET_PENDING: &str = "space.forget_pending";
 /// device that never read them (a new one, or the first run of a version that knows them): the pull then reads them from
 /// the first message of the channel.
 pub const SPACE_SOCIAL_CURSOR: &str = "space.social_cursor";
+/// Shared spaces: `{user_id: {key_version: {sign_pub, until_epoch}}}`, member signing keys that keys messages replaced,
+/// kept to check `.bsoc` documents read out of order (`bento_domain::space_social::RetiredKeys`).
+pub const SPACE_RETIRED_MEMBER_KEYS: &str = "space.retired_member_keys";
+/// Shared spaces: `{"day": "YYYY-MM-DD", "people": {user_id: [comments, likes]}}`, what each person posted that day
+/// (UTC, by the message date), against the daily limits of likes and comments.
+pub const SPACE_SOCIAL_QUOTA: &str = "space.social_quota";
+/// Shared spaces: the members known to read likes and comments (they posted a `.bsoc` document, every device does once),
+/// as a JSON array of user ids. Whoever is not in it may still run a version without them.
+pub const SPACE_SOCIAL_READERS: &str = "space.social_readers";
+/// Shared spaces: set once this device posted a `.bsoc` document to the space, so the others know this person reads them.
+pub const SPACE_SOCIAL_ANNOUNCED: &str = "space.social_announced";
 /// Shared spaces: what this device told of what others did (`domain/space_news.rs`, `NewsMarks`).
 pub const SPACE_NEWS: &str = "space.news";
 /// Shared spaces: per-space "sync now" marker (the device-wide `SYNC_REQUESTED_AT` belongs to the personal loop).

@@ -30,13 +30,14 @@ use bento_domain::space_rules::{
     KeysEffect, KeysRefusal, Registry, SpaceHeader, SpaceKeysMessage, SpaceSnapshotPointer, accept_space_header,
     check_signed, committed_key, is_attributed, validate_keys_message,
 };
+use bento_domain::space_social::{RetiredKeys, retire_keys, retired_keys_from_json, retired_keys_to_json};
 use bento_domain::spaces::{SpaceEndReason, SpaceKind, SpaceState};
 use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef, SyncOpKind, SyncOperation};
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::sync_state::{
     BOOTSTRAP, CURSOR, EPOCH_FLOOR, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SNAPSHOT_REQUESTED_AT,
     SPACE_EPOCH_GAP, SPACE_KEYS_MISSING, SPACE_MEMBER_ACTIVITY, SPACE_OWNER_RETIRED, SPACE_REMOVED,
-    SPACE_REMOVED_USERS, SPACE_RESERVED_CREATORS, SPACE_SHARE_EPOCHS,
+    SPACE_REMOVED_USERS, SPACE_RESERVED_CREATORS, SPACE_RETIRED_MEMBER_KEYS, SPACE_SHARE_EPOCHS,
 };
 use bento_domain::vault::canonical_json;
 use bento_ports::repositories::ClockPort as _;
@@ -56,6 +57,7 @@ use crate::sync::engine::{
     EpochFloor, ProcessError, Processed, SyncEngine, aad, constant_time_eq, digest, is_below_floor, is_unusable, reason,
 };
 use crate::sync::snapshot::{ParsedSnapshot, SnapshotPayloadInput, parse_snapshot, snapshot_payload};
+use crate::sync::social::SOCIAL_FIELD;
 use crate::sync::state::{compact_json, format_timestamp};
 
 /// Error code of a keys message whose grant for this person is for newer member keys than this device holds:
@@ -626,6 +628,15 @@ impl SyncEngine {
             ),
         ];
         state.extend(self.removed_users_write(&effect).await?);
+        if effect.rekey.is_some() || effect.readmission.is_some() {
+            let mut retired = match self.values.get_json(SPACE_RETIRED_MEMBER_KEYS).await? {
+                Some(value) => retired_keys_from_json(&value),
+                None => RetiredKeys::new(),
+            };
+            retire_keys(&mut retired, &registry, &effect);
+            let value = retired_keys_to_json(&retired);
+            state.push((SPACE_RETIRED_MEMBER_KEYS, Some(compact_json(&value))));
+        }
         state.extend(self.reserved_creators_write(&effect).await?);
         if let Some(rekey) = effect
             .rekey
@@ -1098,7 +1109,7 @@ impl SyncEngine {
 
     /// The pinned header when this person accepts it: unedited, this space and layout, signed by the owner key
     /// version the registry trusts.
-    async fn accepted_header(
+    pub(super) async fn accepted_header(
         &self,
         shared: &SharedSpaceSync,
         context: &VaultContext,
@@ -1215,7 +1226,7 @@ impl SyncEngine {
         Ok(position)
     }
 
-    async fn shared_snapshot_document(
+    pub(super) async fn shared_snapshot_document(
         &self,
         context: &VaultContext,
         pointer: &SpaceSnapshotPointer,
@@ -1236,7 +1247,7 @@ impl SyncEngine {
     }
 
     /// Open the snapshot with the keyring of `context` and check everything that vouches for it; applies nothing.
-    async fn open_shared_snapshot(
+    pub(super) async fn open_shared_snapshot(
         &self,
         shared: &SharedSpaceSync,
         context: &VaultContext,
@@ -1267,6 +1278,7 @@ impl SyncEngine {
             return Err(DomainError::integrity("snapshot"));
         }
         Ok(OpenedSnapshot {
+            social: opened.payload.get(SOCIAL_FIELD).cloned(),
             covers: pointer
                 .covers_through_message_id
                 .min(snapshot.covers_through_message_id),
@@ -1617,6 +1629,9 @@ impl SyncEngine {
         });
         let mut payload = payload;
         payload[CHANNEL_EPOCH_FIELD] = Value::from(channel);
+        if let Some(social) = self.social_for_snapshot(shared, &context, cursor).await? {
+            payload[SOCIAL_FIELD] = social;
+        }
         let envelope = self.seal_signed(shared, &context, SealPurpose::Snapshot, &payload)?;
         self.pace().await;
         let sent_at = self.clock.now();
@@ -1811,8 +1826,10 @@ pub async fn epoch_gap(state: &dyn SyncStateRepositoryPort) -> Result<bool, Doma
 }
 
 /// An opened and verified owner snapshot.
-struct OpenedSnapshot {
+pub(super) struct OpenedSnapshot {
     snapshot: ParsedSnapshot,
+    /// Likes and comments (`"social"`), when the owner's version writes them.
+    pub(super) social: Option<Value>,
     covers: i64,
     /// The channel's epoch at `covers`.
     channel: i64,

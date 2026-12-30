@@ -742,7 +742,14 @@ Design and open steps: [`design/space-reactions-comments.md`](../design/space-re
   0022), go with their asset when it is purged and with the space when it ends.
 - The pull applies them in channel order and keeps `space.social_cursor`. Without one, it first reads every `.bsoc`
   document from the first message up to its cursor. Own ops wait in `space_social_outbox`, are applied here at once,
-  and are posted at the start of every flush; one that lands below the epoch floor is posted again.
+  and are posted at the start of every flush; one that lands below the epoch floor is posted again. Every device posts
+  one document per space (empty if it has nothing yet); receivers keep its signer in `space.social_readers`.
+- Documents read out of order (a catch-up) may be signed with a member key that a keys message replaced since, when
+  sealed below that message's epoch (`space.retired_member_keys`), or by someone removed since, when sealed below the
+  epoch that removed them. At most 300 comments and 2,000 likes per person, space and UTC day are applied.
+- The owner's snapshot carries a top-level `"social"` (`likes`, `comments`, `readers`) when its device read every
+  `.bsoc` through the snapshot's cursor; releases that do not know the key ignore it. A device without a social cursor
+  takes it from the header's snapshot and reads the documents after it.
 
 ## Moving between spaces
 

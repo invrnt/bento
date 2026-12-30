@@ -187,3 +187,47 @@ async fn local_ops_wait_in_the_outbox_and_take_their_message_when_met_in_the_cha
     assert_eq!(comments[1].message_id, Some(21));
     assert_eq!(social.likes(SPACE, "ast_1").await.unwrap(), vec![ANA]);
 }
+
+#[tokio::test]
+async fn the_owner_summary_carries_posted_rows_and_merges_by_the_same_rules() {
+    let (_dir, owner_db) = migrated_database();
+    let owner = SQLiteSpaceSocial::new(owner_db);
+    apply(&owner, ANA, 10, &[comment("hola", 1), like(true, 1)]).await;
+    apply(&owner, ANA, 11, &[edit("hola a todos", 2)]).await;
+    let other = SocialOp::Comment {
+        comment_id: comment_id(&[4u8; 16]),
+        asset_id: "ast_1".into(),
+        text: "borrado".into(),
+        hlc: hlc(3),
+    };
+    apply(&owner, CARLOS, 12, std::slice::from_ref(&other)).await;
+    apply(
+        &owner,
+        OWNER,
+        13,
+        &[SocialOp::CommentDelete {
+            comment_id: comment_id(&[4u8; 16]),
+            hlc: hlc(4),
+        }],
+    )
+    .await;
+    // Not posted yet: not in the summary.
+    owner.record_local(SPACE, signer(OWNER), &like(true, 5)).await.unwrap();
+    let summary = owner.export(SPACE).await.unwrap();
+    assert_eq!(summary["likes"].as_array().unwrap().len(), 1);
+    assert_eq!(summary["comments"].as_array().unwrap().len(), 2);
+
+    let (_dir, reader_db) = migrated_database();
+    let reader = SQLiteSpaceSocial::new(reader_db);
+    // The reader already met the comment before its edit, and an older like of Ana.
+    apply(&reader, ANA, 10, &[comment("hola", 1)]).await;
+    assert_eq!(reader.import(SPACE, &summary).await.unwrap(), 3);
+    assert_eq!(text(&reader).await.as_deref(), Some("hola a todos"));
+    assert_eq!(reader.likes(SPACE, "ast_1").await.unwrap(), vec![ANA]);
+    let deleted = reader.comment(SPACE, &comment_id(&[4u8; 16])).await.unwrap().unwrap();
+    assert_eq!((deleted.text, deleted.deleted_by_user_id), (None, Some(OWNER)));
+    // Taking it again changes nothing; damaged items are dropped alone.
+    assert_eq!(reader.import(SPACE, &summary).await.unwrap(), 0);
+    let damaged = serde_json::json!({"likes": [{"asset_id": "../x"}], "comments": [{"id": "nope"}]});
+    assert_eq!(reader.import(SPACE, &damaged).await.unwrap(), 0);
+}

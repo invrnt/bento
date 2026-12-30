@@ -46,9 +46,9 @@ The question that decides the shape. Reading the code of every release that has 
 So with an older version a person sees **nothing**: no hearts, no comments, no notice. Their photos still receive likes
 and comments from the others, and they see them once they update.
 
-To make that visible to the others, a member row gains an optional field `social` (`1` when that person's devices read
-`.bsoc`), written by that member in an ordinary batch. Older versions drop the unknown field and apply the rest of the
-batch, which is the documented forward-compatible path. Under the comments the app then says: "Carlos todavía no ve los
+To make that visible to the others, every device that reads `.bsoc` posts one such document to each space, empty if
+it has nothing to say yet, and the others keep its author as a reader. Under the comments the app then says, for whoever
+is not a reader yet: "Carlos todavía no ve los
 comentarios: necesita actualizar Bento".
 
 ## Message format
@@ -183,13 +183,17 @@ Each step keeps `main` green and releasable.
    `bento_application::sync::social`. Tests: the rules and every conflict order in `space_social_tests.rs`, and three
    people on the fake cloud in `bento-infrastructure/tests/spaces_social.rs` (channel order, organizer delete, delete
    against edit, catch-up from the first message, a forged edit refused everywhere).
-1b. **Engine, what step 1 left out.** Still to build:
-   - the `"social"` key of the owner's snapshot (today a new device reads every `.bsoc` from the first message);
-   - `space_member_keys` and the re-post after a re-key (today a document signed with an earlier member key version is
-     skipped, so a device that catches up after someone re-keyed misses what they said before);
-   - a removed member's likes and comments for devices that catch up after the removal (D-S3; today they are skipped
-     there, as their signer is no longer active);
-   - the member field `social` and the daily limits per person.
+1b. **Engine, what step 1 left out. Built.**
+   - The owner's snapshot carries `"social"` (`likes`, `comments`, `readers`) once that device read every `.bsoc`
+     through the snapshot's cursor. A device without a social cursor takes it from the header's snapshot first and reads
+     the documents only after it; without one, from the first message.
+   - Retired member keys (`space.retired_member_keys`, recorded when a keys message re-keys or readmits someone) check
+     documents sealed below the epoch that replaced them; a removed or departed member's documents count when sealed
+     below the epoch that removed them (D-S3).
+   - Daily limits per person and space (300 comments, 2,000 likes, by the message's UTC day), counted by every receiver.
+   - Instead of a member field, every device posts one `.bsoc` document per space (empty if it has nothing to say), and
+     receivers keep its signer in `space.social_readers` (also carried by the snapshot). Whoever is missing from it
+     may run a version without likes and comments. This needs no change to the `member` entity.
 2. **API and events**: `GET/POST /spaces/{id}/assets/{asset_id}/comments`, `PUT/DELETE …/comments/{comment_id}`,
    `PUT/DELETE …/like`, counts in item listings, a `social` event topic, OpenAPI with its Android and web copies.
 3. **Clients**: viewer and sheet on web/desktop and Android, grid badge, notifications, Novedades line.

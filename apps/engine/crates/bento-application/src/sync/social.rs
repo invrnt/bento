@@ -6,13 +6,21 @@
 //! the first message of the channel before it pulls, so an update brings what was said meanwhile. Releases that do not
 //! know the suffix never list these documents at all.
 
+use serde_json::{Map, Value, json};
+
 use bento_domain::errors::DomainError;
 use bento_domain::security::SealPurpose;
 use bento_domain::space_crypto::payload_signing_message;
-use bento_domain::space_rules::check_signed;
-use bento_domain::space_social::{MAX_SOCIAL_DOCUMENT_BYTES, MAX_SOCIAL_OPS, SocialDocument};
+use bento_domain::space_rules::BatchRefusal;
+use bento_domain::space_social::{
+    MAX_SOCIAL_DOCUMENT_BYTES, MAX_SOCIAL_OPS, SocialDocument, SocialOp, removed_epochs_from_json,
+    retired_keys_from_json, social_signer_key,
+};
 use bento_domain::sync::{SyncMessageKind, SyncMessageRef};
-use bento_domain::sync_state::SPACE_SOCIAL_CURSOR;
+use bento_domain::sync_state::{
+    SPACE_REMOVED_USERS, SPACE_RETIRED_MEMBER_KEYS, SPACE_SOCIAL_ANNOUNCED, SPACE_SOCIAL_CURSOR, SPACE_SOCIAL_QUOTA,
+    SPACE_SOCIAL_READERS,
+};
 use bento_domain::vault::canonical_json;
 use bento_ports::space_social::{SocialSigner, SpaceSocialPort};
 use bento_ports::spaces::SpaceRegistryPort as _;
@@ -23,12 +31,21 @@ use crate::sync::EpochFloor;
 use crate::sync::engine::{ProcessError, SyncEngine, aad, is_below_floor};
 use crate::sync::shared::{SharedSpaceSync, member_of};
 
+/// The key of likes and comments in the owner's snapshot (ignored by releases that do not know it).
+pub const SOCIAL_FIELD: &str = "social";
+/// Inside it: the members known to read them.
+const READERS_FIELD: &str = "readers";
+/// Comments one person may add to one space in a day (UTC, by the message date); the rest are dropped and counted.
+pub const MAX_COMMENTS_PER_DAY: i64 = 300;
+/// Likes and unlikes one person may post to one space in a day.
+pub const MAX_LIKES_PER_DAY: i64 = 2_000;
+
 fn skip(why: &str) -> ProcessError {
     ProcessError::Skip(why.to_string())
 }
 
 impl SyncEngine {
-    fn social_of<'a>(shared: &'a SharedSpaceSync) -> Option<&'a dyn SpaceSocialPort> {
+    fn social_of(shared: &SharedSpaceSync) -> Option<&dyn SpaceSocialPort> {
         shared.social.as_deref()
     }
 
@@ -60,16 +77,27 @@ impl SyncEngine {
             return Err(skip("validation_failed"));
         }
         let registry = shared.registry.registry(&context.space_id).await?;
-        let signed = payload_signing_message(&context.space_id, SealPurpose::Social, opened.epoch, &opened.compressed);
-        check_signed(
+        let retired = match self.values.get_json(SPACE_RETIRED_MEMBER_KEYS).await? {
+            Some(value) => retired_keys_from_json(&value),
+            None => Default::default(),
+        };
+        let removed = match self.values.get_json(SPACE_REMOVED_USERS).await? {
+            Some(value) => removed_epochs_from_json(&value),
+            None => Default::default(),
+        };
+        let key = social_signer_key(
             &registry,
             opened.user_id,
             opened.key_version,
-            &signed,
-            &opened.signature,
-            shared.crypto.verifier(),
+            opened.epoch,
+            &retired,
+            &removed,
         )
         .map_err(|refusal| skip(refusal.as_str()))?;
+        let signed = payload_signing_message(&context.space_id, SealPurpose::Social, opened.epoch, &opened.compressed);
+        if !shared.crypto.verify(&key, &signed, &opened.signature) {
+            return Err(skip(BatchRefusal::Signature.as_str()));
+        }
         let signer = SocialSigner {
             user_id: opened.user_id,
             owner_user_id: registry.owner_user_id,
@@ -90,10 +118,12 @@ impl SyncEngine {
             }
             return Ok(());
         }
+        self.add_readers(&[opened.user_id]).await?;
+        let (ops, over) = self.within_quota(message, opened.user_id, parsed.document.ops).await?;
         let result = social
-            .apply(&context.space_id, signer, message.message_id, &parsed.document.ops)
+            .apply(&context.space_id, signer, message.message_id, &ops)
             .await?;
-        let refused = result.refused + parsed.dropped;
+        let refused = result.refused + parsed.dropped + over;
         if refused > 0 {
             tracing::warn!(
                 "Refused {} social ops of Sync message {} that its signer may not write or that do not read",
@@ -117,6 +147,9 @@ impl SyncEngine {
         let mut after = self.values.get_int(SPACE_SOCIAL_CURSOR, 0).await?;
         if after >= cursor {
             return Ok(());
+        }
+        if after == 0 {
+            after = self.social_from_owner_snapshot(shared, context).await?.min(cursor);
         }
         let floor = self.floor().await?;
         let page = self.policy.list_page_size;
@@ -163,6 +196,157 @@ impl SyncEngine {
         Ok(())
     }
 
+    /// The members known to read likes and comments (`SPACE_SOCIAL_READERS`).
+    pub async fn social_readers(&self) -> Result<Vec<i64>, DomainError> {
+        Ok(match self.values.get_json(SPACE_SOCIAL_READERS).await? {
+            Some(Value::Array(items)) => items.iter().filter_map(Value::as_i64).collect(),
+            _ => Vec::new(),
+        })
+    }
+
+    async fn add_readers(&self, user_ids: &[i64]) -> Result<(), DomainError> {
+        let mut readers = self.social_readers().await?;
+        let before = readers.len();
+        for user_id in user_ids {
+            if !readers.contains(user_id) {
+                readers.push(*user_id);
+            }
+        }
+        if readers.len() != before {
+            readers.sort_unstable();
+            self.values.set_json(SPACE_SOCIAL_READERS, &json!(readers)).await?;
+        }
+        Ok(())
+    }
+
+    /// The ops of a document that fit in its signer's daily limits, and how many did not. Ops that only confirm what
+    /// this device has (its own, read back) count too: everyone else counts them.
+    async fn within_quota(
+        &self,
+        message: &SyncMessageRef,
+        user_id: i64,
+        ops: Vec<SocialOp>,
+    ) -> Result<(Vec<SocialOp>, usize), DomainError> {
+        let day = message.created_at.format("%Y-%m-%d").to_string();
+        let stored = self.values.get_json(SPACE_SOCIAL_QUOTA).await?;
+        let stored_day = stored
+            .as_ref()
+            .and_then(|value| value.get("day"))
+            .and_then(Value::as_str);
+        // Only the latest day is kept; a message of an earlier one (a catch-up) is counted against its day alone.
+        let keep = stored_day.is_none_or(|stored| stored <= day.as_str());
+        let mut people = match &stored {
+            Some(value) if stored_day == Some(day.as_str()) => value
+                .get("people")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default(),
+            _ => Map::new(),
+        };
+        let key = user_id.to_string();
+        let counts = people.get(&key).and_then(Value::as_array);
+        let at = |index: usize| {
+            counts
+                .and_then(|counts| counts.get(index))
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+        };
+        let (mut comments, mut likes) = (at(0), at(1));
+        let mut kept = Vec::with_capacity(ops.len());
+        let mut over = 0;
+        for op in ops {
+            let (count, limit) = match op {
+                SocialOp::Comment { .. } => (&mut comments, MAX_COMMENTS_PER_DAY),
+                SocialOp::Like { .. } => (&mut likes, MAX_LIKES_PER_DAY),
+                SocialOp::CommentEdit { .. } | SocialOp::CommentDelete { .. } => {
+                    kept.push(op);
+                    continue;
+                }
+            };
+            if *count >= limit {
+                over += 1;
+                continue;
+            }
+            *count += 1;
+            kept.push(op);
+        }
+        if keep {
+            people.insert(key, json!([comments, likes]));
+            let value = json!({"day": day, "people": Value::Object(people)});
+            self.values.set_json(SPACE_SOCIAL_QUOTA, &value).await?;
+        }
+        Ok((kept, over))
+    }
+
+    /// What the owner's snapshot carries of likes and comments: only once this device read every `.bsoc` document
+    /// through the snapshot's cursor.
+    pub(super) async fn social_for_snapshot(
+        &self,
+        shared: &SharedSpaceSync,
+        context: &VaultContext,
+        cursor: i64,
+    ) -> Result<Option<Value>, DomainError> {
+        let Some(social) = Self::social_of(shared) else {
+            return Ok(None);
+        };
+        if self.values.get_int(SPACE_SOCIAL_CURSOR, 0).await? < cursor {
+            return Ok(None);
+        }
+        let mut summary = social.export(&context.space_id).await?;
+        summary[READERS_FIELD] = json!(self.social_readers().await?);
+        Ok(Some(summary))
+    }
+
+    /// A device with no social cursor starts from the owner's latest snapshot when it carries likes and comments:
+    /// what it says needs no member key that may be gone by now. Returns the message it covers through, `0` without.
+    async fn social_from_owner_snapshot(
+        &self,
+        shared: &SharedSpaceSync,
+        context: &VaultContext,
+    ) -> Result<i64, DomainError> {
+        let Some(social) = Self::social_of(shared) else {
+            return Ok(0);
+        };
+        let Some(text) = self.transport.read_header_text(&context.layout).await? else {
+            return Ok(0);
+        };
+        let Some(header) = self.accepted_header(shared, context, &text, false).await? else {
+            return Ok(0);
+        };
+        let Some(pointer) = header.snapshot.clone() else {
+            return Ok(0);
+        };
+        let opened = async {
+            let envelope = self.shared_snapshot_document(context, &pointer).await?;
+            self.open_shared_snapshot(shared, context, &header, &pointer, &envelope)
+                .await
+        }
+        .await;
+        let opened = match opened {
+            Ok(opened) => opened,
+            // Unusable here: the documents themselves are read instead.
+            Err(error) => {
+                tracing::warn!(
+                    "Could not read likes and comments from the space snapshot ({})",
+                    error.code
+                );
+                return Ok(0);
+            }
+        };
+        let Some(summary) = opened.social.as_ref() else {
+            return Ok(0);
+        };
+        let taken = social.import(&context.space_id, summary).await?;
+        let readers: Vec<i64> = summary
+            .get(READERS_FIELD)
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(Value::as_i64).collect())
+            .unwrap_or_default();
+        self.add_readers(&readers).await?;
+        tracing::info!("Took {} likes and comments from the space snapshot", taken);
+        Ok(pointer.covers_through_message_id)
+    }
+
     /// Post this device's likes and comments that wait in the outbox, at most [`MAX_SOCIAL_OPS`] per document.
     /// Returns the ops posted.
     pub(super) async fn post_social(&self, context: &VaultContext) -> Result<i64, DomainError> {
@@ -173,11 +357,13 @@ impl SyncEngine {
             return Ok(0);
         };
         let mut posted = 0;
+        let mut announce = self.state.get_value(SPACE_SOCIAL_ANNOUNCED).await?.is_none();
         loop {
             let pending = social.pending(&context.space_id, MAX_SOCIAL_OPS).await?;
-            if pending.is_empty() {
+            if pending.is_empty() && !announce {
                 return Ok(posted);
             }
+            announce = false;
             let context = self.latest_shared_context(shared, context).await?;
             let mut take = pending.len();
             let envelope = loop {
@@ -212,6 +398,7 @@ impl SyncEngine {
             self.runtime.lock().last_post_at = self.now_monotonic();
             // Only after Telegram confirmed it; a crash before this posts the same ops again, which changes nothing.
             social.remove_pending(&seqs).await?;
+            self.values.set_int(SPACE_SOCIAL_ANNOUNCED, 1).await?;
             posted += seqs.len() as i64;
         }
     }

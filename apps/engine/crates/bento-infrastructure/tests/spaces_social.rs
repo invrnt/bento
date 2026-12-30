@@ -119,8 +119,18 @@ async fn likes_and_comments_reach_everyone_in_channel_order() {
         assert_eq!(comments[0].author_user_id, CARLOS);
         assert!(device.shared.social.pending(&space, 10).await.unwrap().is_empty());
     }
-    // Their own documents, nothing in the batches.
-    assert_eq!(social_documents(&ana, &space).await, 2);
+    // Their own documents, nothing in the batches: the two with ops, and one from each person saying they read them.
+    assert_eq!(social_documents(&ana, &space).await, 2 + 3);
+    let mut everyone = vec![ANA, CARLOS, BETO];
+    everyone.sort_unstable();
+    for device in [&ana, &carlos, &beto] {
+        assert_eq!(
+            device.engine(&space).social_readers().await.unwrap(),
+            everyone,
+            "{}",
+            device.name
+        );
+    }
 }
 
 #[tokio::test]
@@ -249,4 +259,109 @@ async fn a_forged_edit_of_someone_elses_comment_is_refused_everywhere() {
 fn space_of(conn: &rusqlite::Connection) -> String {
     conn.query_row("SELECT id FROM spaces WHERE kind = 'shared'", [], |row| row.get(0))
         .unwrap()
+}
+
+async fn wipe_social(device: &Device, space_id: &str) {
+    device
+        .db
+        .with_conn(|conn| {
+            conn.execute_batch("DELETE FROM space_comments; DELETE FROM space_likes;")?;
+            Ok(())
+        })
+        .unwrap();
+    device.state(space_id).delete_value(SPACE_SOCIAL_CURSOR).await.unwrap();
+}
+
+#[tokio::test]
+async fn what_a_removed_member_said_stays_for_a_device_that_catches_up_later() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let (ana, carlos, beto, space) = family(&world).await;
+    let comment = SocialOp::Comment {
+        comment_id: comment_id(&[6u8; 16]),
+        asset_id: PHOTO.into(),
+        text: "Me voy, pero qué foto".into(),
+        hlc: hlc(&carlos),
+    };
+    assert!(record(&carlos, &ana, &space, comment).await);
+    settle(&[&ana, &carlos, &beto]).await;
+    assert!(ana.spaces().remove_member(&space, CARLOS).await.unwrap());
+    settle(&[&ana, &beto]).await;
+    assert!(!beto.members(&space).await.contains(&CARLOS));
+
+    wipe_social(&beto, &space).await;
+    beto.cycle().await;
+    assert_eq!(texts(&beto, &space).await, vec![Some("Me voy, pero qué foto".into())]);
+}
+
+#[tokio::test]
+async fn a_newcomer_gets_what_was_said_before_they_joined() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    admit(&ana, &carlos, &space).await;
+    ana.add_asset(&space, PHOTO).await;
+    settle(&[&ana, &carlos]).await;
+    let comment = SocialOp::Comment {
+        comment_id: comment_id(&[7u8; 16]),
+        asset_id: PHOTO.into(),
+        text: "Para cuando llegue Beto".into(),
+        hlc: hlc(&carlos),
+    };
+    assert!(record(&carlos, &ana, &space, comment).await);
+    let liked = SocialOp::Like {
+        asset_id: PHOTO.into(),
+        on: true,
+        hlc: hlc(&carlos),
+    };
+    assert!(record(&carlos, &ana, &space, liked).await);
+    settle(&[&ana, &carlos]).await;
+    // The owner's snapshot carries them from now on.
+    ana.engine(&space).request_snapshot().await.unwrap();
+    settle(&[&ana, &carlos]).await;
+    // The documents go from the channel (the organizer may delete any): only the snapshot can tell the newcomer.
+    let layout = ana.context(&space).await.layout;
+    let transport = &ana.runtime.transport;
+    let refs = transport.list_sync_messages(&layout, 0, 1_000).await.unwrap();
+    let social: Vec<i64> = refs
+        .iter()
+        .filter(|message| message.kind == SyncMessageKind::Social)
+        .map(|message| message.message_id)
+        .collect();
+    assert!(!social.is_empty());
+    transport.delete_sync_messages(&layout, &social).await.unwrap();
+    assert_eq!(social_documents(&ana, &space).await, 0);
+
+    let beto = world.person("beto", BETO).await;
+    admit(&ana, &beto, &space).await;
+    settle(&[&ana, &beto]).await;
+    assert_eq!(texts(&beto, &space).await, vec![Some("Para cuando llegue Beto".into())]);
+    assert_eq!(likes(&beto, &space).await, vec![CARLOS]);
+    let mut readers = beto.engine(&space).social_readers().await.unwrap();
+    readers.sort_unstable();
+    assert!(readers.contains(&ANA) && readers.contains(&CARLOS), "{readers:?}");
+}
+
+#[tokio::test]
+async fn comments_past_the_daily_limit_are_dropped_by_everyone_else() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let (ana, carlos, beto, space) = family(&world).await;
+    for index in 0..301u32 {
+        let mut random = [0u8; 16];
+        random[..4].copy_from_slice(&index.to_be_bytes());
+        let comment = SocialOp::Comment {
+            comment_id: comment_id(&random),
+            asset_id: PHOTO.into(),
+            text: format!("spam {index}"),
+            hlc: hlc(&carlos),
+        };
+        assert!(record(&carlos, &ana, &space, comment).await);
+    }
+    settle(&[&carlos, &ana, &beto]).await;
+    for device in [&ana, &beto] {
+        assert_eq!(texts(device, &space).await.len(), 300, "{}", device.name);
+    }
 }
