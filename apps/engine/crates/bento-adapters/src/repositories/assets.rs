@@ -670,6 +670,13 @@ fn filter_sql(spec: &TimelineFilterSpec) -> (String, Vec<String>, Vec<Value>) {
             );
             params.push(Value::Text(value));
         }
+        // The latest grouping (`face_groups`): the People routes regroup before they answer.
+        TimelineFilter::Person => {
+            conditions.push(
+                "assets.id IN (SELECT face_groups.asset_id FROM face_groups WHERE face_groups.group_id = ?)".into(),
+            );
+            params.push(Value::Text(value));
+        }
         TimelineFilter::All => {}
     }
     (format!("assets{hint}{joins}"), conditions, params)

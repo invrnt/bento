@@ -15,6 +15,10 @@
 //! format as `states`, key omitted when there are none): every release before shared spaces rejects a whole snapshot
 //! whose `states` name an entity it does not know, and ignores top-level keys it does not know. An item of
 //! `secret_states` this release cannot read is dropped alone.
+//!
+//! Entities added in 0.9 (`person`, see `NEW_IN_0_9`) travel the same way in `"later_states"` and `"later_purged"`,
+//! which releases before 0.9 ignore. Since 0.9, items of `states` and `purged` that name an entity this release does
+//! not know are dropped alone instead of rejecting the snapshot.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +26,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
-use bento_domain::sync::{SyncEntity, hlc_within, synced_fields};
+use bento_domain::sync::{NEW_IN_0_9, SyncEntity, hlc_within, synced_fields};
 use bento_ports::spaces::is_secret_entity;
 use bento_ports::sync::{AttributionRow, EntityState, PurgedEntry};
 
@@ -76,12 +80,20 @@ fn state_items(states: &[EntityState]) -> Vec<Value> {
         .collect()
 }
 
+fn is_later(entity: &str) -> bool {
+    NEW_IN_0_9.iter().any(|later| later.as_str() == entity)
+}
+
 pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
-    let purged: Vec<Value> = input
-        .purged
+    let purged_item = |(entity, entity_id, hlc): &PurgedEntry| json!([entity, entity_id, hlc]);
+    let (later_purged, purged): (Vec<&PurgedEntry>, Vec<&PurgedEntry>) =
+        input.purged.iter().partition(|(entity, _, _)| is_later(entity));
+    let purged: Vec<Value> = purged.into_iter().map(purged_item).collect();
+    let (later_states, states): (Vec<EntityState>, Vec<EntityState>) = input
+        .states
         .iter()
-        .map(|(entity, entity_id, hlc)| json!([entity, entity_id, hlc]))
-        .collect();
+        .cloned()
+        .partition(|state| is_later(state.entity.as_str()));
     let mut payload = json!({
         "bento": SNAPSHOT_MARKER,
         "v": SNAPSHOT_VERSION,
@@ -90,9 +102,15 @@ pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
         "vault_id": input.vault_id,
         "covers_through_message_id": input.covers_through_message_id,
         "created_at": format_timestamp(input.created_at),
-        "states": state_items(input.states),
+        "states": state_items(&states),
         "purged": purged,
     });
+    if !later_states.is_empty() {
+        payload["later_states"] = Value::Array(state_items(&later_states));
+    }
+    if !later_purged.is_empty() {
+        payload["later_purged"] = Value::Array(later_purged.into_iter().map(purged_item).collect());
+    }
     if !input.secret_states.is_empty() {
         payload["secret_states"] = Value::Array(state_items(input.secret_states));
     }
@@ -142,13 +160,30 @@ pub fn parse_snapshot(payload: &Value) -> Result<ParsedSnapshot, DomainError> {
     parse_body(map).ok_or_else(invalid)
 }
 
+/// An item whose `entity` is a string this release does not know (a newer release's entity).
+fn names_unknown_entity(entity: Option<&Value>) -> bool {
+    entity
+        .and_then(Value::as_str)
+        .is_some_and(|entity| !entity.is_empty() && entity.parse::<SyncEntity>().is_err())
+}
+
+/// The items of an optional key, each kept only when this release can read it.
+fn optional_items<T>(map: &Map<String, Value>, key: &str, parse: fn(&Value) -> Option<T>) -> Vec<T> {
+    map.get(key)
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(parse).collect())
+        .unwrap_or_default()
+}
+
 fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
-    let states = map
+    let mut states = map
         .get("states")?
         .as_array()?
         .iter()
+        .filter(|item| !names_unknown_entity(item.get("entity")))
         .map(parse_state)
         .collect::<Option<Vec<_>>>()?;
+    states.extend(optional_items(map, "later_states", parse_state));
     let secret_states = map
         .get("secret_states")
         .and_then(Value::as_array)
@@ -160,12 +195,14 @@ fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
                 .collect()
         })
         .unwrap_or_default();
-    let purged = map
+    let mut purged = map
         .get("purged")?
         .as_array()?
         .iter()
+        .filter(|item| !names_unknown_entity(item.get(0)))
         .map(parse_purged)
         .collect::<Option<Vec<_>>>()?;
+    purged.extend(optional_items(map, "later_purged", parse_purged));
     let attribution = match map.get("attribution") {
         None | Some(Value::Null) => Vec::new(),
         Some(rows) => rows
@@ -309,6 +346,49 @@ mod tests {
                 .into_iter()
                 .collect(),
         }
+    }
+
+    #[test]
+    fn people_travel_under_keys_older_releases_ignore_and_unknown_entities_are_dropped_alone() {
+        let person = EntityState {
+            entity: SyncEntity::Person,
+            entity_id: "per_1".into(),
+            fields: serde_json::from_value(json!({"name": "Ana"})).unwrap(),
+            clocks: [("name".to_string(), "0001-000000-dev_a".to_string())]
+                .into_iter()
+                .collect(),
+        };
+        let states = vec![folder_state(), person.clone()];
+        let purged = vec![(
+            "person".to_string(),
+            "per_2".to_string(),
+            "0002-000000-dev_a".to_string(),
+        )];
+        let mut payload = snapshot_payload(&SnapshotPayloadInput {
+            snapshot_id: "s1",
+            device_id: "dev_a",
+            vault_id: "vlt_1",
+            covers_through_message_id: 9,
+            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            states: &states,
+            secret_states: &[],
+            purged: &purged,
+            attribution: &[],
+        });
+        assert_eq!(payload["states"].as_array().unwrap().len(), 1);
+        assert_eq!(payload["purged"], json!([]));
+        assert_eq!(payload["later_states"][0]["entity"], json!("person"));
+        assert_eq!(payload["later_purged"][0][0], json!("person"));
+        let parsed = parse_snapshot(&payload).unwrap();
+        assert_eq!(parsed.states, vec![folder_state(), person]);
+        assert_eq!(parsed.purged, purged);
+
+        payload["states"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"entity": "pet", "id": "pet_1", "fields": {}, "clocks": {}}));
+        payload["purged"] = json!([["pet", "pet_1", "0003-000000-dev_a"]]);
+        assert_eq!(parse_snapshot(&payload).unwrap().states.len(), 2);
     }
 
     #[test]

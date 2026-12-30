@@ -21,6 +21,12 @@ export function moveToSpace(spaceId: string): void {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/** The same page under another address (a renamed id), without a step in history. */
+export function replaceWith(href: string): void {
+  window.history.replaceState({}, "", currentSpaceHref(href));
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
 function push(href: string): void {
   if (`${window.location.pathname}${window.location.search}` === href) {
     return;

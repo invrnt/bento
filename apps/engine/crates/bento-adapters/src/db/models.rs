@@ -567,6 +567,19 @@ model! {
 }
 
 model! {
+    /// A person found in photos: the synced `person` entity (personal space only).
+    pub struct PersonModel in "people", primary_key ["id"] {
+        id: String,
+        name: Option<String>,
+        hidden: bool,
+        merged_into: Option<String>,
+        created_at: DateTime<Utc>,
+        updated_at: DateTime<Utc>,
+        deleted_at: Option<DateTime<Utc>>,
+    }
+}
+
+model! {
     pub struct AlbumAssetModel in "album_assets", primary_key ["album_id", "asset_id"] {
         album_id: String,
         asset_id: String,
@@ -1157,6 +1170,7 @@ pub fn primary_key_of(table: &str) -> Option<&'static [&'static str]> {
         AssetModel,
         AssetSourceModel,
         AlbumModel,
+        PersonModel,
         AlbumAssetModel,
         BlobRefModel,
         BlobPartModel,

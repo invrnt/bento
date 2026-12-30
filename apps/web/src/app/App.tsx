@@ -37,6 +37,8 @@ import { DocumentsRoute } from "../routes/documents";
 import { DriveRoute } from "../routes/drive";
 import { FavoritesRoute } from "../routes/favorites";
 import { JoinRoute } from "../routes/join";
+import { PeopleRoute } from "../routes/people";
+import { PersonRoute } from "../routes/peopleDetail";
 import { PhotosRoute } from "../routes/photos";
 import { PhotoDetailRoute } from "../routes/photosDetail";
 import { RoutePlaceholder } from "../routes/RoutePlaceholder";
@@ -407,6 +409,10 @@ function RouteContent({
       return <AlbumsRoute />;
     case "route.albumDetail.title":
       return <AlbumDetailRoute key={pathname} />;
+    case "route.people.title":
+      return <PeopleRoute />;
+    case "route.person.title":
+      return <PersonRoute key={pathname} />;
     case "route.favorites.title":
       return <FavoritesRoute />;
     case "route.drive.title":

@@ -130,6 +130,7 @@ The best path is three taps and zero typing.
 
 - **Álbumes:** 2-column grid of 4:3 covers with title and count; `Nuevo álbum` opens the photo picker over the library (multi-select grid of Bento photos) then a title field. Album detail = photo grid + `Añadir fotos`, `Renombrar`, `Cambiar portada`, `Eliminar álbum` (photos stay).
 - **Favoritos, Videos, Documentos:** filtered grids/lists with the same behaviors as Fotos/Archivos.
+- **Personas** (personal library only, `design/people.md`): round face crops with name or `Añadir nombre` and photo count; the analysis progress while desktop goes through the photos. A person's page is the photo grid (`person:<id>` filter) with `Cambiar nombre`, `Unir con…` and `Ocultar` in the overflow, and `No es {nombre}` for the selection, each with undo where the server can undo it. The phone never analyzes photos.
 - **Importado de Telegram:** imported items; `Importar de Telegram` opens the chat picker (Mensajes guardados first, then recent chats with avatars) → media grid with select all → import in background.
 - **Papelera:** items with "Se eliminará en 12 días", `Restaurar`, `Eliminar para siempre`, `Vaciar papelera` (confirmation with count and size).
 

@@ -76,7 +76,7 @@ export const BUNDLE_LLAMA_SERVER_ENV = "BENTO_BUNDLE_LLAMA_SERVER";
 export const ALLOWED_SIGNERS = "scripts/release/allowed_signers";
 // The Rust engine (`bento` CLI and `bento-sidecar`) for this machine.
 export const BUILD_ENGINE_SH = "scripts/build-engine.sh";
-// Optional runtime addons (OCR helper, llama-server) the base desktop and CLI download on demand.
+// Optional runtime addons (OCR helper, face analyzer, llama-server) the base desktop and CLI download on demand.
 export const BUILD_ADDONS_SH = "scripts/build-addons.sh";
 // The Rust workspace the Cargo SBOMs describe.
 export const ENGINE_MANIFEST = "apps/engine/Cargo.toml";
@@ -179,14 +179,20 @@ export function nodeTarget(hostName?: string): string {
 }
 
 /** Addon id -> archive file name, exactly as the addon manager's `addon_archive_name` builds it. */
-export function addonArchiveNames(hostName?: string): Record<"ocr" | "llama-server", string> {
+export type AddonId = "ocr" | "faces" | "llama-server";
+
+export function addonArchiveNames(hostName?: string): Record<AddonId, string> {
   const target = nodeTarget(hostName);
   const ext = target.startsWith("win32-") ? "zip" : "tar.gz";
-  return { ocr: `bento-ocr-${target}.${ext}`, "llama-server": `bento-llama-server-${target}.${ext}` };
+  return {
+    ocr: `bento-ocr-${target}.${ext}`,
+    faces: `bento-faces-${target}.${ext}`,
+    "llama-server": `bento-llama-server-${target}.${ext}`,
+  };
 }
 
 export function addonExecutable(addonId: string, windows?: boolean): string {
-  const base = addonId === "ocr" ? "bento-ocr" : "llama-server";
+  const base = addonId === "ocr" ? "bento-ocr" : addonId === "faces" ? "bento-faces" : "llama-server";
   return (windows ?? host.platform === "win32") ? `${base}.exe` : base;
 }
 
@@ -708,21 +714,21 @@ export class Build {
     return names;
   }
 
-  /** bento-ocr and llama-server archives for this host, downloaded on demand by the slim desktop and CLI. */
+  /** bento-ocr, bento-faces and llama-server archives for this host, downloaded on demand by the slim desktop and CLI. */
   cAddons(): string[] {
     const out = join(this.work, "addons");
     rmrf(out);
     const names = addonArchiveNames();
-    let addons: ("ocr" | "llama-server")[] = ["ocr", "llama-server"];
+    let addons: AddonId[] = ["ocr", "faces", "llama-server"];
     if (process.env[SKIP_LLAMA_SERVER_ENV] === "1") {
       if (this.o.release) {
         throw new StepError("addons", `${SKIP_LLAMA_SERVER_ENV}=1: a release needs the llama-server addon`);
       }
-      addons = ["ocr"];
+      addons = ["ocr", "faces"];
       this.report.notes.push(`llama-server addon skipped (${SKIP_LLAMA_SERVER_ENV}=1)`);
     }
     // One script on every platform (Git Bash on Windows): it builds, smoke-tests and archives each addon.
-    const only = addons.length === 2 ? "all" : (addons[0] as string);
+    const only = addons.length === 3 ? "all" : addons.join(",");
     this.runner.run("addons-build", ["bash", BUILD_ADDONS_SH, "--out", out, "--only", only], { timeout: 10800 });
     const files: string[] = [];
     for (const addon of addons) {

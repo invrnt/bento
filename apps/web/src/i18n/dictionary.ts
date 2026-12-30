@@ -15,6 +15,7 @@ import { enMenusDrive } from "./en/menusDrive";
 import { enMenusLists } from "./en/menusLists";
 import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
+import { enPeople } from "./en/people";
 import { enPhotoEditor } from "./en/photoEditor";
 import { enPhotos } from "./en/photos";
 import { enShortcuts } from "./en/shortcuts";
@@ -45,6 +46,7 @@ import { esMenusDrive } from "./es/menusDrive";
 import { esMenusLists } from "./es/menusLists";
 import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
+import { esPeople } from "./es/people";
 import { esPhotoEditor } from "./es/photoEditor";
 import { esPhotos } from "./es/photos";
 import { esShortcuts } from "./es/shortcuts";
@@ -669,6 +671,7 @@ export const es = {
   ...esEveryday,
   ...esPhotos,
   ...esCleanup,
+  ...esPeople,
   ...esMenusDrive,
   ...esMenusPhotos,
   ...esMenusAlbums,
@@ -707,6 +710,7 @@ export const en: Record<MessageKey, string> = {
   ...enEveryday,
   ...enPhotos,
   ...enCleanup,
+  ...enPeople,
   ...enMenusDrive,
   ...enMenusPhotos,
   ...enMenusAlbums,

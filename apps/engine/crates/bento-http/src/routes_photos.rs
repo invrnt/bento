@@ -286,7 +286,7 @@ fn error(headers: &HeaderMap) -> impl FnOnce(&DomainError) -> Response + '_ {
 }
 
 /// Newest first by local capture time, grouped by local day. `filter`: `all` (default), `favorites`, `videos`,
-/// `screenshots`, `motion`, `album:<id>`, `device:<id>`. Keep the same `filter` across a cursor's pages; adjacent
+/// `screenshots`, `motion`, `album:<id>`, `device:<id>`, `person:<id>`. Keep the same `filter` across a cursor's pages; adjacent
 /// groups of consecutive pages may share a day.
 async fn photos_timeline(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
     let params: TimelineParams = match parse_query(&uri) {

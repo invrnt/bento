@@ -156,7 +156,7 @@ pub fn job_class(job: &Job, is_video: bool) -> JobClass {
         },
         JobType::SpaceTransfer if is_video => JobClass::VideoUpload,
         JobType::SpaceTransfer => JobClass::OriginalUpload,
-        JobType::Ocr | JobType::Embedding => JobClass::Indexing,
+        JobType::Ocr | JobType::Embedding | JobType::Faces => JobClass::Indexing,
         JobType::BackupUpload => JobClass::BulkLocal,
         JobType::VideoPlayback => JobClass::Transcode,
         _ => JobClass::Other,

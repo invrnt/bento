@@ -90,6 +90,8 @@ class SelectionHandlers(
     val setCover: (() -> Unit)? = null,
     /** Fotos: `Editar fecha y hora` for the selection (overflow). */
     val editDate: (() -> Unit)? = null,
+    /** An action of the screen itself (a person's page: `No es {nombre}`), first in the overflow. */
+    val pageAction: FloatingAction? = null,
     /** Empties the selection once a transfer to another space is under way. */
     val clear: () -> Unit = {}
 )
@@ -135,6 +137,7 @@ fun selectionActions(
     )
     val transfers = LocalSpaceSlots.current.transferActions
     val overflow = buildList {
+        handlers.pageAction?.let(::add)
         handlers.removeFromAlbum?.let {
             add(FloatingAction(BentoIcons.X, stringResource(StringsR.string.collections_album_remove), it))
         }

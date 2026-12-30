@@ -610,6 +610,21 @@
       "name": "Redo2",
       "lucide": "redo-2",
       "use": "Editor de fotos: rehacer"
+    },
+    {
+      "name": "ScanFace",
+      "lucide": "scan-face",
+      "use": "Personas"
+    },
+    {
+      "name": "UserX",
+      "lucide": "user-x",
+      "use": "No es esta persona"
+    },
+    {
+      "name": "Combine",
+      "lucide": "combine",
+      "use": "Unir personas"
     }
   ]
 }

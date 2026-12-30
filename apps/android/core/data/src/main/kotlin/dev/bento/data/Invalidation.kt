@@ -39,7 +39,10 @@ enum class Topic {
     ACCOUNT,
 
     /** Shared spaces: the list, its people, invites and joins ([SpacesRepository]). */
-    SPACES
+    SPACES,
+
+    /** People (faces found by desktop, names and corrections) ([PeopleRepository]). */
+    PEOPLE
 }
 
 /**
@@ -131,12 +134,20 @@ const val TIMELINE_WINDOW_MS = 2_000L
 
 /**
  * What each `/api/events` topic feeds (api/android-endpoints.md §11 Events): `library` → Drive, Photos (added/removed
- * and in-place changes alike), albums, search;
+ * and in-place changes alike), albums, search, People;
  * `jobs` → jobs, Activity, backup status; `imports` → import progress (Activity); `sync` → sync status, vault, devices;
  * `spaces` → the space list, people, invites and joins, and Activity (requests and ended spaces show there too).
  */
 internal val EVENT_TOPICS: Map<String, Set<Topic>> = mapOf(
-    "library" to setOf(Topic.TIMELINE, Topic.TIMELINE_CONTENT, Topic.DRIVE, Topic.SEARCH, Topic.ALBUMS, Topic.TRASH),
+    "library" to setOf(
+        Topic.TIMELINE,
+        Topic.TIMELINE_CONTENT,
+        Topic.DRIVE,
+        Topic.SEARCH,
+        Topic.ALBUMS,
+        Topic.TRASH,
+        Topic.PEOPLE
+    ),
     "jobs" to setOf(Topic.ACTIVITY, Topic.SETTINGS),
     "imports" to setOf(Topic.ACTIVITY),
     "sync" to setOf(Topic.ACTIVITY, Topic.DEVICES, Topic.ACCOUNT),

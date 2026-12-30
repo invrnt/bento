@@ -79,27 +79,27 @@ function runnerFiles(version: string): Record<string, [string, string[], string[
     "release-addons-linux-x64": [
       "linux-x64",
       ["addons@linux-x64"],
-      ["bento-ocr-linux-x64.tar.gz", "bento-llama-server-linux-x64.tar.gz"],
+      ["bento-ocr-linux-x64.tar.gz", "bento-faces-linux-x64.tar.gz", "bento-llama-server-linux-x64.tar.gz"],
     ],
     "release-addons-linux-arm64": [
       "linux-arm64",
       ["addons@linux-arm64"],
-      ["bento-ocr-linux-arm64.tar.gz", "bento-llama-server-linux-arm64.tar.gz"],
+      ["bento-ocr-linux-arm64.tar.gz", "bento-faces-linux-arm64.tar.gz", "bento-llama-server-linux-arm64.tar.gz"],
     ],
     "release-addons-windows-x64": [
       "windows-x64",
       ["addons@windows-x64"],
-      ["bento-ocr-win32-x64.zip", "bento-llama-server-win32-x64.zip"],
+      ["bento-ocr-win32-x64.zip", "bento-faces-win32-x64.zip", "bento-llama-server-win32-x64.zip"],
     ],
     "release-addons-macos-x64": [
       "macos-x64",
       ["addons@macos-x64"],
-      ["bento-ocr-darwin-x64.tar.gz", "bento-llama-server-darwin-x64.tar.gz"],
+      ["bento-ocr-darwin-x64.tar.gz", "bento-faces-darwin-x64.tar.gz", "bento-llama-server-darwin-x64.tar.gz"],
     ],
     "release-addons-macos-arm64": [
       "macos-arm64",
       ["addons@macos-arm64"],
-      ["bento-ocr-darwin-arm64.tar.gz", "bento-llama-server-darwin-arm64.tar.gz"],
+      ["bento-ocr-darwin-arm64.tar.gz", "bento-faces-darwin-arm64.tar.gz", "bento-llama-server-darwin-arm64.tar.gz"],
     ],
     "release-sbom": [
       "linux-x64",

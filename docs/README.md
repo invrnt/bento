@@ -31,13 +31,14 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
 ## Design and architecture
 
 - [`architecture/`](architecture/): system overview, repo structure, boundaries and layers, Telegram-first vault and sync, thumbnails and encrypted thumbnail packs ([`thumbnails.md`](architecture/thumbnails.md)), API integration, routing, state, styling, i18n and accessibility, performance and security, and the desktop, Android and CLI runtimes.
-- [`api/`](api/): HTTP and wire contracts: endpoint map, error model, jobs and events, uploads, search and smart search, pairing relay, photo backup, peer indexing, and the Android, CLI and Telegram-first endpoints.
+- [`api/`](api/): HTTP and wire contracts: endpoint map, error model, jobs and events, uploads, search and smart search, pairing relay, photo backup, peer indexing, People, and the Android, CLI and Telegram-first endpoints.
 - [`product/`](product/): behavior specs for each product area: drive, photos, upload, search, indexing and media, jobs, storage and Telegram, settings, recovery and security, Android and CLI.
 - [`design-system/`](design-system/): the brand book, tokens, primitives, motion and interaction rules, and the Android design system.
 - [`design/`](design/): feature design documents, with their decisions and trade-offs:
   - [`smart-search.md`](design/smart-search.md): on-device OCR and semantic search.
   - [`photo-backup.md`](design/photo-backup.md): automatic photo and video backup.
   - [`photo-editor.md`](design/photo-editor.md): crop, rotate, markup and redaction, saved as a copy.
+  - [`people.md`](design/people.md): on-device face grouping, naming and corrections (Personas); contract in [`api/people-contract.md`](api/people-contract.md).
   - [`telegram-first.md`](design/telegram-first.md): Telegram as the encrypted store and replication log.
   - [`shared-spaces.md`](design/shared-spaces.md): shared spaces (the family cloud): design, decisions and program plan. On by default; contracts in [`architecture/shared-spaces.md`](architecture/shared-spaces.md) and [`api/shared-spaces-contract.md`](api/shared-spaces-contract.md), screens in [`product/shared-spaces.md`](product/shared-spaces.md).
   - [`android.md`](design/android.md): the Android app and its embedded backend.

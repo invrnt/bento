@@ -365,17 +365,19 @@ describe("addons inventory", () => {
     const source = readFileSync(join(REPO, "apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs"), "utf8");
     expect(source).toContain('format!("{prefix}-{os_name}-{arch_name}.{ext}")');
     expect(source).toContain('let ext = if os_name == "win32" { "zip" } else { "tar.gz" };');
-    expect(source).toContain('let base = if addon_id == "ocr" { "bento-ocr" } else { "llama-server" };');
+    expect(source).toContain('"faces" => "bento-faces",');
     const node: Record<string, string> = { linux: "linux", macos: "darwin", windows: "win32" };
     for (const hostName of Object.keys(HOSTS)) {
       const [system, arch] = hostName.split("-") as [string, string];
       const names = build.addonArchiveNames(hostName);
       const ext = system === "windows" ? "zip" : "tar.gz";
       expect(names.ocr).toBe(`bento-ocr-${node[system]}-${arch}.${ext}`);
+      expect(names.faces).toBe(`bento-faces-${node[system]}-${arch}.${ext}`);
       expect(names["llama-server"]).toBe(`bento-llama-server-${node[system]}-${arch}.${ext}`);
       for (const name of Object.values(names)) expect(inventory.classify(name, V)?.id).toBe(`addons-${hostName}`);
       const windows = system === "windows";
       expect(build.addonExecutable("ocr", windows)).toBe(windows ? "bento-ocr.exe" : "bento-ocr");
+      expect(build.addonExecutable("faces", windows)).toBe(windows ? "bento-faces.exe" : "bento-faces");
       expect(build.addonExecutable("llama-server", windows)).toBe(windows ? "llama-server.exe" : "llama-server");
     }
   });
@@ -384,9 +386,13 @@ describe("addons inventory", () => {
     const ids = new Set(inventory.targets(inventory.PRODUCT).map((target) => target.id));
     for (const hostName of Object.keys(HOSTS)) expect(ids.has(`addons-${hostName}`)).toBe(true);
     const missing = inventory.missing(["bento-ocr-linux-x64.tar.gz"], inventory.PRODUCT, V);
-    expect(missing["addons-linux-x64"]).toEqual(["^bento-llama-server-linux-x64\\.tar\\.gz$"]);
+    expect(missing["addons-linux-x64"]).toEqual([
+      "^bento-faces-linux-x64\\.tar\\.gz$",
+      "^bento-llama-server-linux-x64\\.tar\\.gz$",
+    ]);
     expect(missing["addons-windows-x64"]).toEqual([
       "^bento-ocr-win32-x64\\.zip$",
+      "^bento-faces-win32-x64\\.zip$",
       "^bento-llama-server-win32-x64\\.zip$",
     ]);
     for (const name of ["bento-ocr-macos-arm64.tar.gz", "bento-ocr-win32-x64.tar.gz", "bento-ocr-linux-x64.zip"]) {
@@ -461,9 +467,9 @@ class FakeAddonsRunner implements StepRunner {
     const only = command[command.indexOf("--only") + 1] as string;
     mkdirSync(out, { recursive: true });
     for (const [addon, name] of Object.entries(this.names)) {
-      if (only !== "all" && only !== addon) continue;
+      if (only !== "all" && !only.split(",").includes(addon)) continue;
       const staging = join(out, `stage-${addon}`, "bundle");
-      write(staging, [this.withExecutables ? (addon === "ocr" ? "bento-ocr" : "llama-server") : "README"]);
+      write(staging, [this.withExecutables ? build.addonExecutable(addon, false) : "README"]);
       writeTarGz(staging, join(out, name), "bundle");
     }
     return out;
@@ -508,8 +514,8 @@ describe.skipIf(process.platform === "win32")("addons component", () => {
     const runner = new FakeAddonsRunner(t.path("logs"), names);
     const b = buildObject(runner);
     process.env[build.SKIP_LLAMA_SERVER_ENV] = "1";
-    expect(b.cAddons()).toEqual([names.ocr]);
-    expect(runner.calls[0]?.[1].at(-1)).toBe("ocr");
+    expect(b.cAddons()).toEqual([names.ocr, names.faces]);
+    expect(runner.calls[0]?.[1].at(-1)).toBe("ocr,faces");
     expect(b.report.notes.some((note) => note.includes("llama-server addon skipped"))).toBe(true);
     throwsType(() => buildObject(runner, true).cAddons(), StepError);
   });

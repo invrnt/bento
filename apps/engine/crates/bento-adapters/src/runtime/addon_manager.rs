@@ -23,9 +23,11 @@ use crate::runtime::llama_server_process::{
 
 const LOGGER: &str = "bento.runtime.addons";
 
-pub const VALID_ADDONS: [&str; 2] = ["ocr", "llama-server"];
+pub const VALID_ADDONS: [&str; 3] = ["ocr", "llama-server", "faces"];
 pub const ADDONS_BASE_URL_ENV: &str = "BENTO_ADDONS_BASE_URL";
 pub const OCR_BINARY_PATH_ENV: &str = "BENTO_OCR_BINARY_PATH";
+/// Overrides the `bento-faces` executable (development and tests).
+pub const FACES_BINARY_PATH_ENV: &str = "BENTO_FACES_BINARY_PATH";
 pub const DEFAULT_RELEASE_BASE_URL: &str = "https://github.com/invrnt/bento/releases/latest/download";
 const CHUNK_BYTES: usize = 256 * 1024;
 /// 1 GiB: refuse anything larger to avoid filling the disk.
@@ -149,7 +151,11 @@ pub fn host_platform_id() -> (String, String) {
 
 pub fn addon_executable_name(addon_id: &str, windows: Option<bool>) -> String {
     let is_win = windows.unwrap_or(cfg!(windows));
-    let base = if addon_id == "ocr" { "bento-ocr" } else { "llama-server" };
+    let base = match addon_id {
+        "ocr" => "bento-ocr",
+        "faces" => "bento-faces",
+        _ => "llama-server",
+    };
     if is_win {
         format!("{base}.exe")
     } else {
@@ -162,10 +168,10 @@ pub fn addon_archive_name(addon_id: &str, system: Option<&str>, arch: Option<&st
     let os_name = system.map(str::to_string).unwrap_or(os_name);
     let arch_name = arch.map(str::to_string).unwrap_or(arch_name);
     let ext = if os_name == "win32" { "zip" } else { "tar.gz" };
-    let prefix = if addon_id == "ocr" {
-        "bento-ocr"
-    } else {
-        "bento-llama-server"
+    let prefix = match addon_id {
+        "ocr" => "bento-ocr",
+        "faces" => "bento-faces",
+        _ => "bento-llama-server",
     };
     format!("{prefix}-{os_name}-{arch_name}.{ext}")
 }
@@ -193,6 +199,23 @@ pub fn resolve_ocr_binary(data_dir: Option<&Path>, environ: Option<&HashMap<Stri
         }
     }
     data_dir.and_then(|dir| downloaded_addon_binary(dir, "ocr", None))
+}
+
+/// The `bento-faces` helper: [`FACES_BINARY_PATH_ENV`] when it names an executable, else the installed addon.
+pub fn resolve_faces_binary(data_dir: Option<&Path>, environ: Option<&HashMap<String, String>>) -> Option<PathBuf> {
+    let override_path = match environ {
+        Some(map) => map.get(FACES_BINARY_PATH_ENV).cloned(),
+        None => std::env::var(FACES_BINARY_PATH_ENV).ok(),
+    }
+    .unwrap_or_default();
+    let override_path = override_path.trim();
+    if !override_path.is_empty() {
+        let path = expand_user(Path::new(override_path));
+        if path.is_file() && (is_executable(&path) || cfg!(windows)) {
+            return Some(path);
+        }
+    }
+    data_dir.and_then(|dir| downloaded_addon_binary(dir, "faces", None))
 }
 
 /// The engine has no in-process OCR runtime, so OCR always
@@ -780,6 +803,9 @@ impl RuntimeAddonManager {
                     },
                 )
                 .map(|found| ready("bundled", Some(&found)))
+            }
+            "faces" => {
+                resolve_faces_binary(Some(&self.data_dir), None).map(|binary| ready("downloaded", Some(&binary)))
             }
             _ => None,
         }

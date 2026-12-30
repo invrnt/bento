@@ -1,4 +1,5 @@
-import { FileText, FolderClosed, Heart, Images, Settings2, SquareLibrary, Trash2 } from "lucide-react";
+import { FileText, FolderClosed, Heart, Images, ScanFace, Settings2, SquareLibrary, Trash2 } from "lucide-react";
+import { personalSpaceId } from "../api/spaces";
 import type { SidebarItem } from "../components/Sidebar";
 import type { MessageKey } from "../i18n/dictionary";
 import { t } from "../i18n/dictionary";
@@ -7,6 +8,8 @@ import { isDevicePath, spaceHref, splitSpacePath } from "../lib/spacePath";
 export type RouteDefinition = {
   bodyKey: MessageKey;
   pattern: RegExp;
+  /** Only in the personal library (People: `/people` in a shared space is its members). */
+  personalOnly?: true;
   /** Only inside a shared space (`/spaces/<id>/…`). */
   sharedOnly?: true;
   titleKey: MessageKey;
@@ -15,6 +18,7 @@ export type RouteDefinition = {
 export const navItems: SidebarItem[] = [
   { group: t("nav.group.library"), href: "/photos", icon: Images, label: t("nav.photos") },
   { group: t("nav.group.library"), href: "/albums", icon: SquareLibrary, label: t("nav.albums") },
+  { group: t("nav.group.library"), href: "/people", icon: ScanFace, label: t("nav.people") },
   { group: t("nav.group.library"), href: "/favorites", icon: Heart, label: t("nav.favorites") },
   { group: t("nav.group.files"), href: "/drive", icon: FolderClosed, label: t("nav.drive") },
   { group: t("nav.group.files"), href: "/documents", icon: FileText, label: t("nav.documents") },
@@ -22,9 +26,14 @@ export const navItems: SidebarItem[] = [
   { group: t("nav.group.system"), href: "/settings", icon: Settings2, label: t("nav.settings") },
 ];
 
-/** The sidebar of a space: the library's links stay in it. */
+/** Links of the personal library only. */
+const personalHrefs = new Set(["/people"]);
+
+/** The sidebar of a space: the library's links stay in it (People is of the personal library). */
 export function navItemsFor(spaceId: string): SidebarItem[] {
-  return navItems.map((item) => ({ ...item, href: spaceHref(item.href, spaceId) }));
+  return navItems
+    .filter((item) => spaceId === personalSpaceId || !personalHrefs.has(item.href))
+    .map((item) => ({ ...item, href: spaceHref(item.href, spaceId) }));
 }
 
 export const routeDefinitions: RouteDefinition[] = [
@@ -46,6 +55,8 @@ export const routeDefinitions: RouteDefinition[] = [
   { bodyKey: "route.settings.body", pattern: /^\/settings(?:\/[a-z-]+)?\/?$/, titleKey: "route.settings.title" },
   { bodyKey: "route.join.body", pattern: /^\/join\/?$/, titleKey: "route.join.title" },
   { bodyKey: "route.invite.body", pattern: /^\/invite\/?$/, titleKey: "route.invite.title" },
+  { bodyKey: "route.people.body", pattern: /^\/people\/?$/, personalOnly: true, titleKey: "route.people.title" },
+  { bodyKey: "route.person.body", pattern: /^\/people\/[^/]+\/?$/, personalOnly: true, titleKey: "route.person.title" },
   {
     bodyKey: "route.spacePeople.body",
     pattern: /^\/people\/?$/,
@@ -103,7 +114,8 @@ export function resolveRoute(pathname: string): RouteDefinition {
   const place = splitSpacePath(pathname);
   const shared = place.pathname !== pathname;
   return (
-    routeDefinitions.find((route) => route.pattern.test(place.pathname) && (shared || !route.sharedOnly)) ??
-    notFoundRoute
+    routeDefinitions.find(
+      (route) => route.pattern.test(place.pathname) && (shared ? !route.personalOnly : !route.sharedOnly),
+    ) ?? notFoundRoute
   );
 }
