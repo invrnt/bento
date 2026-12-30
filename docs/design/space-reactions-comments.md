@@ -1,7 +1,9 @@
 # Likes and comments in shared spaces
 
-Status (2026-12-30): steps 1, 1b and 2 of the [program](#program) (engine protocol and routes) are built; nothing
-reaches a screen yet. Decision D-S2 was taken as recommended (author and organizer delete). It extends the shared spaces protocol
+Status (2026-12-30): steps 1, 1b and 2 of the [program](#program) (engine protocol and routes) are built, and step 3
+has the viewer on web, desktop and Android. `Me gusta` is a thumbs up, because the heart is already Favoritos (this
+replaces the heart of D-S1 until the maintainer says otherwise). Decision D-S2 was taken as recommended (author and
+organizer delete). It extends the shared spaces protocol
 ([architecture](../architecture/shared-spaces.md), [contract](../api/shared-spaces-contract.md),
 [design](shared-spaces.md)); everything not restated here stays as it is.
 
@@ -144,10 +146,10 @@ of the same person, and between an author and the organizer on one comment:
 
 ## Screens (summary; copy and layout go in `product/shared-spaces.md` when built)
 
-- **Viewer** (web, desktop, Android): a heart and a speech bubble under the photo, with counts. The heart fills when you
-  like it; a long press or hover shows who did. The bubble opens the comments next to the photo on wide screens and as a
+- **Viewer** (web, desktop, Android): a thumbs up and a speech bubble under the photo, with counts. It fills when you
+  like it; the comments panel says who did. The bubble opens the comments next to the photo on wide screens and as a
   sheet on the phone, with the field to write at the bottom.
-- **Grid**: a small heart with the count on items with likes, only in shared spaces, and only when the setting
+- **Grid**: a small thumbs up with the count on items with likes, only in shared spaces, and only when the setting
   `Mostrar me gusta en la cuadrícula` is on (off by default, to keep the grid calm).
 - **Who can delete**: the menu of a comment shows "Editar" and "Eliminar" to its author, "Eliminar" to the organizer.
 
@@ -198,6 +200,7 @@ Each step keeps `main` green and releasable.
    `PATCH/DELETE /spaces/{id}/comments/{comment_id}` ([contract](../api/shared-spaces-contract.md#7b-likes-and-comments)),
    OpenAPI with its Android and web copies, and the daily limits checked on the sending device too (`429
    space_social_limit`). Still open, with the clients: counts in item listings and a `social` event topic.
-3. **Clients**: viewer and sheet on web/desktop and Android, grid badge, notifications, Novedades line.
+3. **Clients**: viewer and sheet on web/desktop and Android (built: `features/spaces/social` on the web,
+   `ViewerSocial.kt` on Android); still open: grid badge, notifications, Novedades line.
 4. **Gate**: the multi-process e2e on the fake cloud with three people (one of them on a build without social support),
    then a pass on real Telegram together with the one shared spaces still owe (Stage 40).

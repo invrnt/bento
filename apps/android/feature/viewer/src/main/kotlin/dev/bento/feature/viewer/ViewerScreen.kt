@@ -50,6 +50,7 @@ fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: A
     val message by vm.message.collectAsStateWithLifecycle()
     val undo by vm.undo.collectAsStateWithLifecycle()
     val rotations by vm.rotations.collectAsStateWithLifecycle()
+    val social by vm.social.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]
     val snackbar = remember { BentoSnackbarHostState() }
     val context = LocalContext.current
@@ -97,7 +98,14 @@ fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: A
                     onRotate = vm::rotate,
                     editor = PhotoEditorHooks(load = vm::loadForEditing, save = vm::saveEditedCopy)
                 ),
-                motion = MotionHooks(player = { vm.motionPlayer }, play = vm::playMotion, stop = vm::stopMotion)
+                motion = MotionHooks(player = { vm.motionPlayer }, play = vm::playMotion, stop = vm::stopMotion),
+                social = ViewerSocial(
+                    ui = social,
+                    onLike = vm::toggleLike,
+                    onAdd = vm::addComment,
+                    onEdit = vm::editComment,
+                    onDelete = vm::deleteComment
+                )
             )
         }
     }
@@ -165,7 +173,8 @@ fun ViewerContent(
     modifier: Modifier = Modifier,
     initialChrome: ViewerChrome = ViewerChrome(),
     edits: ViewerEdits = ViewerEdits(),
-    motion: MotionHooks? = null
+    motion: MotionHooks? = null,
+    social: ViewerSocial? = null
 ) {
     val state = remember { ViewerScreenState(initialChrome) }
     val scope = rememberCoroutineScope()
@@ -243,7 +252,8 @@ fun ViewerContent(
                 motionAsset != null,
                 onOffline,
                 edits.onRotate,
-                onEdit = edits.editor?.let { { asset: AssetResponse -> state.editing = asset } }
+                onEdit = edits.editor?.let { { asset: AssetResponse -> state.editing = asset } },
+                social = social
             )
         )
         EditorOverlay(state, edits.editor)

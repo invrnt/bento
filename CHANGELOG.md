@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Sync**: likes and comments on the photos and files of a shared space, end-to-end encrypted like everything else
+  in it. The viewer on desktop, web and Android shows `Me gusta` and the comments; members on older versions are
+  named until they update, and their Bento keeps working.
+
 ## [0.8.1] - 2026-12-28
 
 ### Fixed

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Likes and comments (feature/viewer): items of a shared space. -->
+<resources>
+    <string name="social_like">Like</string>
+    <string name="social_like_undo">Unlike</string>
+    <string name="social_like_count">Like · %1$s</string>
+    <string name="social_comments">Comments</string>
+    <plurals name="social_comments_count">
+        <item quantity="one">%1$s comment</item>
+        <item quantity="other">%1$s comments</item>
+    </plurals>
+    <string name="social_comments_empty">No comments yet.</string>
+    <string name="social_likes_none">No likes yet</string>
+    <string name="social_likes_more">%1$s and %2$s more</string>
+    <string name="social_you">You</string>
+    <string name="social_someone">Someone</string>
+    <string name="social_comment_edit">Edit</string>
+    <string name="social_comment_delete">Delete</string>
+    <string name="social_comment_edited">edited</string>
+    <string name="social_comment_pending">Sending…</string>
+    <string name="social_comment_deleted_by">Deleted by %1$s</string>
+    <string name="social_comment_deleted">Comment deleted</string>
+    <string name="social_comment_save">Save</string>
+    <string name="social_comment_cancel">Cancel</string>
+    <string name="social_compose">Write a comment…</string>
+    <string name="social_compose_send">Send comment</string>
+    <string name="social_error_limit">You reached today\'s limit in this space. Try again tomorrow.</string>
+    <string name="social_error_other">Couldn\'t save it. Try again.</string>
+    <plurals name="social_not_reading">
+        <item quantity="one">%1$s doesn\'t see likes or comments yet: they need to update Bento.</item>
+        <item quantity="other">%1$s don\'t see likes or comments yet: they need to update Bento.</item>
+    </plurals>
+</resources>

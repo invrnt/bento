@@ -152,6 +152,8 @@ public object BentoIcons {
     public val LogOut: ImageVector by lazy { logOutIcon(2f, filled = false) }
     /** `map-pin` — Info: ubicación */
     public val MapPin: ImageVector by lazy { mapPinIcon(2f, filled = false) }
+    /** `message-circle` — Comentarios (espacios compartidos) */
+    public val MessageCircle: ImageVector by lazy { messageCircleIcon(2f, filled = false) }
     /** `minus` — Editor de fotos: línea */
     public val Minus: ImageVector by lazy { minusIcon(2f, filled = false) }
     /** `monitor` — Computador */
@@ -200,6 +202,8 @@ public object BentoIcons {
     public val Search: ImageVector by lazy { searchIcon(2f, filled = false) }
     /** `send` — Enviar por Telegram */
     public val Send: ImageVector by lazy { sendIcon(2f, filled = false) }
+    /** `send-horizontal` — Enviar comentario */
+    public val SendHorizontal: ImageVector by lazy { sendHorizontalIcon(2f, filled = false) }
     /** `server` — Servidor de emparejamiento */
     public val Server: ImageVector by lazy { serverIcon(2f, filled = false) }
     /** `settings-2` — Ajustes */
@@ -224,6 +228,9 @@ public object BentoIcons {
     public val SunMoon: ImageVector by lazy { sunMoonIcon(2f, filled = false) }
     /** `text-search` — Buscar en el documento */
     public val TextSearch: ImageVector by lazy { textSearchIcon(2f, filled = false) }
+    /** `thumbs-up` — Me gusta (espacios compartidos) */
+    public val ThumbsUp: ImageVector by lazy { thumbsUpIcon(2f, filled = false) }
+    public val ThumbsUpFilled: ImageVector by lazy { thumbsUpIcon(2f, filled = true) }
     /** `timer` — Código caducado, cuenta atrás */
     public val Timer: ImageVector by lazy { timerIcon(2f, filled = false) }
     /** `trash-2` — Eliminar */
@@ -338,6 +345,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "Lock" to BentoIcons.Lock,
         "LogOut" to BentoIcons.LogOut,
         "MapPin" to BentoIcons.MapPin,
+        "MessageCircle" to BentoIcons.MessageCircle,
         "Minus" to BentoIcons.Minus,
         "Monitor" to BentoIcons.Monitor,
         "MonitorSmartphone" to BentoIcons.MonitorSmartphone,
@@ -362,6 +370,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "ScanLine" to BentoIcons.ScanLine,
         "Search" to BentoIcons.Search,
         "Send" to BentoIcons.Send,
+        "SendHorizontal" to BentoIcons.SendHorizontal,
         "Server" to BentoIcons.Server,
         "Settings2" to BentoIcons.Settings2,
         "Share2" to BentoIcons.Share2,
@@ -374,6 +383,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "SquareLibrary" to BentoIcons.SquareLibrary,
         "SunMoon" to BentoIcons.SunMoon,
         "TextSearch" to BentoIcons.TextSearch,
+        "ThumbsUp" to BentoIcons.ThumbsUp,
         "Timer" to BentoIcons.Timer,
         "Trash2" to BentoIcons.Trash2,
         "TriangleAlert" to BentoIcons.TriangleAlert,
@@ -892,6 +902,11 @@ private fun mapPinIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "M9 10A3 3 0 1 0 15 10A3 3 0 1 0 9 10Z",
 )
 
+private fun messageCircleIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "MessageCircle", stroke, filled,
+    "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
+)
+
 private fun minusIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "Minus", stroke, filled,
     "M5 12h14",
@@ -1060,6 +1075,12 @@ private fun sendIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "M20.7 3.3 9.34 14.66",
 )
 
+private fun sendHorizontalIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "SendHorizontal", stroke, filled,
+    "M22 12H6",
+    "M3.1 5.43a1 1 0 0 1 1.28-1.35l17 7a1 1 0 0 1 0 1.84l-17 7a1 1 0 0 1-1.28-1.35l2.5-5.28a3 3 0 0 0 0-2.58z",
+)
+
 private fun serverIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "Server", stroke, filled,
     "M4 2H20A2 2 0 0 1 22 4V8A2 2 0 0 1 20 10H4A2 2 0 0 1 2 8V4A2 2 0 0 1 4 2Z",
@@ -1154,6 +1175,12 @@ private fun textSearchIcon(stroke: Float, filled: Boolean): ImageVector = lucide
     "M10 19H3",
     "M14 15A3 3 0 1 0 20 15A3 3 0 1 0 14 15Z",
     "m21 19-1.9-1.9",
+)
+
+private fun thumbsUpIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "ThumbsUp", stroke, filled,
+    "M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88",
+    "M7 10v12",
 )
 
 private fun timerIcon(stroke: Float, filled: Boolean): ImageVector = lucide(

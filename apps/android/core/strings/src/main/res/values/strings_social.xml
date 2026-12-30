@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Me gusta y comentarios (feature/viewer): items of a shared space. -->
+<resources>
+    <string name="social_like">Me gusta</string>
+    <string name="social_like_undo">Ya no me gusta</string>
+    <string name="social_like_count">Me gusta · %1$s</string>
+    <string name="social_comments">Comentarios</string>
+    <plurals name="social_comments_count">
+        <item quantity="one">%1$s comentario</item>
+        <item quantity="other">%1$s comentarios</item>
+    </plurals>
+    <string name="social_comments_empty">Nadie ha comentado todavía.</string>
+    <string name="social_likes_none">A nadie le gusta todavía</string>
+    <string name="social_likes_more">%1$s y %2$s más</string>
+    <string name="social_you">Tú</string>
+    <string name="social_someone">Alguien</string>
+    <string name="social_comment_edit">Editar</string>
+    <string name="social_comment_delete">Eliminar</string>
+    <string name="social_comment_edited">editado</string>
+    <string name="social_comment_pending">Enviando…</string>
+    <string name="social_comment_deleted_by">Eliminado por %1$s</string>
+    <string name="social_comment_deleted">Comentario eliminado</string>
+    <string name="social_comment_save">Guardar</string>
+    <string name="social_comment_cancel">Cancelar</string>
+    <string name="social_compose">Escribe un comentario…</string>
+    <string name="social_compose_send">Enviar comentario</string>
+    <string name="social_error_limit">Llegaste al límite de hoy en este espacio. Inténtalo mañana.</string>
+    <string name="social_error_other">No se pudo guardar. Inténtalo de nuevo.</string>
+    <plurals name="social_not_reading">
+        <item quantity="one">%1$s aún no ve me gusta ni comentarios: necesita actualizar Bento.</item>
+        <item quantity="other">%1$s aún no ven me gusta ni comentarios: necesitan actualizar Bento.</item>
+    </plurals>
+</resources>
