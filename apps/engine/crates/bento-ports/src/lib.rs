@@ -26,6 +26,7 @@ pub mod repositories;
 pub mod search;
 pub mod security;
 pub mod settings;
+pub mod space_social;
 pub mod space_transfers;
 pub mod spaces;
 pub mod storage_maintenance;

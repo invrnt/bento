@@ -6,6 +6,7 @@ import dev.bento.api.SpaceError
 import dev.bento.api.SpaceErrors
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.SpaceApproveRequest
+import dev.bento.api.generated.SpaceCommentRequest
 import dev.bento.api.generated.SpaceCreateRequest
 import dev.bento.api.generated.SpaceDeleteRequest
 import dev.bento.api.generated.SpaceEventAckItem
@@ -16,11 +17,13 @@ import dev.bento.api.generated.SpaceInviteResponse
 import dev.bento.api.generated.SpaceJoinPreviewResponse
 import dev.bento.api.generated.SpaceJoinResponse
 import dev.bento.api.generated.SpaceLeaveRequest
+import dev.bento.api.generated.SpaceLikeRequest
 import dev.bento.api.generated.SpaceLinkRequest
 import dev.bento.api.generated.SpaceMemberRemovalResponse
 import dev.bento.api.generated.SpaceMemberResponse
 import dev.bento.api.generated.SpaceRejectRequest
 import dev.bento.api.generated.SpaceResponse
+import dev.bento.api.generated.SpaceSocialResponse
 import dev.bento.api.generated.SpaceTransferRequest
 import dev.bento.api.generated.SpaceTransferResponse
 import dev.bento.api.generated.SpaceTransferStartResponse
@@ -368,6 +371,25 @@ class SpacesRepository(
         userId.toString(),
         SpaceVerifyRequest(safetyEmojis = safetyEmojis, verified = verified)
     ).also { reload() }
+
+    // Likes and comments ------------------------------------------------------------------------------------------
+
+    /** Likes and comments of an item of the space; every change below answers the whole of it again. */
+    suspend fun social(spaceId: String, assetId: String): SpaceSocialResponse = api.assetSocial(spaceId, assetId)
+
+    suspend fun setLike(spaceId: String, assetId: String, liked: Boolean): SpaceSocialResponse =
+        api.setLike(spaceId, assetId, SpaceLikeRequest(liked = liked))
+
+    suspend fun addComment(spaceId: String, assetId: String, text: String): SpaceSocialResponse =
+        api.addComment(spaceId, assetId, SpaceCommentRequest(text = text))
+
+    /** Only its author edits a comment. */
+    suspend fun editComment(spaceId: String, commentId: String, text: String): SpaceSocialResponse =
+        api.editComment(spaceId, commentId, SpaceCommentRequest(text = text))
+
+    /** Its author or the organizer deletes it. */
+    suspend fun deleteComment(spaceId: String, commentId: String): SpaceSocialResponse =
+        api.deleteComment(spaceId, commentId)
 
     // Invites -----------------------------------------------------------------------------------------------------
 

@@ -15,6 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.ExoPlayer
+import dev.bento.api.generated.SpaceCommentResponse
+import dev.bento.api.generated.SpaceSocialLikesResponse
+import dev.bento.api.generated.SpaceSocialResponse
 import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.theme.BentoMediaTheme
 import dev.bento.designsystem.theme.BentoTheme
@@ -59,8 +62,63 @@ private val sampleInfo = ViewerInfo(
     )
 )
 
+private fun sampleComment(
+    id: String,
+    author: Long,
+    text: String?,
+    at: String,
+    mine: Boolean = false,
+    edited: Boolean = false,
+    pending: Boolean = false,
+    deletedBy: Long? = null
+) = SpaceCommentResponse(
+    authorUserId = author,
+    canDelete = mine,
+    canEdit = mine,
+    createdAt = at,
+    deleted = deletedBy != null,
+    deletedByUserId = deletedBy,
+    edited = edited,
+    id = id,
+    pending = pending,
+    text = text
+)
+
+private val sampleSocial = SocialUi(
+    assetId = MediaSamples.library[0].id,
+    spaceId = "spc_fam",
+    social = SpaceSocialResponse(
+        assetId = MediaSamples.library[0].id,
+        comments = listOf(
+            sampleComment("c1", 7, "¡Qué atardecer! Esto fue el último día, ¿no?", "2024-03-14T17:05:00Z"),
+            sampleComment(
+                "c2",
+                2,
+                "Sí, justo antes de volver. La repetimos el otro año",
+                "2024-03-14T17:40:00Z",
+                mine = true,
+                edited = true
+            ),
+            sampleComment("c3", 3, null, "2024-03-14T18:00:00Z", deletedBy = 7),
+            sampleComment(
+                "c4",
+                2,
+                "Mándenme la del muelle también",
+                "2024-03-14T20:20:00Z",
+                mine = true,
+                pending = true
+            )
+        ),
+        likes = SpaceSocialLikesResponse(count = 3, likedByMe = true, userIds = listOf(7, 3, 2)),
+        meUserId = 2,
+        notReadingUserIds = listOf(9),
+        spaceId = "spc_fam"
+    ),
+    people = mapOf(7L to "Ana", 2L to "Carlos", 3L to "Beto", 9L to "Lucía")
+)
+
 @Composable
-private fun Viewer(page: Int = 3, chrome: ViewerChrome = ViewerChrome()) {
+private fun Viewer(page: Int = 3, chrome: ViewerChrome = ViewerChrome(), social: ViewerSocial? = null) {
     val context = LocalContext.current
     val harness = remember { MediaTestHarness(context, CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
     BentoMediaTheme(reducedMotion = true) {
@@ -80,7 +138,8 @@ private fun Viewer(page: Int = 3, chrome: ViewerChrome = ViewerChrome()) {
             onCurrent = { _, _ -> },
             onLoadInfo = {},
             onOffline = { _, _ -> },
-            initialChrome = chrome
+            initialChrome = chrome,
+            social = social
         )
     }
 }
@@ -141,7 +200,15 @@ class ViewerScreenshotTest(private val state: ScreenState) {
                     }
                 }
             },
-            ScreenState("viewer-video-controls") { VideoControlsSample() }
+            ScreenState("viewer-video-controls") { VideoControlsSample() },
+            ScreenState("viewer-social") { Viewer(page = 0, social = ViewerSocial(sampleSocial)) },
+            ScreenState("viewer-comments") {
+                BentoMediaTheme(reducedMotion = true) {
+                    Column(Modifier.fillMaxSize().background(BentoTheme.colors.raised).padding(16.dp)) {
+                        CommentsContent(sampleSocial, ViewerSocial(sampleSocial))
+                    }
+                }
+            }
         ).map { arrayOf<Any>(it) }
     }
 }

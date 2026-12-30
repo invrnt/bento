@@ -263,6 +263,8 @@ pub async fn make_person(root: &Path, cloud_dir: &Path, name: &str, user_id: i64
                 registry: spaces.clone(),
                 spaces: spaces.clone(),
                 on_membership_changed: None,
+                // Likes and comments are exercised on whole devices (`spaces_social.rs`).
+                social: None,
             }),
             ..SyncEngineOptions::default()
         },

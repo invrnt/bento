@@ -27,6 +27,9 @@ import { isEditableTarget } from "../../lib/shortcuts";
 import { interceptDownloadClick } from "../downloads/assetDownloads";
 import { PhotoPeople } from "../people/PhotoPeople";
 import { useCurrentSpace } from "../spaces/SpaceContext";
+import { CommentsPanel } from "../spaces/social/CommentsPanel";
+import { SocialBar } from "../spaces/social/SocialBar";
+import { useAssetSocial } from "../spaces/social/useAssetSocial";
 import { PhotoEditor } from "./editor/PhotoEditor";
 import { ProcessingStateBadge } from "./ProcessingStateBadge";
 import { EditDateDialog } from "./viewer/EditDateDialog";
@@ -105,8 +108,10 @@ function PhotoViewer({
 }: PhotoLightboxProps & { asset: Asset }) {
   const titleId = useId();
   const infoId = useId();
+  const commentsId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [motionOn, setMotionOn] = useState(false);
@@ -124,13 +129,17 @@ function PhotoViewer({
   }, [asset.id]);
 
   const openEditor = canEdit ? () => setEditorOpen(true) : undefined;
+  const toggleInfo = () => {
+    setCommentsOpen(false);
+    setInfoOpen((open) => !open);
+  };
   const handlers = useRef({
     editing: editorOpen,
     onClose,
     onNext,
     onPrevious,
     openEditor,
-    toggleInfo: () => setInfoOpen((open) => !open),
+    toggleInfo,
   });
   handlers.current = {
     editing: editorOpen,
@@ -138,7 +147,7 @@ function PhotoViewer({
     onNext,
     onPrevious,
     openEditor,
-    toggleInfo: () => setInfoOpen((open) => !open),
+    toggleInfo,
   };
 
   useEffect(() => {
@@ -206,7 +215,9 @@ function PhotoViewer({
     .join(" · ");
   const navigable = Boolean(onNext || onPrevious);
   const favoriteAction = asset.favorite ? t("photos.unfavorite") : t("photos.favorite");
-  const inSharedSpace = useCurrentSpace().shared !== null;
+  const sharedSpace = useCurrentSpace().shared;
+  const inSharedSpace = sharedSpace !== null;
+  const social = useAssetSocial(sharedSpace?.id ?? null, asset.id);
   const favoriteLabel =
     inSharedSpace && !asset.favorite ? `${favoriteAction} · ${t("spaces.favorites.shared")}` : favoriteAction;
 
@@ -298,7 +309,7 @@ function PhotoViewer({
                 aria-keyshortcuts="i"
                 icon={<Info />}
                 label={t("viewer.info.title")}
-                onClick={() => setInfoOpen((open) => !open)}
+                onClick={toggleInfo}
                 size="lg"
                 tooltipSide="bottom"
                 variant="overlay"
@@ -385,6 +396,19 @@ function PhotoViewer({
               </div>
             </>
           ) : null}
+          {sharedSpace ? (
+            <div className="absolute bottom-4 left-4 z-10 sm:bottom-12 sm:left-6">
+              <SocialBar
+                commentsId={commentsId}
+                commentsOpen={commentsOpen}
+                onToggleComments={() => {
+                  setInfoOpen(false);
+                  setCommentsOpen((open) => !open);
+                }}
+                social={social}
+              />
+            </div>
+          ) : null}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 hidden items-center justify-center gap-4 pb-5 text-xs text-white/60 sm:flex"
@@ -418,6 +442,15 @@ function PhotoViewer({
           </div>
         </div>
 
+        {commentsOpen && sharedSpace ? (
+          <CommentsPanel
+            className="absolute inset-x-0 bottom-0 z-20 max-h-[70%] rounded-t-xl border-t sm:static sm:max-h-none sm:w-96 sm:shrink-0 sm:rounded-none sm:border-l sm:border-t-0"
+            id={commentsId}
+            onClose={() => setCommentsOpen(false)}
+            social={social}
+            spaceId={sharedSpace.id}
+          />
+        ) : null}
         {infoOpen ? (
           <InfoPanel
             asset={asset}

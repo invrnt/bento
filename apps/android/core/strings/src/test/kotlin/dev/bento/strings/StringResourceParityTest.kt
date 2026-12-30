@@ -121,7 +121,8 @@ class StringResourceParityTest {
         // Placeholders that hold the name of a person or a space, not a quantity ("Ana movió …").
         val names = setOf(
             "activity_attention_space_bulk_trash" to "%2\$s",
-            "spaces_transfer_move_body" to "%1\$s"
+            "spaces_transfer_move_body" to "%1\$s",
+            "social_not_reading" to "%1\$s"
         )
         val factory = DocumentBuilderFactory.newInstance()
         val files = File(res, "values").listFiles { f ->

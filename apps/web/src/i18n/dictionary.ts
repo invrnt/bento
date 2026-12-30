@@ -25,6 +25,7 @@ import { enSpacesCore } from "./en/spacesCore";
 import { enSpacesJoin } from "./en/spacesJoin";
 import { enSpacesNews } from "./en/spacesNews";
 import { enSpacesPeople } from "./en/spacesPeople";
+import { enSpacesSocial } from "./en/spacesSocial";
 import { enSpacesTransfers } from "./en/spacesTransfers";
 import { enTakeout } from "./en/takeout";
 import { enTelemetry } from "./en/telemetry";
@@ -56,6 +57,7 @@ import { esSpacesCore } from "./es/spacesCore";
 import { esSpacesJoin } from "./es/spacesJoin";
 import { esSpacesNews } from "./es/spacesNews";
 import { esSpacesPeople } from "./es/spacesPeople";
+import { esSpacesSocial } from "./es/spacesSocial";
 import { esSpacesTransfers } from "./es/spacesTransfers";
 import { esTakeout } from "./es/takeout";
 import { esTelemetry } from "./es/telemetry";
@@ -697,6 +699,7 @@ export const es = {
   ...esSpacesJoin,
   ...esSpacesTransfers,
   ...esSpacesNews,
+  ...esSpacesSocial,
   ...esSpacesBackup,
 } as const;
 
@@ -736,6 +739,7 @@ export const en: Record<MessageKey, string> = {
   ...enSpacesJoin,
   ...enSpacesTransfers,
   ...enSpacesNews,
+  ...enSpacesSocial,
   ...enSpacesBackup,
 };
 

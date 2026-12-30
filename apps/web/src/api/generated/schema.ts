@@ -961,6 +961,26 @@ export type SpaceApproveRequest = {
   user_id: number;
 };
 
+export type SpaceCommentRequest = {
+  text: string;
+};
+
+export type SpaceCommentResponse = {
+  author_user_id: number;
+  can_delete: boolean;
+  can_edit: boolean;
+  /** When its author wrote it, by their clock. */
+  created_at: string | null;
+  deleted: boolean;
+  deleted_by_user_id: number | null;
+  edited: boolean;
+  id: string;
+  /** Still only on this device. */
+  pending: boolean;
+  /** Null once deleted. */
+  text: string | null;
+};
+
 export type SpaceCreateRequest = {
   /** One of `indigo`, `shu`, `green`, `amber`. */
   color: string;
@@ -1123,6 +1143,10 @@ export type SpaceLeftResponse = {
   left: boolean;
 };
 
+export type SpaceLikeRequest = {
+  liked: boolean;
+};
+
 export type SpaceLinkRequest = {
   link: string;
 };
@@ -1208,6 +1232,24 @@ export type SpaceResponse = {
   /** One of `active`, `bootstrapping`, `left`, `removed`, `closed`. */
   state: string;
   usage: SpaceUsageResponse;
+};
+
+export type SpaceSocialLikesResponse = {
+  count: number;
+  liked_by_me: boolean;
+  user_ids: number[];
+};
+
+export type SpaceSocialResponse = {
+  asset_id: string;
+  /** In the order of the space's channel; this device's unposted ones last. */
+  comments: SpaceCommentResponse[];
+  likes: SpaceSocialLikesResponse;
+  /** This person. */
+  me_user_id: number;
+  /** Active members whose Bento may not show likes and comments yet. */
+  not_reading_user_ids: number[];
+  space_id: string;
 };
 
 export type SpaceTransferFailureResponse = {

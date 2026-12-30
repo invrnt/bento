@@ -46,6 +46,7 @@ pub mod space_invites;
 pub mod space_membership;
 pub mod space_news;
 pub mod space_rules;
+pub mod space_social;
 pub mod space_transfer;
 pub mod spaces;
 pub mod storage;

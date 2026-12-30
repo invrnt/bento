@@ -1,4 +1,4 @@
--- SQLite schema of the Bento catalog at Alembic head `0022_people` (apps/api/migrations), generated
+-- SQLite schema of the Bento catalog at Alembic head `0023_space_social` (apps/api/migrations), generated
 -- from a database upgraded by `alembic upgrade head`. New databases are created from this file;
 -- `bento_adapters::db::engine` then stamps `alembic_version`. Older catalogs are upgraded by
 -- `bento_adapters::db::migrations`. FTS5 shadow tables and `sqlite_sequence` are created by SQLite itself.
@@ -677,6 +677,37 @@ CREATE TABLE asset_dhashes (
 	PRIMARY KEY (asset_id), 
 	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
 );
+CREATE TABLE space_likes (
+	space_id VARCHAR(64) NOT NULL, 
+	asset_id VARCHAR(64) NOT NULL, 
+	user_id BIGINT NOT NULL, 
+	liked BOOLEAN NOT NULL, 
+	hlc VARCHAR(64) NOT NULL, 
+	message_id BIGINT, 
+	PRIMARY KEY (space_id, asset_id, user_id)
+);
+CREATE TABLE space_comments (
+	space_id VARCHAR(64) NOT NULL, 
+	id VARCHAR(64) NOT NULL, 
+	asset_id VARCHAR(64) NOT NULL, 
+	author_user_id BIGINT NOT NULL, 
+	text TEXT, 
+	created_hlc VARCHAR(64) NOT NULL, 
+	text_hlc VARCHAR(64) NOT NULL, 
+	edited BOOLEAN DEFAULT 0 NOT NULL, 
+	message_id BIGINT, 
+	deleted_by_user_id BIGINT, 
+	PRIMARY KEY (space_id, id)
+);
+CREATE INDEX ix_space_comments_asset ON space_comments (space_id, asset_id);
+CREATE TABLE space_social_outbox (
+	seq INTEGER NOT NULL, 
+	space_id VARCHAR(64) NOT NULL, 
+	op TEXT NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (seq)
+);
+CREATE INDEX ix_space_social_outbox_space_id ON space_social_outbox (space_id);
 CREATE INDEX ix_blob_parts_message_id ON blob_parts (message_id);
 
 CREATE TABLE people (

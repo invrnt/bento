@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -213,7 +215,7 @@ class ViewerContentTest {
     }
 
     @Composable
-    private fun Viewer(harness: MediaTestHarness, initialPage: Int = 0) {
+    private fun Viewer(harness: MediaTestHarness, initialPage: Int = 0, social: ViewerSocial? = null) {
         CompositionLocalProvider(
             LocalBentoImageLoader provides remember {
                 fakeImageLoader(ApplicationProvider.getApplicationContext())
@@ -245,7 +247,8 @@ class ViewerContentTest {
                     video = VideoHooks({}, {}),
                     onCurrent = { asset, _ -> current += asset.id },
                     onLoadInfo = {},
-                    onOffline = { _, _ -> }
+                    onOffline = { _, _ -> },
+                    social = social
                 )
             }
         }
@@ -255,6 +258,39 @@ class ViewerContentTest {
         ApplicationProvider.getApplicationContext(),
         CoroutineScope(SupervisorJob() + Dispatchers.Main)
     )
+
+    @Test
+    fun `in a shared space the viewer likes and comments`() {
+        val asset = MediaSamples.library[0]
+        val likes = mutableListOf<Unit>()
+        val added = mutableListOf<String>()
+        val ui = SocialUi(
+            asset.id,
+            "spc_fam",
+            dev.bento.api.generated.SpaceSocialResponse(
+                assetId = asset.id,
+                comments = emptyList(),
+                likes = dev.bento.api.generated.SpaceSocialLikesResponse(1, false, listOf(7)),
+                meUserId = 2,
+                notReadingUserIds = emptyList(),
+                spaceId = "spc_fam"
+            ),
+            mapOf(7L to "Ana")
+        )
+        compose.setContent {
+            Viewer(harness(), social = ViewerSocial(ui, onLike = { likes += Unit }, onAdd = { added += it }))
+        }
+        await { current.isNotEmpty() }
+        compose.onNodeWithTag(ViewerTestTags.Like).assertIsDisplayed().performClick()
+        assertEquals(1, likes.size)
+        compose.onNodeWithTag(ViewerTestTags.Comments).performClick()
+        compose.onNodeWithTag(ViewerTestTags.CommentsSheet).assertIsDisplayed()
+        compose.onNodeWithText("Ana").assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(ViewerTestTags.CommentField)))
+            .performTextInput("Qué día")
+        compose.onNodeWithContentDescription("Enviar comentario").performClick()
+        assertEquals(listOf("Qué día"), added)
+    }
 
     @Test
     fun `opens on the tapped photo, swipes to the next, and a tap hides the chrome`() {
