@@ -159,7 +159,7 @@ archive_dir() {
   fi
 }
 
-# stage_ort WORK STAGE: the pinned ONNX Runtime library and its license into STAGE.
+# stage_ort WORK STAGE: the pinned ONNX Runtime library, its license and third-party notices into STAGE.
 stage_ort() {
   local work="$1" stage="$2" pin ort_version ort_asset ort_sha
   pin="$(ort_pin "$TARGET")" || die "no ONNX Runtime build pinned for $TARGET"
@@ -179,6 +179,7 @@ stage_ort() {
     win32) cp "$ort_root/lib/onnxruntime.dll" "$stage/onnxruntime.dll" ;;
   esac
   cp "$ort_root/LICENSE" "$stage/licenses/onnxruntime-LICENSE.txt"
+  cp "$ort_root/ThirdPartyNotices.txt" "$stage/licenses/onnxruntime-ThirdPartyNotices.txt"
 }
 
 build_ocr() {
@@ -203,7 +204,9 @@ build_ocr() {
 
   # 3. ONNX Runtime.
   stage_ort "$work" "$stage"
-  cp "$ort_root/ThirdPartyNotices.txt" "$stage/licenses/onnxruntime-ThirdPartyNotices.txt"
+  local pin ort_version ort_asset ort_sha
+  pin="$(ort_pin "$TARGET")"
+  read -r ort_version ort_asset ort_sha <<<"$pin"
   cat >"$stage/licenses/MODELS.txt" <<'EOF'
 models/*.onnx: PaddleOCR PP-OCRv6 small text detection and recognition and PP-OCR mobile v2.0 text direction
 classification models (PaddlePaddle authors, Apache-2.0, https://github.com/PaddlePaddle/PaddleOCR), as converted
