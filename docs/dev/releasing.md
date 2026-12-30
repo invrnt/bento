@@ -249,7 +249,7 @@ parallel on GitHub-hosted runners:
 
 - `desktop-cli`: desktop + CLI on Windows x64, macOS Intel, macOS Apple silicon and Linux x64 (Ubuntu 22.04), plus
   CLI on Linux arm64 (`--only desktop,cli` / `--only cli`, artifact `release-desktop-cli-<id>`).
-- `addons`: `bento-ocr` and `llama-server` on all five platforms (`--only addons`, artifact `release-addons-<id>`),
+- `addons`: `bento-ocr`, `bento-faces` and `llama-server` on all five platforms (`--only addons`, artifact `release-addons-<id>`),
   caching `dist/llama-server` per target and pinned build script.
 - `sbom`: Cargo and npm CycloneDX SBOMs (`--only sbom`, artifact `release-sbom`).
 - `android`: unsigned, zipaligned release APKs (`arm64-v8a` + `universal`) and R8 mappings via

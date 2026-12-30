@@ -15,6 +15,8 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
 ### Added
 
 - **Desktop**: People. Bento finds the faces in your photos on your computer and groups them by person, so you can
@@ -39,6 +41,12 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**, **Android**: the welcome screen recommends starting with Telegram backup; the local-only choice is now
   a visible second button instead of a small link.
 
+### Security
+
+- **Desktop**, **Android**, **CLI**: a new recovery kit now also changes your cloud's keys and your keys in your
+  shared spaces, as removing a device does, and hands them to your other devices. A copy of the old kit can no longer
+  open anything added after it was replaced ([#153](https://github.com/invrnt/bento/issues/153)).
+
 ## [0.8.1] - 2026-12-28
 
 ### Fixed
@@ -46,12 +54,6 @@ turns `[Unreleased]` into the dated release section.
 - **Android**: Bento 0.8.0 closed by itself a few seconds after opening, once it made its first secure connection
   (usage statistics, or the phone sign-in mailbox). The engine now checks HTTPS certificates against the roots Bento
   ships with, as the relay connection already did.
-
-### Security
-
-- **Desktop**, **Android**, **CLI**: a new recovery kit now also changes your cloud's keys and your keys in your
-  shared spaces, as removing a device does, and hands them to your other devices. A copy of the old kit can no longer
-  open anything added after it was replaced ([#153](https://github.com/invrnt/bento/issues/153)).
 
 ## [0.8.0] - 2026-12-28
 
@@ -544,7 +546,8 @@ Tagged but never published: its changes shipped in 0.4.9.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.8.1...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/invrnt/bento/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/invrnt/bento/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/invrnt/bento/compare/v0.6.0...v0.8.0
 [0.6.0]: https://github.com/invrnt/bento/compare/v0.5.0...v0.6.0
