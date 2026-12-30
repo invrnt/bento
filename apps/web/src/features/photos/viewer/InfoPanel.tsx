@@ -25,10 +25,12 @@ export type InfoPanelProps = {
   id?: string;
   onClose: () => void;
   onEditDate?: () => void;
+  /** The people in the photo (People reads them from the engine; the rest of the panel needs no request). */
+  people?: ReactNode;
 };
 
-/** Side panel of the photo viewer (toggled with `i`). Only metadata already in the index; no network calls. */
-export function InfoPanel({ asset, className, id, onClose, onEditDate }: InfoPanelProps) {
+/** Side panel of the photo viewer (toggled with `i`). Only metadata already in the index, plus `people`. */
+export function InfoPanel({ asset, className, id, onClose, onEditDate, people }: InfoPanelProps) {
   const captured = formatCaptureDate(asset);
   const estimated = isEstimatedCapture(asset);
   const addedBy = addedByText(asset.added_by, asset.created_at);
@@ -75,6 +77,8 @@ export function InfoPanel({ asset, className, id, onClose, onEditDate }: InfoPan
             ) : null}
           </Row>
         ) : null}
+
+        {people}
 
         <Row icon={<FileImage />} label={t("viewer.info.file")}>
           <span className="break-all">{asset.filename}</span>

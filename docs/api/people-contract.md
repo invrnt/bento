@@ -64,8 +64,8 @@ zero faces.
 ## Sync
 
 - `asset_index.faces` (new field of an existing entity): `{"model": "yunet-2026may+sface-2021dec", "items": [{"box":
-  [x, y, w, h], "lm": [[x, y] × 5], "score", "sharp", "small", "vec": [128 numbers]}]}` with 4-decimal values. At most
-  64 faces per photo.
+  [x, y, w, h], "lm": [[x, y] × 5], "score", "sharp", "small", "vec"}]}` with 4-decimal values; `vec` is the 128
+  float32 values, little-endian, in base64 (the encoding of the search embeddings). At most 64 faces per photo.
 - `asset_index.face_labels`: `[{"face": idx, "person": person_id, "verdict": "is" | "is_not"}]`, the whole list for the
   photo (last writer wins per photo).
 - Entity `person` (personal space only; refused in shared spaces): `name`, `hidden`, `merged_into`, `created_at`,
