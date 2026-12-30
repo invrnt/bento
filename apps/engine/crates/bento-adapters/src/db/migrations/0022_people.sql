@@ -36,6 +36,8 @@ CREATE TABLE face_groups (
 	asset_id VARCHAR(64) NOT NULL, 
 	idx INTEGER NOT NULL, 
 	group_id VARCHAR(64) NOT NULL, 
+	quality FLOAT DEFAULT 0 NOT NULL, 
+	box VARCHAR(64), 
 	PRIMARY KEY (asset_id, idx), 
 	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
 );

@@ -18,6 +18,7 @@ pub mod key_store;
 pub mod manifest;
 pub mod media;
 pub mod models;
+pub mod people;
 pub mod pairing;
 pub mod playback;
 pub mod providers;
