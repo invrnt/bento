@@ -100,6 +100,8 @@ pub struct SharedSpaceSync {
     pub spaces: Arc<dyn SpaceRepositoryPort>,
     /// Publishes this person's `space_membership` when a keys message changed it (optional hook).
     pub on_membership_changed: Option<Arc<dyn MembershipChangedPort>>,
+    /// Likes and comments (`.bsoc` documents); without it they are neither read nor posted.
+    pub social: Option<Arc<dyn bento_ports::space_social::SpaceSocialPort>>,
 }
 
 fn not_configured(space_id: &str) -> DomainError {

@@ -54,6 +54,7 @@ pub fn seal_purpose_label(purpose: SealPurpose) -> &'static str {
         SealPurpose::Snapshot => KeyPurpose::Snapshot.as_str(),
         SealPurpose::DeviceRecord => KeyPurpose::DeviceRecord.as_str(),
         SealPurpose::Pairing => "pairing",
+        SealPurpose::Social => "space-social",
     }
 }
 

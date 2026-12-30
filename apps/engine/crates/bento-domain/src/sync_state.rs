@@ -120,6 +120,10 @@ pub const SPACE_CREATIONS: &str = "space.creations";
 pub const SPACE_NOTICES: &str = "space.notices";
 /// Personal space: this device was removed from the vault and some key of a shared space may still be on it.
 pub const SPACE_FORGET_PENDING: &str = "space.forget_pending";
+/// Shared spaces: every `.bsoc` document (likes and comments) through this Sync message was applied. Missing on a
+/// device that never read them (a new one, or the first run of a version that knows them): the pull then reads them from
+/// the first message of the channel.
+pub const SPACE_SOCIAL_CURSOR: &str = "space.social_cursor";
 /// Shared spaces: what this device told of what others did (`domain/space_news.rs`, `NewsMarks`).
 pub const SPACE_NEWS: &str = "space.news";
 /// Shared spaces: per-space "sync now" marker (the device-wide `SYNC_REQUESTED_AT` belongs to the personal loop).

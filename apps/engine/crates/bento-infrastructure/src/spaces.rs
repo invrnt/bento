@@ -14,6 +14,7 @@ use tokio::sync::Notify;
 use bento_adapters::db::clock::SystemClock;
 use bento_adapters::db::engine::Database;
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
+use bento_adapters::repositories::space_social::SQLiteSpaceSocial;
 use bento_adapters::security::space_crypto::SpaceCrypto;
 use bento_adapters::spaces::{SQLiteSpaceCleanup, SQLiteSpaceInvites, SQLiteSpaceNews, SQLiteSpaceRepository};
 use bento_adapters::sync::{SQLiteSyncAdapters, SQLiteSyncAdaptersOptions};
@@ -71,6 +72,8 @@ pub struct SpacesRuntime {
     pub repository: Arc<SQLiteSpaceRepository>,
     pub invites: Arc<SQLiteSpaceInvites>,
     pub crypto: Arc<SpaceCrypto>,
+    /// Likes and comments of every shared space.
+    pub social: Arc<SQLiteSpaceSocial>,
     /// Notify it (`notify_one`) after changing something, so the worker's supervisor looks at the spaces now.
     pub wake: Arc<Notify>,
 }
@@ -84,6 +87,7 @@ impl SpacesRuntime {
             registry: self.repository.clone(),
             spaces: self.repository.clone(),
             on_membership_changed: Some(self.membership.clone()),
+            social: Some(self.social.clone()),
         }
     }
 }
@@ -139,6 +143,7 @@ pub fn compose_spaces(composition: SpacesComposition) -> SpacesRuntime {
     } = composition;
     let repository = Arc::new(SQLiteSpaceRepository::new(database.clone()));
     let invites = Arc::new(SQLiteSpaceInvites::new(database.clone()));
+    let social = Arc::new(SQLiteSpaceSocial::new(database.clone()));
     let crypto = Arc::new(SpaceCrypto::default());
     let vault_crypto = wiring::vault_crypto();
     let sessions = Arc::new(SpaceSessions::with_shared(
@@ -199,6 +204,7 @@ pub fn compose_spaces(composition: SpacesComposition) -> SpacesRuntime {
         repository,
         invites,
         crypto,
+        social,
         wake: Arc::new(Notify::new()),
     }
 }

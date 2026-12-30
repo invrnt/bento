@@ -209,6 +209,8 @@ str_enum! {
         Header = "header",
         /// Shared spaces: `space-hello`, `space-grant` and `space-key-share` documents (never applied by a pull).
         Invite = "invite",
+        /// Shared spaces: likes and comments (`space-social`), read by the pull in their own pass.
+        Social = "social",
     }
 }
 
@@ -219,6 +221,7 @@ const SUFFIXES: &[(SyncMessageKind, &str)] = &[
     (SyncMessageKind::Pairing, ".bpair"),
     (SyncMessageKind::Header, ""),
     (SyncMessageKind::Invite, ".binv"),
+    (SyncMessageKind::Social, ".bsoc"),
 ];
 
 impl SyncMessageKind {

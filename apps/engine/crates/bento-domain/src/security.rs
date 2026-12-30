@@ -57,6 +57,8 @@ pub enum SealPurpose {
     Snapshot = 2,
     DeviceRecord = 3,
     Pairing = 4,
+    /// Likes and comments of a shared space (`.bsoc`).
+    Social = 5,
 }
 
 impl SealPurpose {
@@ -70,6 +72,7 @@ impl SealPurpose {
             2 => Some(Self::Snapshot),
             3 => Some(Self::DeviceRecord),
             4 => Some(Self::Pairing),
+            5 => Some(Self::Social),
             _ => None,
         }
     }

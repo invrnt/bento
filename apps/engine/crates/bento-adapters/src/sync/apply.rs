@@ -1435,6 +1435,12 @@ impl<'c> ApplyContext<'c> {
             &[asset_id, &space],
         )?;
         self.exec("UPDATE jobs SET asset_id = NULL WHERE asset_id = ?", &[asset_id])?;
+        for table in ["space_likes", "space_comments"] {
+            self.exec(
+                &format!("DELETE FROM {table} WHERE asset_id = ? AND space_id = ?"),
+                &[asset_id, &space],
+            )?;
+        }
         self.exec("DELETE FROM assets WHERE id = ? AND space_id = ?", &[asset_id, &space])?;
         trash_seen::remove(self.conn, "asset", asset_id).map_err(sql_error)?;
         self.outcome.purged_assets.push(asset_id.to_owned());

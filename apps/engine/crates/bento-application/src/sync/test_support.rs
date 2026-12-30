@@ -2211,6 +2211,7 @@ impl SharedParts {
             registry: self.spaces.clone(),
             spaces: self.spaces.clone(),
             on_membership_changed: Some(self.membership.clone()),
+            social: None,
         }
     }
 

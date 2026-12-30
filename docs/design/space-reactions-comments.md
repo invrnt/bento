@@ -1,6 +1,7 @@
 # Likes and comments in shared spaces
 
-Status (2026-12-30): proposal, nothing built. It extends the shared spaces protocol
+Status (2026-12-30): step 1 of the [program](#program) (engine protocol) is built; nothing reaches the API or a
+screen yet. Decision D-S2 was taken as recommended (author and organizer delete). It extends the shared spaces protocol
 ([architecture](../architecture/shared-spaces.md), [contract](../api/shared-spaces-contract.md),
 [design](shared-spaces.md)); everything not restated here stays as it is.
 
@@ -175,11 +176,20 @@ of the same person, and between an author and the organizer on one comment:
 
 Each step keeps `main` green and releasable.
 
-1. **Engine, protocol** (one PR): `SyncMessageKind::Social` (`.bsoc`), `SealPurpose::Social`, the op types and their
-   checks, migration with `space_likes`, `space_comments`, `space_member_keys` and the social outbox, the social reader
-   with its cursor, snapshot key, member field `social`. Tests: the authorization table, the conflicts above in any order,
-   the catch-up from the first message, and a fixture proving that a 0.8.1 parser ignores a channel full of `.bsoc`
-   documents and a snapshot with `"social"`.
+1. **Engine, protocol. Built.** `SyncMessageKind::Social` (`.bsoc`), `SealPurpose::Social`
+   (`bento_domain::space_social`: op types, their checks and the rules), migration `0022_space_social` with
+   `space_likes`, `space_comments` and `space_social_outbox`, the SQLite store
+   (`bento_adapters::repositories::space_social`), and the pull, catch-up and posting in
+   `bento_application::sync::social`. Tests: the rules and every conflict order in `space_social_tests.rs`, and three
+   people on the fake cloud in `bento-infrastructure/tests/spaces_social.rs` (channel order, organizer delete, delete
+   against edit, catch-up from the first message, a forged edit refused everywhere).
+1b. **Engine, what step 1 left out.** Still to build:
+   - the `"social"` key of the owner's snapshot (today a new device reads every `.bsoc` from the first message);
+   - `space_member_keys` and the re-post after a re-key (today a document signed with an earlier member key version is
+     skipped, so a device that catches up after someone re-keyed misses what they said before);
+   - a removed member's likes and comments for devices that catch up after the removal (D-S3; today they are skipped
+     there, as their signer is no longer active);
+   - the member field `social` and the daily limits per person.
 2. **API and events**: `GET/POST /spaces/{id}/assets/{asset_id}/comments`, `PUT/DELETE …/comments/{comment_id}`,
    `PUT/DELETE …/like`, counts in item listings, a `social` event topic, OpenAPI with its Android and web copies.
 3. **Clients**: viewer and sheet on web/desktop and Android, grid badge, notifications, Novedades line.
