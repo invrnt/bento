@@ -232,6 +232,22 @@
       "use": "Enviar por Telegram"
     },
     {
+      "name": "ThumbsUp",
+      "lucide": "thumbs-up",
+      "use": "Me gusta (espacios compartidos)",
+      "filled": true
+    },
+    {
+      "name": "MessageCircle",
+      "lucide": "message-circle",
+      "use": "Comentarios (espacios compartidos)"
+    },
+    {
+      "name": "SendHorizontal",
+      "lucide": "send-horizontal",
+      "use": "Enviar comentario"
+    },
+    {
       "name": "ExternalLink",
       "lucide": "external-link",
       "use": "Abrir con otra app"
@@ -610,6 +626,21 @@
       "name": "Redo2",
       "lucide": "redo-2",
       "use": "Editor de fotos: rehacer"
+    },
+    {
+      "name": "ScanFace",
+      "lucide": "scan-face",
+      "use": "Personas"
+    },
+    {
+      "name": "UserX",
+      "lucide": "user-x",
+      "use": "No es esta persona"
+    },
+    {
+      "name": "Combine",
+      "lucide": "combine",
+      "use": "Unir personas"
     }
   ]
 }

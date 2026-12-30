@@ -1985,6 +1985,35 @@
         "title": "ExifSummaryResponse",
         "type": "object"
       },
+      "FaceBoxResponse": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "box": {
+            "description": "[x, y, w, h], fractions of the photo's preview.",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Box",
+            "type": "array"
+          },
+          "idx": {
+            "title": "Idx",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id",
+          "idx",
+          "box"
+        ],
+        "title": "FaceBoxResponse",
+        "type": "object"
+      },
       "FavoriteRequest": {
         "properties": {
           "favorite": {
@@ -2975,6 +3004,231 @@
         "title": "PasswordRequest",
         "type": "object"
       },
+      "PeopleDeletedResponse": {
+        "properties": {
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "photos"
+        ],
+        "title": "PeopleDeletedResponse",
+        "type": "object"
+      },
+      "PeopleListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PeopleStatusResponse"
+          }
+        },
+        "required": [
+          "items",
+          "status"
+        ],
+        "title": "PeopleListResponse",
+        "type": "object"
+      },
+      "PeopleSettingsRequest": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "PeopleSettingsRequest",
+        "type": "object"
+      },
+      "PeopleStatusResponse": {
+        "properties": {
+          "analyzed": {
+            "title": "Analyzed",
+            "type": "integer"
+          },
+          "analyzer_available": {
+            "description": "The face addon is installed on this device.",
+            "title": "Analyzer Available",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "faces": {
+            "title": "Faces",
+            "type": "integer"
+          },
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "analyzer_available",
+          "photos",
+          "analyzed",
+          "faces"
+        ],
+        "title": "PeopleStatusResponse",
+        "type": "object"
+      },
+      "PersonFacesRequest": {
+        "properties": {
+          "faces": {
+            "description": "`asset_id:idx` keys.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Faces",
+            "type": "array"
+          }
+        },
+        "required": [
+          "faces"
+        ],
+        "title": "PersonFacesRequest",
+        "type": "object"
+      },
+      "PersonMergeRequest": {
+        "properties": {
+          "into": {
+            "title": "Into",
+            "type": "string"
+          }
+        },
+        "required": [
+          "into"
+        ],
+        "title": "PersonMergeRequest",
+        "type": "object"
+      },
+      "PersonPatchRequest": {
+        "properties": {
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [],
+        "title": "PersonPatchRequest",
+        "type": "object"
+      },
+      "PersonPhotosResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssetResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "PersonPhotosResponse",
+        "type": "object"
+      },
+      "PersonResponse": {
+        "properties": {
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaceBoxResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "face_count": {
+            "title": "Face Count",
+            "type": "integer"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "A person id, or the `grp_…` id of a group nobody named yet.",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "named": {
+            "title": "Named",
+            "type": "boolean"
+          },
+          "photo_count": {
+            "title": "Photo Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "named",
+          "hidden",
+          "face_count",
+          "photo_count",
+          "cover"
+        ],
+        "title": "PersonResponse",
+        "type": "object"
+      },
       "PhoneRegistrationRequest": {
         "properties": {
           "push": {
@@ -3251,6 +3505,75 @@
           "taken_local"
         ],
         "title": "PhotoDateRequest",
+        "type": "object"
+      },
+      "PhotoFaceResponse": {
+        "properties": {
+          "box": {
+            "description": "[x, y, w, h], fractions of the photo's preview.",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Box",
+            "type": "array"
+          },
+          "idx": {
+            "title": "Idx",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "small": {
+            "title": "Small",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "idx",
+          "box",
+          "small",
+          "person_id",
+          "name"
+        ],
+        "title": "PhotoFaceResponse",
+        "type": "object"
+      },
+      "PhotoFacesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoFaceResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PhotoFacesResponse",
         "type": "object"
       },
       "PhotoMemoriesResponse": {
@@ -4602,6 +4925,102 @@
         "title": "SpaceApproveRequest",
         "type": "object"
       },
+      "SpaceCommentRequest": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SpaceCommentRequest",
+        "type": "object"
+      },
+      "SpaceCommentResponse": {
+        "properties": {
+          "author_user_id": {
+            "title": "Author User Id",
+            "type": "integer"
+          },
+          "can_delete": {
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its author wrote it, by their clock.",
+            "title": "Created At"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "deleted_by_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted By User Id"
+          },
+          "edited": {
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pending": {
+            "description": "Still only on this device.",
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once deleted.",
+            "title": "Text"
+          }
+        },
+        "required": [
+          "id",
+          "author_user_id",
+          "created_at",
+          "text",
+          "edited",
+          "deleted",
+          "deleted_by_user_id",
+          "pending",
+          "can_edit",
+          "can_delete"
+        ],
+        "title": "SpaceCommentResponse",
+        "type": "object"
+      },
       "SpaceCreateRequest": {
         "properties": {
           "color": {
@@ -5287,6 +5706,19 @@
         "title": "SpaceLeftResponse",
         "type": "object"
       },
+      "SpaceLikeRequest": {
+        "properties": {
+          "liked": {
+            "title": "Liked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "liked"
+        ],
+        "title": "SpaceLikeRequest",
+        "type": "object"
+      },
       "SpaceLinkRequest": {
         "properties": {
           "link": {
@@ -5680,6 +6112,78 @@
           "error"
         ],
         "title": "SpaceResponse",
+        "type": "object"
+      },
+      "SpaceSocialLikesResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "liked_by_me": {
+            "title": "Liked By Me",
+            "type": "boolean"
+          },
+          "user_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "liked_by_me",
+          "user_ids"
+        ],
+        "title": "SpaceSocialLikesResponse",
+        "type": "object"
+      },
+      "SpaceSocialResponse": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "comments": {
+            "description": "In the order of the space's channel; this device's unposted ones last.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceCommentResponse"
+            },
+            "title": "Comments",
+            "type": "array"
+          },
+          "likes": {
+            "$ref": "#/components/schemas/SpaceSocialLikesResponse"
+          },
+          "me_user_id": {
+            "description": "This person.",
+            "title": "Me User Id",
+            "type": "integer"
+          },
+          "not_reading_user_ids": {
+            "description": "Active members whose Bento may not show likes and comments yet.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Not Reading User Ids",
+            "type": "array"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "space_id",
+          "asset_id",
+          "me_user_id",
+          "likes",
+          "comments",
+          "not_reading_user_ids"
+        ],
+        "title": "SpaceSocialResponse",
         "type": "object"
       },
       "SpaceTransferFailureResponse": {
@@ -11481,6 +11985,494 @@
         ]
       }
     },
+    "/api/people": {
+      "delete": {
+        "description": "Deletes every person, face and correction on every device and turns People off here.",
+        "operationId": "delete_people_api_people_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleDeletedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete People"
+      },
+      "get": {
+        "description": "Named people (alphabetical), then unnamed groups of at least three faces (largest first). `hidden=true` adds the hidden ones.",
+        "operationId": "list_people_api_people_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "hidden",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hidden"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List People"
+      }
+    },
+    "/api/people/status": {
+      "get": {
+        "operationId": "people_status_api_people_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "People Status"
+      },
+      "put": {
+        "description": "Turns People on or off on this device (off: no analysis; nothing is deleted).",
+        "operationId": "set_people_enabled_api_people_status_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set People Enabled"
+      }
+    },
+    "/api/people/{id}": {
+      "get": {
+        "operationId": "person_detail_api_people__id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Person Detail"
+      },
+      "patch": {
+        "description": "`name` names a group (it becomes a person) or renames a person; `hidden` hides or shows it. Answers the person, whose id changes when a group is named.",
+        "operationId": "update_person_api_people__id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonPatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Person"
+      }
+    },
+    "/api/people/{id}/faces/remove": {
+      "post": {
+        "description": "\"Not this person\": the faces leave the person or group.",
+        "operationId": "remove_faces_api_people__id__faces_remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonFacesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Faces"
+      }
+    },
+    "/api/people/{id}/faces/restore": {
+      "post": {
+        "description": "Undoes \"not this person\".",
+        "operationId": "restore_faces_api_people__id__faces_restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonFacesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Faces"
+      }
+    },
+    "/api/people/{id}/merge": {
+      "post": {
+        "description": "Puts this person or group together with `into`; answers the result (the named side keeps its name).",
+        "operationId": "merge_person_api_people__id__merge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Merge Person"
+      }
+    },
+    "/api/people/{id}/photos": {
+      "get": {
+        "description": "One person's photos, newest first.",
+        "operationId": "person_photos_api_people__id__photos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonPhotosResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Person Photos"
+      }
+    },
+    "/api/people/{id}/unmerge": {
+      "post": {
+        "description": "Undoes a merge: the person comes back with the faces that were labelled as them.",
+        "operationId": "unmerge_person_api_people__id__unmerge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unmerge Person"
+      }
+    },
     "/api/photos/albums": {
       "get": {
         "operationId": "list_albums_api_photos_albums_get",
@@ -12021,7 +13013,7 @@
     },
     "/api/photos/timeline": {
       "get": {
-        "description": "Newest first by local capture time, grouped by local day. `filter`: `all` (default), `favorites`, `videos`,\n`screenshots`, `motion`, `album:<id>`, `device:<id>`. Keep the same `filter` across a cursor's pages; adjacent\ngroups of consecutive pages may share a day.",
+        "description": "Newest first by local capture time, grouped by local day. `filter`: `all` (default), `favorites`, `videos`,\n`screenshots`, `motion`, `album:<id>`, `device:<id>`, `person:<id>`. Keep the same `filter` across a cursor's pages; adjacent\ngroups of consecutive pages may share a day.",
         "operationId": "photos_timeline_api_photos_timeline_get",
         "parameters": [
           {
@@ -12289,6 +13281,46 @@
           }
         },
         "summary": "Upload Edited Copy"
+      }
+    },
+    "/api/photos/{asset_id}/faces": {
+      "get": {
+        "description": "The faces found in one photo, with the person or group each is in.",
+        "operationId": "photo_faces_api_photos__asset_id__faces_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoFacesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Photo Faces"
       }
     },
     "/api/photos/{asset_id}/favorite": {
@@ -13585,6 +14617,294 @@
           }
         },
         "summary": "Update Space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/assets/{asset_id}/comments": {
+      "post": {
+        "description": "Comment on the item: 1 to 2,000 characters (`validation_failed` otherwise).",
+        "operationId": "add_comment_api_spaces__space_id__assets__asset_id__comments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceCommentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Comment",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/assets/{asset_id}/like": {
+      "put": {
+        "description": "Like the item, or take the like back. Applied here at once; the space's sync posts it.",
+        "operationId": "set_like_api_spaces__space_id__assets__asset_id__like_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceLikeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Like",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/assets/{asset_id}/social": {
+      "get": {
+        "description": "Likes and comments of an item of a shared space that is not in the trash, as this device knows them (`asset_not_found` otherwise).",
+        "operationId": "asset_social_api_spaces__space_id__assets__asset_id__social_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asset Social",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/comments/{comment_id}": {
+      "delete": {
+        "description": "Its author or the space's organizer (`space_comment_not_allowed`, 403). A delete wins over any edit, everywhere.",
+        "operationId": "delete_comment_api_spaces__space_id__comments__comment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Comment",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "patch": {
+        "description": "Its author only (`space_comment_not_allowed`, 403). A deleted or unknown comment answers `space_comment_not_found` (404).",
+        "operationId": "edit_comment_api_spaces__space_id__comments__comment_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceCommentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceSocialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Comment",
         "tags": [
           "spaces"
         ]

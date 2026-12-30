@@ -6,14 +6,17 @@
 //!   folder and prints the people it found, largest first, with per-step timings; faces under `--min-face` pixels
 //!   (default 32) are counted but neither embedded nor grouped;
 //! - `--check` loads the runtime and the models and prints `{"status": "ok"}`;
+//! - `--batch` loads the models once, then reads one image path per line on stdin and prints one line per path:
+//!   `{"faces": <asset_index.faces field>}` (`bento_domain::people::FacesRecord`) or `{"error": "unreadable"}`;
 //! - no argument, `-h` or `--help` prints the usage to stderr and exits 0; failures exit 1 with a message on stderr.
 
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use bento_adapters::ocr::image_input::load_ocr_image;
+use bento_domain::people::{DetectedFace, FACES_MODEL, FacesRecord, MAX_FACES_PER_ASSET, is_small_face};
 use bento_ocr::image_ops::BgrImage;
 use serde_json::{Value, json};
 
@@ -22,7 +25,10 @@ use crate::detect::SCORE_THRESHOLD;
 use crate::{FaceEmbedding, FaceModels, StepTimes, analyze, analyze_timed};
 
 pub const USAGE: &str =
-    "usage: bento-faces [--check | <image_path> | --cluster <folder> [--threshold D] [--min-face PX]]";
+    "usage: bento-faces [--check | --batch | <image_path> | --cluster <folder> [--threshold D] [--min-face PX]]";
+/// `--batch`: faces under this many pixels (shorter side) are left out; up to `MIN_GROUPED_FACE_PX` they are kept as
+/// small.
+pub const BATCH_MIN_FACE: f32 = 20.0;
 pub const FAILURE_EXIT_CODE: i32 = 1;
 /// Faces whose shorter side is under this many pixels are counted but not embedded or grouped by default.
 pub const DEFAULT_MIN_FACE: f32 = 32.0;
@@ -36,6 +42,15 @@ pub fn run(args: &[String], load_models: Loader, stdout: &mut dyn Write, stderr:
     };
     let result = match first.as_str() {
         "--check" => load_models().map(|_| json!({"status": "ok"})),
+        "--batch" => {
+            return match run_batch(&mut std::io::stdin().lock(), load_models, stdout) {
+                Ok(()) => 0,
+                Err(error) => {
+                    let _ = writeln!(stderr, "bento-faces: {error:#}");
+                    FAILURE_EXIT_CODE
+                }
+            };
+        }
         "--cluster" => parse_cluster(&args[1..]).and_then(|options| run_cluster(&options, load_models)),
         path => run_image(Path::new(path), load_models),
     };
@@ -77,6 +92,57 @@ fn run_image(path: &Path, load_models: Loader) -> Result<Value> {
     let mut models = load_models()?;
     let analysis = analyze(models.as_mut(), &image, SCORE_THRESHOLD, 0.0)?;
     Ok(json!({"faces": analysis.faces.iter().map(|f| face_json(f, true)).collect::<Vec<_>>()}))
+}
+
+/// The faces of one image as the engine stores them: boxes and landmarks as fractions of the image, the largest
+/// `MAX_FACES_PER_ASSET` faces.
+pub fn faces_record(analysis: &crate::Analysis, width: usize, height: usize) -> FacesRecord {
+    let (w, h) = (width.max(1) as f32, height.max(1) as f32);
+    let mut faces: Vec<&FaceEmbedding> = analysis.faces.iter().collect();
+    faces.sort_by(|a, b| b.face.min_side().total_cmp(&a.face.min_side()));
+    faces.truncate(MAX_FACES_PER_ASSET);
+    let items = faces
+        .into_iter()
+        .map(|face| {
+            let [x, y, bw, bh] = face.face.bbox;
+            DetectedFace {
+                bbox: [x / w, y / h, bw / w, bh / h],
+                landmarks: face.face.landmarks.map(|[px, py]| [px / w, py / h]),
+                score: face.face.score,
+                sharpness: 0.0,
+                small: is_small_face(face.face.min_side(), face.face.score),
+                vector: face.embedding.clone(),
+            }
+        })
+        .collect();
+    FacesRecord {
+        model: FACES_MODEL.to_string(),
+        items,
+    }
+}
+
+fn run_batch(input: &mut dyn BufRead, load_models: Loader, stdout: &mut dyn Write) -> Result<()> {
+    let mut models = load_models()?;
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if input.read_line(&mut line)? == 0 {
+            return Ok(());
+        }
+        let path = Path::new(line.trim_end_matches(['\r', '\n']));
+        if path.as_os_str().is_empty() {
+            continue;
+        }
+        let value = match load_image(path) {
+            Ok(image) => {
+                let analysis = analyze(models.as_mut(), &image, SCORE_THRESHOLD, BATCH_MIN_FACE)?;
+                json!({"faces": faces_record(&analysis, image.width, image.height).to_field()})
+            }
+            Err(_) => json!({"error": "unreadable"}),
+        };
+        writeln!(stdout, "{value}")?;
+        stdout.flush()?;
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -188,6 +254,9 @@ mod tests {
     use super::*;
     use crate::StrideOutput;
 
+    /// A 64×48 grey PNG.
+    const BLANK_PNG: &[u8] = include_bytes!("../tests/fixtures/blank.png");
+
     struct NoFaces;
 
     impl FaceModels for NoFaces {
@@ -213,6 +282,49 @@ mod tests {
         assert_eq!((code, out.as_str()), (0, ""));
         assert!(err.contains("usage"));
         assert_eq!(invoke(&["--check"]).1.trim(), r#"{"status":"ok"}"#);
+    }
+
+    #[test]
+    fn batch_answers_each_line_and_marks_unreadable_images() {
+        let mut out = Vec::new();
+        let mut load = || -> Result<Box<dyn FaceModels>> { Ok(Box::new(NoFaces)) };
+        let dir = std::env::temp_dir().join(format!("bento-faces-batch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let image = dir.join("blank.png");
+        std::fs::write(&image, BLANK_PNG).unwrap();
+        let input = format!("{}\n\n{}\n", image.display(), dir.join("missing.png").display());
+        run_batch(&mut input.as_bytes(), &mut load, &mut out).unwrap();
+        let lines: Vec<Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["faces"]["model"], json!(FACES_MODEL));
+        assert_eq!(lines[0]["faces"]["items"], json!([]));
+        assert_eq!(lines[1], json!({"error": "unreadable"}));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn records_use_fractions_and_flag_small_faces() {
+        let face = |side: f32, score: f32| FaceEmbedding {
+            face: crate::detect::Face {
+                bbox: [100.0, 50.0, side, side],
+                landmarks: [[110.0, 60.0]; 5],
+                score,
+            },
+            embedding: vec![0.0; crate::EMBEDDING_DIMS],
+        };
+        let analysis = crate::Analysis {
+            faces: vec![face(30.0, 0.9), face(200.0, 0.95)],
+            small: Vec::new(),
+        };
+        let record = faces_record(&analysis, 1000, 500);
+        assert_eq!(record.items[0].bbox, [0.1, 0.1, 0.2, 0.4]);
+        assert!(!record.items[0].small);
+        assert!(record.items[1].small);
+        assert_eq!(record.items[0].landmarks[0], [0.11, 0.12]);
     }
 
     #[test]

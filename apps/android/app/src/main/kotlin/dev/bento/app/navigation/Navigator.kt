@@ -124,6 +124,8 @@ internal fun Route.isSpaceBound(): Boolean = when (this) {
     is Route.Album,
     is Route.AlbumPicker,
     Route.Favorites,
+    Route.People,
+    is Route.Person,
     Route.Videos,
     Route.Documents,
     Route.Screenshots,

@@ -21,6 +21,7 @@ import dev.bento.data.DevicesRepository
 import dev.bento.data.DocumentsRepository
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
+import dev.bento.data.PeopleRepository
 import dev.bento.data.PhoneFoldersRepository
 import dev.bento.data.PhoneMailboxApi
 import dev.bento.data.SearchRepository
@@ -143,6 +144,10 @@ object DataModule {
         @ApplicationScope scope: CoroutineScope,
         spaces: CurrentSpace
     ) = AlbumsRepository(api, invalidations, scope, spaces)
+
+    @Provides
+    @Singleton
+    fun people(api: BentoEndpoints, invalidations: Invalidations) = PeopleRepository(api, invalidations)
 
     @Provides
     @Singleton

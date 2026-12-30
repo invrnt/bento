@@ -703,8 +703,9 @@ fn bad_message(world: &EngineWorld, case: &str) -> (i64, &'static str, &'static 
                 "validation_failed",
             )
         }
-        "unknown_entity" => {
-            // Unknown fields are dropped (forward compatibility); an unknown entity kind still invalidates the batch.
+        "malformed_entity" => {
+            // Unknown fields and entity kinds are dropped (forward compatibility); a malformed entity still
+            // invalidates the batch.
             let mut payload = Value::Object(
                 SyncBatch {
                     batch_id: "b".into(),
@@ -713,7 +714,7 @@ fn bad_message(world: &EngineWorld, case: &str) -> (i64, &'static str, &'static 
                 }
                 .to_dict(),
             );
-            payload["ops"][0]["entity"] = json!("gadget");
+            payload["ops"][0]["entity"] = json!(7);
             let document = seal_batch_payload(&world.keyring, &payload);
             (
                 transport.add_document(SyncMessageKind::Batch, document, AddOptions::default()),
@@ -747,7 +748,7 @@ async fn invalid_messages_are_counted_and_passed_over_without_stopping_the_curso
         "not_an_envelope",
         "foreign_key",
         "not_a_batch",
-        "unknown_entity",
+        "malformed_entity",
         "garbage_keys",
         "edited_header",
     ] {

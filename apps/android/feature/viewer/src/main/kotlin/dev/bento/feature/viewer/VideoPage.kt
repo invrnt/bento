@@ -86,6 +86,10 @@ object ViewerTestTags {
     const val Motion = "viewer:motion"
     const val MotionToggle = "viewer:motion-toggle"
     const val EstimatedDate = "viewer:estimated-date"
+    const val Like = "viewer:like"
+    const val Comments = "viewer:comments"
+    const val CommentsSheet = "viewer:comments-sheet"
+    const val CommentField = "viewer:comment-field"
     fun page(id: String) = "viewer:page:$id"
 }
 

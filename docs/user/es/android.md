@@ -94,6 +94,10 @@ Las carpetas que más usas aparecen también como accesos directos en el menú d
 
 En el visor toca **Editar** (el icono de ajustes, junto a Compartir). Puedes recortar, girar y voltear, y añadir flechas, líneas, recuadros, círculos, trazos, resaltador, texto y números, o tapar algo con un bloque o pixelado. Todo se puede mover o deshacer hasta que tocas **Guardar copia**. Bento guarda una copia junto al original, con la misma fecha; el original no cambia.
 
+## Personas
+
+Colecciones › Personas muestra las personas que tu computador encontró en tus fotos. Toca una persona para ver sus fotos. En un grupo sin nombre, toca **Añadir nombre**. Desde el menú de una persona puedes cambiarle el nombre, unirla con otra u ocultarla. Si una foto no es de esa persona, selecciónala y elige **No es {nombre}** en el menú de la barra. El teléfono no busca caras por su cuenta: las personas nuevas aparecen cuando tu computador ha revisado las fotos.
+
 ## Bloqueo de la app
 
 En Ajustes › General › **Bloqueo de la app** puedes pedir tu huella, tu rostro o el PIN del teléfono al abrir Bento: de inmediato, o tras 1, 5 o 15 minutos fuera. Con el bloqueo activo, Bento también oculta su contenido en la vista de apps recientes.

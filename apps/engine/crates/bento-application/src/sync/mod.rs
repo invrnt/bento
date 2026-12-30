@@ -12,6 +12,7 @@ mod passed_entities;
 pub mod ports;
 pub mod shared;
 pub mod snapshot;
+pub(crate) mod social;
 pub mod state;
 pub mod status;
 

@@ -37,11 +37,13 @@ import dev.bento.api.bentoDataSourceFactory
 import dev.bento.api.di.LoopbackClient
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.AssetResponse
+import dev.bento.api.generated.SpaceSocialResponse
 import dev.bento.data.AlbumsRepository
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
 import dev.bento.data.OverlayStore
 import dev.bento.data.SpaceRef
+import dev.bento.data.SpacesRepository
 import dev.bento.data.TimelineEntry
 import dev.bento.data.TimelineRepository
 import dev.bento.data.Topic
@@ -104,6 +106,7 @@ class ViewerViewModel @AssistedInject constructor(
     private val engine: BentoEngine,
     private val binary: BinaryEndpoints,
     private val invalidations: Invalidations,
+    private val spaces: SpacesRepository,
     val actions: MediaActions,
     val imageLoader: ImageLoader
 ) : ViewModel() {
@@ -191,7 +194,62 @@ class ViewerViewModel @AssistedInject constructor(
     fun onCurrent(asset: AssetResponse, position: Int) {
         sessions.reportPosition(asset.id, position)
         if (_info.value?.assetId != asset.id) _info.value = null
+        loadSocial(asset)
     }
+
+    // Likes and comments (shared spaces) -----------------------------------------------------------------------
+
+    private val _social = MutableStateFlow<SocialUi?>(null)
+
+    /** Likes and comments of the page on screen; null in Mi espacio or until they load. */
+    val social: StateFlow<SocialUi?> = _social.asStateFlow()
+
+    private var people: Pair<String, Map<Long, String>>? = null
+
+    private fun loadSocial(asset: AssetResponse) {
+        val spaceId = asset.spaceId.takeUnless { it == SpaceRef.PERSONAL_ID }
+        if (_social.value?.assetId != asset.id) _social.value = null
+        if (spaceId == null) return
+        viewModelScope.launch {
+            val loaded = runCatching { spaces.social(spaceId, asset.id) }.getOrNull() ?: return@launch
+            val names = peopleOf(spaceId)
+            _social.value = SocialUi(asset.id, spaceId, loaded, names)
+        }
+    }
+
+    private suspend fun peopleOf(spaceId: String): Map<Long, String> {
+        people?.takeIf { it.first == spaceId }?.let { return it.second }
+        val names = runCatching { spaces.members(spaceId, includeFormer = true) }.getOrNull()
+            ?.associate { it.userId to it.name } ?: return emptyMap()
+        people = spaceId to names
+        return names
+    }
+
+    private fun changeSocial(change: suspend (SocialUi) -> SpaceSocialResponse) {
+        val ui = _social.value ?: return
+        if (ui.busy) return
+        _social.value = ui.copy(busy = true)
+        viewModelScope.launch {
+            val result = runCatching { change(ui) }
+            val now = _social.value?.takeIf { it.assetId == ui.assetId } ?: return@launch
+            _social.value = result.fold(
+                onSuccess = { now.copy(social = it, busy = false, error = null) },
+                onFailure = { failure ->
+                    val limit = (failure as? ApiException.Http)?.status == HTTP_TOO_MANY_REQUESTS
+                    now.copy(busy = false, error = if (limit) SocialError.Limit else SocialError.Other)
+                }
+            )
+        }
+    }
+
+    fun toggleLike() = changeSocial { spaces.setLike(it.spaceId, it.assetId, !it.social.likes.likedByMe) }
+
+    fun addComment(text: String) = changeSocial { spaces.addComment(it.spaceId, it.assetId, text) }
+
+    fun editComment(commentId: String, text: String) =
+        changeSocial { spaces.editComment(it.spaceId, commentId, text) }
+
+    fun deleteComment(commentId: String) = changeSocial { spaces.deleteComment(it.spaceId, commentId) }
 
     fun loadInfo(asset: AssetResponse, locale: Locale, force: Boolean = false) {
         if (!force && _info.value?.assetId == asset.id && _info.value?.loaded == true) return
@@ -517,3 +575,5 @@ internal class IdsPagingSource(
 
 /** Longest side the editor works at (a 12 MP photo stays sharp; memory stays bounded). */
 private const val EDITOR_MAX_SIDE = 3072
+
+private const val HTTP_TOO_MANY_REQUESTS = 429

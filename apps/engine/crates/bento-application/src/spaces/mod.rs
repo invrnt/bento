@@ -10,6 +10,7 @@ pub mod directory;
 pub mod keys;
 pub mod lifecycle;
 pub mod membership;
+pub mod social;
 pub mod space_vault;
 pub mod transfer;
 

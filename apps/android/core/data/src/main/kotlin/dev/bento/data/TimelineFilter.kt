@@ -6,7 +6,7 @@ package dev.bento.data
  * reuse the same positional grid with their own cursor and month index.
  */
 sealed interface TimelineFilter {
-    /** The `filter` query value: `all|favorites|videos|screenshots|motion|album:<id>|device:<id>`. */
+    /** The `filter` query value: `all|favorites|videos|screenshots|motion|album:<id>|device:<id>|person:<id>`. */
     val wire: String
 
     data object All : TimelineFilter {
@@ -37,6 +37,11 @@ sealed interface TimelineFilter {
         override val wire: String get() = "device:$id"
     }
 
+    /** One person's or unnamed group's photos (People, api/people-contract.md). */
+    data class Person(val id: String) : TimelineFilter {
+        override val wire: String get() = "person:$id"
+    }
+
     companion object {
         /** Inverse of [wire] (navigation arguments); null for an unknown or empty value. */
         fun parse(wire: String?): TimelineFilter? {
@@ -50,6 +55,7 @@ sealed interface TimelineFilter {
                 raw == Motion.wire -> Motion
                 raw.startsWith("album:") && value.isNotEmpty() -> Album(value)
                 raw.startsWith("device:") && value.isNotEmpty() -> Device(value)
+                raw.startsWith("person:") && value.isNotEmpty() -> Person(value)
                 else -> null
             }
         }

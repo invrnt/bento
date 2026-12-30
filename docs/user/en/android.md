@@ -96,6 +96,10 @@ Your most-used folders also appear as shortcuts in the share menu. Text or a lin
 
 In the viewer, tap **Edit** (the sliders icon next to Share). You can crop, rotate and flip, and add arrows, lines, boxes, ellipses, freehand strokes, highlighter, text and numbers, or hide something with a block or pixelation. Everything can be moved or undone until you tap **Save copy**. Bento saves a copy next to the original, with the same date; the original never changes.
 
+## People
+
+Collections › People shows the people your computer found in your photos. Tap a person to see their photos. On a group without a name, tap **Add a name**. From a person's menu you can rename, merge them with someone else or hide them. If a photo is not of that person, select it and choose **Not {name}** in the bar's menu. The phone does not look for faces itself: new people show up once your computer has gone through the photos.
+
 ## App lock
 
 In Settings › General › **App lock** you can require your fingerprint, your face or the phone’s PIN to open Bento: immediately, or after 1, 5 or 15 minutes away. With the lock on, Bento also hides its content in the recent apps view.

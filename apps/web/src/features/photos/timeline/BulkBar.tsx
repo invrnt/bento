@@ -1,4 +1,5 @@
 import { ArrowRightLeft, Heart, HeartOff, SquareLibrary, Trash2, X } from "lucide-react";
+import type { ReactElement } from "react";
 import { useEffect } from "react";
 
 import type { Album } from "../../../api/albums";
@@ -22,6 +23,8 @@ export type BulkBarProps = {
   onFavorite: (favorite: boolean) => void;
   onLoadAlbums: () => void;
   onTrash: () => void;
+  /** One more action of the page (a person's page: "No es Ana"). */
+  pageAction?: { busy: boolean; icon: ReactElement; label: string; onClick: () => void };
   /** "Copiar a…" and "Mover a…" another space. */
   transferItems?: MenuItem[];
 };
@@ -37,6 +40,7 @@ export function BulkBar({
   onFavorite,
   onLoadAlbums,
   onTrash,
+  pageAction,
   transferItems = [],
 }: BulkBarProps) {
   useEffect(() => {
@@ -85,6 +89,17 @@ export function BulkBar({
           trigger={<ArrowRightLeft aria-hidden="true" />}
           triggerVariant="ghost"
         />
+      ) : null}
+      {pageAction ? (
+        <Button
+          disabled={busy || pageAction.busy}
+          leadingIcon={pageAction.icon}
+          onClick={pageAction.onClick}
+          size="sm"
+          variant="ghost"
+        >
+          {pageAction.label}
+        </Button>
       ) : null}
       <Button disabled={busy} leadingIcon={<Trash2 />} onClick={onTrash} size="sm" variant="danger-ghost">
         {t("photos.delete")}

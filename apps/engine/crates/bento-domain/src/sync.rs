@@ -38,6 +38,9 @@ str_enum! {
         SpaceMembership = "space_membership",
         /// An invitation this person (an owner) opened (personal space only; its `secret` is secret).
         SpaceInvite = "space_invite",
+        /// A person found in photos (personal space only). Releases before 0.9 do not know it: its ops travel in
+        /// batches of their own, which those releases skip whole.
+        Person = "person",
     }
 }
 
@@ -114,7 +117,7 @@ pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
     ),
     (
         SyncEntity::AssetIndex,
-        &["ocr_text", "pdf_pages", "language", "embedding"],
+        &["ocr_text", "pdf_pages", "language", "embedding", "faces", "face_labels"],
     ),
     (
         SyncEntity::Device,
@@ -173,7 +176,15 @@ pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
             "secret",
         ],
     ),
+    (
+        SyncEntity::Person,
+        &["name", "hidden", "merged_into", "created_at", "deleted_at"],
+    ),
 ];
+
+/// Entities that releases before 0.9 reject (a batch holding one fails whole there): they travel in batches of
+/// their own.
+pub const NEW_IN_0_9: &[SyncEntity] = &[SyncEntity::Person];
 
 /// The synced fields of `entity`.
 pub fn synced_fields(entity: SyncEntity) -> &'static [&'static str] {
@@ -209,6 +220,8 @@ str_enum! {
         Header = "header",
         /// Shared spaces: `space-hello`, `space-grant` and `space-key-share` documents (never applied by a pull).
         Invite = "invite",
+        /// Shared spaces: likes and comments (`space-social`), read by the pull in their own pass.
+        Social = "social",
     }
 }
 
@@ -219,6 +232,7 @@ const SUFFIXES: &[(SyncMessageKind, &str)] = &[
     (SyncMessageKind::Pairing, ".bpair"),
     (SyncMessageKind::Header, ""),
     (SyncMessageKind::Invite, ".binv"),
+    (SyncMessageKind::Social, ".bsoc"),
 ];
 
 impl SyncMessageKind {
@@ -522,8 +536,10 @@ impl SyncBatch {
         // `payload["ops"]` is iterated: a list yields operations; a string or object yields keys/characters,
         // each of which is an invalid operation.
         let ops = match payload.get("ops").ok_or_else(invalid)? {
+            // Ops of entities a newer release added are left out, so the rest of the batch still applies.
             Value::Array(items) => items
                 .iter()
+                .filter(|item| !names_unknown_entity(item))
                 .map(SyncOperation::from_dict)
                 .collect::<Result<Vec<_>, _>>()?,
             Value::String(text) if text.is_empty() => Vec::new(),
@@ -539,6 +555,13 @@ impl SyncBatch {
             ops,
         })
     }
+}
+
+/// An op whose `entity` is a string this release does not know.
+fn names_unknown_entity(item: &Value) -> bool {
+    item.get("entity")
+        .and_then(Value::as_str)
+        .is_some_and(|entity| !entity.is_empty() && entity.parse::<SyncEntity>().is_err())
 }
 
 /// Last-writer-wins per field: keep only fields whose stored clock is older than the op.
@@ -860,6 +883,26 @@ mod tests {
                 .is_err()
         );
         assert!(SyncBatch::from_dict(&json!({"bento": "sync-batch", "v": 1, "device": "dev_aa", "ops": []})).is_err());
+    }
+
+    #[test]
+    fn batches_leave_out_ops_of_entities_a_newer_release_added() {
+        let known = json!({"op": "op-1", "hlc": HLC_A, "device": "dev_aa", "entity": "album", "id": "album_1",
+            "kind": "upsert", "fields": {"title": "Viaje"}});
+        let newer = json!({"op": "op-2", "hlc": HLC_A, "device": "dev_aa", "entity": "pet", "id": "pet_1",
+            "kind": "upsert", "fields": {"name": "Toby"}});
+        let batch = SyncBatch::from_dict(&json!({"bento": "sync-batch", "v": 1, "batch": "b", "device": "dev_aa",
+            "ops": [known, newer]}))
+        .unwrap();
+        assert_eq!(batch.ops.len(), 1);
+        assert_eq!(batch.ops[0].entity, SyncEntity::Album);
+        let malformed = json!({"op": "op-3", "hlc": HLC_A, "device": "dev_aa", "entity": 7, "id": "x",
+            "kind": "upsert"});
+        assert!(
+            SyncBatch::from_dict(&json!({"bento": "sync-batch", "v": 1, "batch": "b", "device": "dev_aa",
+                "ops": [malformed]}))
+            .is_err()
+        );
     }
 
     #[test]

@@ -17,6 +17,8 @@ small team has. There are no dates on purpose.
 - Recovery kit and key hardening: rotate vault keys when a new recovery kit is created
   ([#153](https://github.com/invrnt/bento/issues/153)).
 - Move the desktop build to Electron Forge 8 ([#96](https://github.com/invrnt/bento/issues/96)).
+- People: find the faces in your photos, group them by person, and name, merge and correct the groups, all on your
+  devices. Desktop analyzes; Android shows, names and corrects ([design](docs/design/people.md)).
 - Android on physical phones: performance budgets and the overnight and battery behaviour of photo backup
   ([Android performance](docs/dev/android-performance.md#open-items)).
 
@@ -51,8 +53,7 @@ design documents first.
   ([usage statistics](docs/user/en/telemetry.md), [privacy and security](docs/user/en/privacy-and-security.md)).
 - Using what comes from Telegram (inbox, imported chats) for text recognition or search by meaning, as the Telegram
   API terms require ([Telegram-first design](docs/design/telegram-first.md)).
-- Face recognition, automatic captions, place names and a map view
-  ([photo backup non-goals](docs/design/photo-backup.md#non-goals)).
+- Automatic captions, place names and a map view ([photo backup non-goals](docs/design/photo-backup.md#non-goals)).
 - Photo filters and retouching: the [photo editor](docs/design/photo-editor.md) crops, turns and marks up a copy, and
   stops there.
 - Deleting originals from the phone automatically, and two-way sync of deletions

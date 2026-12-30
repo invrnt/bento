@@ -44,6 +44,10 @@ sealed interface Route : NavKey {
 
     @Serializable data object Favorites : Route
 
+    @Serializable data object People : Route
+
+    @Serializable data class Person(val personId: String) : Route
+
     @Serializable data object Videos : Route
 
     @Serializable data object Documents : Route

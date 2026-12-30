@@ -4,6 +4,7 @@ import {
   HardDriveUpload,
   Info,
   MonitorSmartphone,
+  ScanFace,
   Settings2,
   SlidersHorizontal,
   Sparkles,
@@ -19,6 +20,7 @@ export type SettingsSection =
   | "spaces"
   | "backup"
   | "smart-search"
+  | "people"
   | "advanced"
   | "about";
 
@@ -29,6 +31,7 @@ export const settingsSections: Array<{ icon: LucideIcon; id: SettingsSection; la
   { icon: UsersRound, id: "spaces", label: "settingsNav.spaces" },
   { icon: HardDriveUpload, id: "backup", label: "settingsNav.backup" },
   { icon: Sparkles, id: "smart-search", label: "settingsNav.smartSearch" },
+  { icon: ScanFace, id: "people", label: "settingsNav.people" },
   { icon: SlidersHorizontal, id: "advanced", label: "settingsNav.advanced" },
   { icon: Info, id: "about", label: "settingsNav.about" },
 ];

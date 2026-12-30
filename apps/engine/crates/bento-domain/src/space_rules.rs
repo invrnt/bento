@@ -313,7 +313,9 @@ fn member_op(op: &SyncOperation, signer: i64, registry: &Registry, target: &OpTa
 pub fn authorize_op(op: &SyncOperation, signer: i64, registry: &Registry, target: &OpTarget) -> Result<(), OpRefusal> {
     let is_owner = registry.is_owner(signer);
     match op.entity {
-        SyncEntity::Device | SyncEntity::SpaceMembership | SyncEntity::SpaceInvite => Err(OpRefusal::WrongSpace),
+        SyncEntity::Device | SyncEntity::SpaceMembership | SyncEntity::SpaceInvite | SyncEntity::Person => {
+            Err(OpRefusal::WrongSpace)
+        }
         SyncEntity::Member => member_op(op, signer, registry, target),
         SyncEntity::Space => {
             if op.entity_id != registry.space_id {

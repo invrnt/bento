@@ -93,21 +93,30 @@ internal fun ViewerBottomBar(
             exit = BentoTheme.motion.fadeOut
         ) {
             if (current != null && actions != null) {
-                BottomActions(
-                    asset = current,
-                    pinned = offlinePinnedOf(info, current),
-                    actions = actions,
-                    handlers = ViewerActionHandlers(
-                        onSheet = { state.mediaSheet = it },
-                        onRename = { state.viewerSheet = ViewerSheet.Rename },
-                        onDetails = state::openInfo,
-                        onSpeed = { state.viewerSheet = ViewerSheet.Speed },
-                        onOffline = bars.onOffline,
-                        onEditDate = { state.viewerSheet = ViewerSheet.EditDate },
-                        onRotate = bars.onRotate,
-                        onEdit = bars.onEdit
+                Column {
+                    val social = bars.social
+                    val ui = social?.ui?.takeIf { it.assetId == current.id }
+                    if (social != null && ui != null) {
+                        var commentsOpen by remember(current.id) { mutableStateOf(false) }
+                        SocialRow(ui, onLike = social.onLike, onComments = { commentsOpen = true })
+                        if (commentsOpen) CommentsSheet(social) { commentsOpen = false }
+                    }
+                    BottomActions(
+                        asset = current,
+                        pinned = offlinePinnedOf(info, current),
+                        actions = actions,
+                        handlers = ViewerActionHandlers(
+                            onSheet = { state.mediaSheet = it },
+                            onRename = { state.viewerSheet = ViewerSheet.Rename },
+                            onDetails = state::openInfo,
+                            onSpeed = { state.viewerSheet = ViewerSheet.Speed },
+                            onOffline = bars.onOffline,
+                            onEditDate = { state.viewerSheet = ViewerSheet.EditDate },
+                            onRotate = bars.onRotate,
+                            onEdit = bars.onEdit
+                        )
                     )
-                )
+                }
             }
         }
     }

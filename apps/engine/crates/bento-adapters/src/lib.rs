@@ -17,6 +17,7 @@ pub mod media;
 pub mod models;
 pub mod ocr;
 pub mod pairing;
+pub mod people;
 pub mod process_secrets;
 pub mod repositories;
 pub mod runtime;
