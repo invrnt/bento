@@ -8,7 +8,7 @@
         <item quantity="one">%1$s photo</item>
         <item quantity="other">%1$s photos</item>
     </plurals>
-    <string name="people_open_named">See %1$s\'s photos</string>
+    <string name="people_open_named">See %1$s’s photos</string>
     <string name="people_open_unnamed">Unnamed person, %1$s</string>
     <string name="people_empty_title">No people yet</string>
     <string name="people_empty_body">Bento finds people on desktop. They will show up here once your computer goes through your photos.</string>
@@ -45,5 +45,5 @@
         <item quantity="other">Removed %1$s photos from this person</item>
     </plurals>
     <string name="people_off_title">People is off</string>
-    <string name="people_off_body">You can turn it on in Bento\'s settings on your computer.</string>
+    <string name="people_off_body">You can turn it on in Bento’s settings on your computer.</string>
 </resources>
