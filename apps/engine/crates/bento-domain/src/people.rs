@@ -203,6 +203,47 @@ pub struct GroupingFace {
     pub vector: Vec<f32>,
 }
 
+/// The corrections of one photo's faces: the `asset_index.face_labels` field
+/// (`[{"face": idx, "person": id, "verdict": "is" | "is_not"}]`, sorted).
+pub fn labels_to_field(labels: &[FaceLabel]) -> Value {
+    let mut items: Vec<(u32, &str, &str)> = labels
+        .iter()
+        .map(|label| (label.idx, label.person_id.as_str(), label.verdict.as_str()))
+        .collect();
+    items.sort_unstable();
+    items.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+    Value::Array(
+        items
+            .into_iter()
+            .map(|(idx, person, verdict)| json!({"face": idx, "person": person, "verdict": verdict}))
+            .collect(),
+    )
+}
+
+/// Inverse of [`labels_to_field`] for `asset_id`; malformed items are left out (`null` is no labels).
+pub fn labels_from_field(asset_id: &str, value: &Value) -> Vec<FaceLabel> {
+    let Some(items) = value.as_array() else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let idx = u32::try_from(item.get("face")?.as_u64()?).ok()?;
+            let person = item.get("person")?.as_str()?.trim();
+            let verdict: Verdict = item.get("verdict")?.as_str()?.parse().ok()?;
+            if person.is_empty() || person.len() > 64 || idx as usize >= MAX_FACES_PER_ASSET {
+                return None;
+            }
+            Some(FaceLabel {
+                asset_id: asset_id.to_string(),
+                idx,
+                person_id: person.to_string(),
+                verdict,
+            })
+        })
+        .collect()
+}
+
 /// A person row as grouping needs it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PersonRef {
@@ -255,11 +296,34 @@ pub fn unnamed_group_id(asset_id: &str, idx: u32) -> String {
 }
 
 struct Acc {
+    /// The stored id of an unnamed group that existed before this round.
+    known_id: Option<String>,
     person: Option<String>,
     sum: Vec<f32>,
     faces: Vec<usize>,
     /// People some face of this group is labelled `is_not`.
     rejects: BTreeSet<String>,
+    /// Gained faces this round (only changed groups are checked for merges).
+    dirty: bool,
+}
+
+impl Acc {
+    fn new(known_id: Option<String>, person: Option<String>, dirty: bool) -> Self {
+        Self {
+            known_id,
+            person,
+            sum: vec![0.0; FACE_DIMS],
+            faces: Vec::new(),
+            rejects: BTreeSet::new(),
+            dirty,
+        }
+    }
+
+    fn push(&mut self, i: usize, vector: &[f32], rejects: BTreeSet<String>) {
+        add(&mut self.sum, vector);
+        self.faces.push(i);
+        self.rejects.extend(rejects);
+    }
 }
 
 fn dot(a: &[f32], b: &[f32]) -> f32 {
@@ -272,11 +336,18 @@ fn add(sum: &mut [f32], vector: &[f32]) {
     }
 }
 
-/// Groups `faces` (`docs/design/people.md` §Grouping): labelled faces seed their (resolved) person, every other face
-/// joins the group with the closest average similarity within `JOIN_DISTANCE` (never a person it is labelled
-/// `is_not` for), then groups merge closest pair first within `MERGE_DISTANCE` (never two people). Deterministic for
-/// the same inputs, whatever their order.
-pub fn group_faces(faces: &[GroupingFace], people: &[PersonRef], labels: &[FaceLabel]) -> Vec<Group> {
+/// Groups `faces` (`docs/design/people.md` §Grouping). Labelled faces seed their (resolved) person; faces in
+/// `assigned` (face key → the group id the last round gave them) stay in that group; every other face joins the
+/// group with the closest average similarity within `JOIN_DISTANCE` (never a person it is labelled `is_not` for);
+/// then groups that changed merge closest pair first within `MERGE_DISTANCE` (never two people).
+///
+/// With an empty `assigned` this is a full regrouping, deterministic for the same inputs whatever their order.
+pub fn group_faces(
+    faces: &[GroupingFace],
+    people: &[PersonRef],
+    labels: &[FaceLabel],
+    assigned: &HashMap<String, String>,
+) -> Vec<Group> {
     let people: HashMap<String, PersonRef> = people.iter().map(|p| (p.id.clone(), p.clone())).collect();
     let mut order: Vec<usize> = (0..faces.len())
         .filter(|&i| faces[i].vector.len() == FACE_DIMS)
@@ -308,30 +379,41 @@ pub fn group_faces(faces: &[GroupingFace], people: &[PersonRef], labels: &[FaceL
         }
     }
 
+    let full = assigned.is_empty();
     let mut groups: Vec<Acc> = Vec::new();
-    let mut by_person: HashMap<String, usize> = HashMap::new();
+    let mut by_id: HashMap<String, usize> = HashMap::new();
     let mut pending = Vec::new();
     for &i in &order {
         let face = &faces[i];
         let key = (face.asset_id.as_str(), face.idx);
         let rejects = is_not.get(&key).cloned().unwrap_or_default();
-        match is_label.get(&key) {
-            Some(person) if !rejects.contains(person) => {
-                let g = *by_person.entry(person.clone()).or_insert_with(|| {
-                    groups.push(Acc {
-                        person: Some(person.clone()),
-                        sum: vec![0.0; FACE_DIMS],
-                        faces: Vec::new(),
-                        rejects: BTreeSet::new(),
-                    });
-                    groups.len() - 1
-                });
-                add(&mut groups[g].sum, &face.vector);
-                groups[g].faces.push(i);
-                groups[g].rejects.extend(rejects);
-            }
-            _ => pending.push((i, rejects)),
-        }
+        let previous = assigned.get(&face_key(&face.asset_id, face.idx));
+        let target = match is_label.get(&key) {
+            Some(person) if !rejects.contains(person) => Some((person.clone(), true)),
+            _ => match previous {
+                Some(id) if id.starts_with(UNNAMED_GROUP_PREFIX) => Some((id.clone(), false)),
+                Some(id) => resolve_person(&people, id)
+                    .filter(|person| !rejects.contains(person))
+                    .map(|person| (person, true)),
+                None => None,
+            },
+        };
+        let Some((id, is_person)) = target else {
+            pending.push((i, rejects));
+            continue;
+        };
+        // A face that moved (a new label, a merge) marks its group as changed.
+        let moved = previous != Some(&id);
+        let g = *by_id.entry(id.clone()).or_insert_with(|| {
+            groups.push(if is_person {
+                Acc::new(None, Some(id.clone()), full)
+            } else {
+                Acc::new(Some(id.clone()), None, full)
+            });
+            groups.len() - 1
+        });
+        groups[g].dirty |= moved;
+        groups[g].push(i, &face.vector, rejects);
     }
 
     for (i, rejects) in pending {
@@ -348,16 +430,14 @@ pub fn group_faces(faces: &[GroupingFace], people: &[PersonRef], labels: &[FaceL
         }
         match best {
             Some((g, similarity)) if 1.0 - similarity <= JOIN_DISTANCE => {
-                add(&mut groups[g].sum, &face.vector);
-                groups[g].faces.push(i);
-                groups[g].rejects.extend(rejects);
+                groups[g].dirty = true;
+                groups[g].push(i, &face.vector, rejects);
             }
-            _ => groups.push(Acc {
-                person: None,
-                sum: face.vector.clone(),
-                faces: vec![i],
-                rejects,
-            }),
+            _ => {
+                let mut group = Acc::new(None, None, true);
+                group.push(i, &face.vector, rejects);
+                groups.push(group);
+            }
         }
     }
 
@@ -375,6 +455,7 @@ pub fn group_faces(faces: &[GroupingFace], people: &[PersonRef], labels: &[FaceL
                 id: group
                     .person
                     .clone()
+                    .or(group.known_id)
                     .unwrap_or_else(|| unnamed_group_id(&first.asset_id, first.idx)),
                 person_id: group.person,
                 faces: members
@@ -399,12 +480,13 @@ fn linkage(a: &Acc, b: &Acc) -> f32 {
     dot(&a.sum, &b.sum) / (a.faces.len() * b.faces.len()) as f32
 }
 
-/// Closest pair first; a pair is checked again with the current sums before it merges.
+/// Closest pair first, among pairs where at least one group changed; a pair is checked again with the current sums
+/// before it merges.
 fn merge_pass(groups: &mut [Acc]) {
     let mut candidates: Vec<(f32, usize, usize)> = Vec::new();
     for a in 0..groups.len() {
         for b in a + 1..groups.len() {
-            if !can_merge(&groups[a], &groups[b]) {
+            if !(groups[a].dirty || groups[b].dirty) || !can_merge(&groups[a], &groups[b]) {
                 continue;
             }
             let similarity = linkage(&groups[a], &groups[b]);
@@ -430,18 +512,19 @@ fn merge_pass(groups: &mut [Acc]) {
         if 1.0 - linkage(&groups[ra], &groups[rb]) > MERGE_DISTANCE {
             continue;
         }
-        // The named group (or the lower index) absorbs the other.
-        let (keep, gone) = if groups[rb].person.is_some() {
-            (rb, ra)
-        } else {
-            (ra, rb)
-        };
+        // The named group absorbs the other; else the larger one (then the lower index), which keeps its id.
+        let keep_b = groups[rb].person.is_some()
+            || (groups[ra].person.is_none() && groups[rb].faces.len() > groups[ra].faces.len());
+        let (keep, gone) = if keep_b { (rb, ra) } else { (ra, rb) };
         let moved = std::mem::take(&mut groups[gone].faces);
         let rejects = std::mem::take(&mut groups[gone].rejects);
         let sum = std::mem::take(&mut groups[gone].sum);
         add(&mut groups[keep].sum, &sum);
         groups[keep].faces.extend(moved);
         groups[keep].rejects.extend(rejects);
+        if groups[keep].known_id.is_none() {
+            groups[keep].known_id = groups[gone].known_id.take();
+        }
         parent[gone] = keep;
     }
 }
@@ -483,6 +566,42 @@ mod tests {
         }
     }
 
+    fn none() -> HashMap<String, String> {
+        HashMap::new()
+    }
+
+    fn assignment(groups: &[Group]) -> HashMap<String, String> {
+        groups
+            .iter()
+            .flat_map(|g| g.faces.iter().map(|(a, i)| (face_key(a, *i), g.id.clone())))
+            .collect()
+    }
+
+    #[test]
+    fn later_rounds_keep_groups_and_place_new_faces() {
+        let mut faces = sample();
+        let first = group_faces(&faces, &[], &[], &none());
+        faces.push(face("asset_f", 0, "2023-01-01", vector(5, 0.05)));
+        let second = group_faces(&faces, &[], &[], &assignment(&first));
+        // The earlier face does not rename the existing group.
+        assert_eq!(
+            members(&second, &unnamed_group_id("asset_c", 0)),
+            ["asset_f:0", "asset_c:0", "asset_e:1"]
+        );
+        assert_eq!(second.len(), 2);
+    }
+
+    #[test]
+    fn a_rejected_face_leaves_its_person_in_later_rounds() {
+        let people = [person("per_ana")];
+        let labels = [label("asset_a", 0, "per_ana", Verdict::Is)];
+        let first = group_faces(&sample(), &people, &labels, &none());
+        assert_eq!(members(&first, "per_ana"), ["asset_a:0", "asset_b:0", "asset_d:0"]);
+        let labels = [labels[0].clone(), label("asset_b", 0, "per_ana", Verdict::IsNot)];
+        let second = group_faces(&sample(), &people, &labels, &assignment(&first));
+        assert_eq!(members(&second, "per_ana"), ["asset_a:0", "asset_d:0"]);
+    }
+
     fn members(groups: &[Group], id: &str) -> Vec<String> {
         groups
             .iter()
@@ -503,7 +622,7 @@ mod tests {
 
     #[test]
     fn groups_similar_faces_and_names_unnamed_groups_by_their_first_face() {
-        let groups = group_faces(&sample(), &[], &[]);
+        let groups = group_faces(&sample(), &[], &[], &none());
         assert_eq!(groups.len(), 2);
         let first = unnamed_group_id("asset_a", 0);
         assert_eq!(members(&groups, &first), ["asset_a:0", "asset_b:0", "asset_d:0"]);
@@ -518,14 +637,17 @@ mod tests {
     fn the_result_does_not_depend_on_input_order() {
         let mut reversed = sample();
         reversed.reverse();
-        assert_eq!(group_faces(&sample(), &[], &[]), group_faces(&reversed, &[], &[]));
+        assert_eq!(
+            group_faces(&sample(), &[], &[], &none()),
+            group_faces(&reversed, &[], &[], &none())
+        );
     }
 
     #[test]
     fn labels_seed_people_and_others_follow() {
         let people = [person("per_ana")];
         let labels = [label("asset_d", 0, "per_ana", Verdict::Is)];
-        let groups = group_faces(&sample(), &people, &labels);
+        let groups = group_faces(&sample(), &people, &labels, &none());
         assert_eq!(members(&groups, "per_ana"), ["asset_a:0", "asset_b:0", "asset_d:0"]);
         assert_eq!(
             groups.iter().find(|g| g.id == "per_ana").unwrap().person_id.as_deref(),
@@ -540,7 +662,7 @@ mod tests {
             label("asset_a", 0, "per_ana", Verdict::Is),
             label("asset_b", 0, "per_ana", Verdict::IsNot),
         ];
-        let groups = group_faces(&sample(), &people, &labels);
+        let groups = group_faces(&sample(), &people, &labels, &none());
         assert_eq!(members(&groups, "per_ana"), ["asset_a:0", "asset_d:0"]);
         assert!(
             groups
@@ -558,7 +680,7 @@ mod tests {
             label("asset_a", 0, "per_luis", Verdict::Is),
             label("asset_b", 0, "per_eva", Verdict::Is),
         ];
-        let groups = group_faces(&sample(), &people, &labels);
+        let groups = group_faces(&sample(), &people, &labels, &none());
         assert_eq!(members(&groups, "per_ana"), ["asset_a:0", "asset_d:0"]);
         assert_eq!(members(&groups, "per_eva"), ["asset_b:0"]);
     }
@@ -567,7 +689,12 @@ mod tests {
     fn labels_of_deleted_people_are_ignored() {
         let mut gone = person("per_gone");
         gone.deleted = true;
-        let groups = group_faces(&sample(), &[gone], &[label("asset_c", 0, "per_gone", Verdict::Is)]);
+        let groups = group_faces(
+            &sample(),
+            &[gone],
+            &[label("asset_c", 0, "per_gone", Verdict::Is)],
+            &none(),
+        );
         assert!(groups.iter().all(|g| g.person_id.is_none()));
     }
 
@@ -613,6 +740,23 @@ mod tests {
                 .items
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn labels_field_round_trips_and_skips_bad_items() {
+        let labels = vec![
+            label("asset_a", 2, "per_b", Verdict::IsNot),
+            label("asset_a", 0, "per_a", Verdict::Is),
+        ];
+        let field = labels_to_field(&labels);
+        assert_eq!(field[0], json!({"face": 0, "person": "per_a", "verdict": "is"}));
+        let mut parsed = labels_from_field("asset_a", &field);
+        parsed.sort_by_key(|l| l.idx);
+        assert_eq!(parsed, vec![labels[1].clone(), labels[0].clone()]);
+        let bad = json!([{"face": -1, "person": "p", "verdict": "is"}, {"face": 1, "person": "", "verdict": "is"},
+            {"face": 1, "person": "p", "verdict": "maybe"}]);
+        assert!(labels_from_field("asset_a", &bad).is_empty());
+        assert!(labels_from_field("asset_a", &Value::Null).is_empty());
     }
 
     #[test]

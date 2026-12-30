@@ -124,6 +124,7 @@ fn required(entity: &SyncEntity) -> &'static [&'static str] {
         SyncEntity::ThumbnailPack => &["entry_count", "created_at"],
         SyncEntity::Device => &["name", "platform", "public_key", "added_at"],
         SyncEntity::AssetSource => &["asset_id", "device_id", "kind", "label", "added_at"],
+        SyncEntity::Person => &["hidden", "created_at"],
         _ => &[],
     }
 }
@@ -481,8 +482,11 @@ impl SQLiteSyncApplier {
             apply_session(db, |conn| {
                 let mut context = ApplyContext::new(conn, &space, now_ms, now, source_owned, true)?;
                 for (entity, entity_id, hlc) in &purged_owned {
-                    let entity = SyncEntity::from_str(entity)
-                        .map_err(|_| validation_failed(format!("Unknown sync entity: {entity}")))?;
+                    // A newer release's entity: nothing of it is stored here.
+                    let Ok(entity) = SyncEntity::from_str(entity) else {
+                        tracing::info!(target: LOGGER, "Skipped a snapshot tombstone of an unknown entity");
+                        continue;
+                    };
                     context.apply_tombstone(entity, entity_id, hlc)?;
                 }
                 context.finish(&journal_owned)?;
@@ -995,6 +999,7 @@ impl<'c> ApplyContext<'c> {
             SyncEntity::Blob => asset_creator(column_of("SELECT asset_id FROM blob_refs WHERE id = ?")?),
             SyncEntity::ThumbnailPack
             | SyncEntity::Device
+            | SyncEntity::Person
             | SyncEntity::Space
             | SyncEntity::Member
             | SyncEntity::SpaceMembership
@@ -1089,7 +1094,7 @@ impl<'c> ApplyContext<'c> {
     /// and `space_invite` never reach this applier (the engine keeps them with their secrets) and are ignored.
     fn in_scope(&self, entity: &SyncEntity) -> bool {
         match entity {
-            SyncEntity::Device => self.personal,
+            SyncEntity::Device | SyncEntity::Person => self.personal,
             SyncEntity::Space | SyncEntity::Member => !self.personal,
             SyncEntity::SpaceMembership | SyncEntity::SpaceInvite => false,
             _ => true,
@@ -1383,6 +1388,7 @@ impl<'c> ApplyContext<'c> {
                 self.outcome.purged_assets.push(entity_id.to_owned());
             }
             SyncEntity::Device => self.exec("DELETE FROM devices WHERE id = ?", &[entity_id])?,
+            SyncEntity::Person => self.exec("DELETE FROM people WHERE id = ?", &[entity_id])?,
             SyncEntity::AssetSource => self.purge_asset_source(entity_id)?,
             SyncEntity::Space | SyncEntity::Member | SyncEntity::SpaceMembership | SyncEntity::SpaceInvite => {}
         }
@@ -1422,6 +1428,9 @@ impl<'c> ApplyContext<'c> {
             "asset_ocr_checks",
             "playback_copies",
             "asset_dhashes",
+            "asset_faces",
+            "face_labels",
+            "face_groups",
             "ocr_blocks",
             "pdf_pages",
             "asset_embedding_chunks",
@@ -1900,6 +1909,12 @@ impl<'c> ApplyContext<'c> {
                 ("first_seen_at", now.clone()),
                 ("reviewed_at", if self.reviewed { now.clone() } else { SqlValue::Null }),
             ],
+            SyncEntity::Person => vec![
+                ("id", text(entity_id)),
+                ("hidden", SqlValue::Integer(0)),
+                ("created_at", now.clone()),
+                ("updated_at", now.clone()),
+            ],
             SyncEntity::AlbumItem
             | SyncEntity::AssetIndex
             | SyncEntity::Space
@@ -2172,7 +2187,7 @@ impl<'c> ApplyContext<'c> {
     fn foreign_target(&self, entity: &SyncEntity, entity_id: &str) -> Result<bool, DomainError> {
         match entity {
             SyncEntity::AssetIndex => self.foreign_asset(entity_id),
-            SyncEntity::Device => Ok(false),
+            SyncEntity::Device | SyncEntity::Person => Ok(false),
             SyncEntity::AlbumItem => match split_album_item_key(entity_id) {
                 Ok((album_id, asset_id)) => self.foreign_album_item(&album_id, &asset_id),
                 Err(_) => Ok(false),
@@ -2378,7 +2393,8 @@ fn is_valid_key(entity: &SyncEntity, entity_id: &str) -> bool {
         | SyncEntity::Album
         | SyncEntity::Thumbnail
         | SyncEntity::ThumbnailPack
-        | SyncEntity::AssetIndex => is_entity_id(entity_id),
+        | SyncEntity::AssetIndex
+        | SyncEntity::Person => is_entity_id(entity_id),
         SyncEntity::Blob => is_remote_blob_id(entity_id),
         SyncEntity::AlbumItem => split_album_item_key(entity_id)
             .is_ok_and(|(album_id, asset_id)| is_entity_id(&album_id) && is_entity_id(&asset_id)),
