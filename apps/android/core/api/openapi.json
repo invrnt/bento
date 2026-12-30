@@ -4629,6 +4629,19 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its author wrote it, by their clock.",
+            "title": "Created At"
+          },
           "deleted": {
             "title": "Deleted",
             "type": "boolean"
@@ -4673,6 +4686,7 @@
         "required": [
           "id",
           "author_user_id",
+          "created_at",
           "text",
           "edited",
           "deleted",
@@ -5820,6 +5834,11 @@
           "likes": {
             "$ref": "#/components/schemas/SpaceSocialLikesResponse"
           },
+          "me_user_id": {
+            "description": "This person.",
+            "title": "Me User Id",
+            "type": "integer"
+          },
           "not_reading_user_ids": {
             "description": "Active members whose Bento may not show likes and comments yet.",
             "items": {
@@ -5836,6 +5855,7 @@
         "required": [
           "space_id",
           "asset_id",
+          "me_user_id",
           "likes",
           "comments",
           "not_reading_user_ids"

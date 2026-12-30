@@ -123,6 +123,8 @@ pub struct SpaceSocialLikesResponse {
 pub struct SpaceCommentResponse {
     pub id: String,
     pub author_user_id: i64,
+    /// When its author wrote it, by their clock.
+    pub created_at: Option<String>,
     /// `null` once deleted.
     pub text: Option<String>,
     pub edited: bool,
@@ -138,6 +140,8 @@ pub struct SpaceCommentResponse {
 pub struct SpaceSocialResponse {
     pub space_id: String,
     pub asset_id: String,
+    /// This person.
+    pub me_user_id: i64,
     pub likes: SpaceSocialLikesResponse,
     pub comments: Vec<SpaceCommentResponse>,
     /// Active members whose Bento may not show likes and comments yet.
@@ -664,10 +668,16 @@ pub async fn repair_space(
 
 // Likes and comments --------------------------------------------------------------------------------------------
 
+fn _hlc_time(hlc: &str) -> Option<String> {
+    let hlc = bento_domain::sync::Hlc::parse(hlc).ok()?;
+    chrono::DateTime::from_timestamp_millis(hlc.physical_ms).map(|at| bento_domain::vault::isoformat(&at))
+}
+
 fn _social_response(view: &SocialView) -> SpaceSocialResponse {
     SpaceSocialResponse {
         space_id: view.space_id.clone(),
         asset_id: view.asset_id.clone(),
+        me_user_id: view.me,
         likes: SpaceSocialLikesResponse {
             count: view.likes.len(),
             liked_by_me: view.likes.contains(&view.me),
@@ -679,6 +689,7 @@ fn _social_response(view: &SocialView) -> SpaceSocialResponse {
             .map(|comment| SpaceCommentResponse {
                 id: comment.id.clone(),
                 author_user_id: comment.author_user_id,
+                created_at: _hlc_time(&comment.created_hlc),
                 text: comment.text.clone(),
                 edited: comment.edited,
                 deleted: comment.is_deleted(),

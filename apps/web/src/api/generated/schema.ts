@@ -897,6 +897,8 @@ export type SpaceCommentResponse = {
   author_user_id: number;
   can_delete: boolean;
   can_edit: boolean;
+  /** When its author wrote it, by their clock. */
+  created_at: string | null;
   deleted: boolean;
   deleted_by_user_id: number | null;
   edited: boolean;
@@ -1171,6 +1173,8 @@ export type SpaceSocialResponse = {
   /** In the order of the space's channel; this device's unposted ones last. */
   comments: SpaceCommentResponse[];
   likes: SpaceSocialLikesResponse;
+  /** This person. */
+  me_user_id: number;
   /** Active members whose Bento may not show likes and comments yet. */
   not_reading_user_ids: number[];
   space_id: string;
