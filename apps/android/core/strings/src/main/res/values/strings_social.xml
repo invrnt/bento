@@ -7,6 +7,7 @@
     <string name="social_comments">Comentarios</string>
     <plurals name="social_comments_count">
         <item quantity="one">%1$s comentario</item>
+        <item quantity="many">%1$s de comentarios</item>
         <item quantity="other">%1$s comentarios</item>
     </plurals>
     <string name="social_comments_empty">Nadie ha comentado todavía.</string>
@@ -28,6 +29,7 @@
     <string name="social_error_other">No se pudo guardar. Inténtalo de nuevo.</string>
     <plurals name="social_not_reading">
         <item quantity="one">%1$s aún no ve me gusta ni comentarios: necesita actualizar Bento.</item>
+        <item quantity="many">%1$s aún no ven me gusta ni comentarios: necesitan actualizar Bento.</item>
         <item quantity="other">%1$s aún no ven me gusta ni comentarios: necesitan actualizar Bento.</item>
     </plurals>
 </resources>

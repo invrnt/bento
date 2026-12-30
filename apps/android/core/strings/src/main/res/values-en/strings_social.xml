@@ -24,10 +24,10 @@
     <string name="social_comment_cancel">Cancel</string>
     <string name="social_compose">Write a comment…</string>
     <string name="social_compose_send">Send comment</string>
-    <string name="social_error_limit">You reached today\'s limit in this space. Try again tomorrow.</string>
-    <string name="social_error_other">Couldn\'t save it. Try again.</string>
+    <string name="social_error_limit">You reached today’s limit in this space. Try again tomorrow.</string>
+    <string name="social_error_other">Couldn’t save it. Try again.</string>
     <plurals name="social_not_reading">
-        <item quantity="one">%1$s doesn\'t see likes or comments yet: they need to update Bento.</item>
-        <item quantity="other">%1$s don\'t see likes or comments yet: they need to update Bento.</item>
+        <item quantity="one">%1$s doesn’t see likes or comments yet: they need to update Bento.</item>
+        <item quantity="other">%1$s don’t see likes or comments yet: they need to update Bento.</item>
     </plurals>
 </resources>
