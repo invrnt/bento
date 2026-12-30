@@ -8,7 +8,7 @@ Kotlin + Compose UI over the embedded Rust engine (`apps/engine/crates/bento-ffi
 ```sh
 export JAVA_HOME=<JDK 17>                      # AGP 9.5 does not run on newer JDKs here
 # once: rustup target add aarch64-linux-android x86_64-linux-android; cargo install cargo-ndk --version 4.1.2 --locked;
-#       sdkmanager "ndk;<ndk from gradle/libs.versions.toml>"
+#       sdkmanager "ndk;<ndk from gradle/libs.versions.toml>"; cmake 3.21+ (static llama.cpp for search by meaning)
 ./gradlew :app:assembleDebug -PbentoCargoJobs=2   # -PbentoAbis=arm64-v8a,x86_64 for both ABIs
 ./gradlew testDebugUnitTest ktlintCheck detekt lintDebug
 ./gradlew :app:connectedDebugAndroidTest :smoke:connectedCheck   # emulator

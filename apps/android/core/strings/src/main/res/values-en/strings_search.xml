@@ -63,6 +63,7 @@
     <string name="search_reason_album">Album</string>
     <string name="search_reason_details">File details</string>
     <string name="search_reason_recent">You used it recently</string>
+    <string name="search_reason_meaning">Related content</string>
     <string name="search_reason_generic">Matches your search</string>
     <string name="search_result_folder">Folder</string>
     <string name="search_result_album">Album</string>

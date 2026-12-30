@@ -1664,12 +1664,12 @@ mod tests {
     }
 
     #[test]
-    fn android_platform_never_offers_managed() {
+    fn android_platform_keeps_managed_and_its_own_defaults() {
         let saved = persisted(&[("embeddings_provider", json!("managed"))]);
         let snapshot = resolve_effective_settings(&saved, &environ(&[("BENTO_PLATFORM", "android")]), "desktop", None);
         assert_eq!(
             snapshot.values.get("embeddings_provider").unwrap().value,
-            Some(json!("disabled"))
+            Some(json!("managed"))
         );
         assert_eq!(snapshot.values.get("ocr_provider").unwrap().value, Some(json!("mlkit")));
     }

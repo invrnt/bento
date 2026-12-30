@@ -79,6 +79,7 @@ Use consistent JSON errors:
 - `settings_source_locked`
 - `smart_search_state_conflict` (`409`, `details: {state, event}`): the smart search action is not allowed in the current state (maps the domain's `illegal_smart_search_transition`).
 - `smart_search_no_space` (`409`, `details: {required_bytes, free_bytes}`): less free disk than the model size plus 10 %.
+- `smart_search_device_unsupported` (`409`): this phone cannot run search by meaning (its CPU lacks the instructions the query model was built for, or it has less than 5 GiB of RAM). Also returned by `POST /api/smart-search/images/activate` on Android.
 - `invalid_model_spec` (`400`): unknown smart search model id, unsupported dimensions, or a malformed model manifest.
 - `smart_search_unavailable`: search by meaning is not offered on this platform (for example `embeddings_provider = managed` on Android). A field issue of `POST /api/settings/validate` on `embeddings_provider`; `PATCH /api/settings/values` answers it as `400 validation_failed` with the issue in `details.fields`.
 

@@ -280,9 +280,11 @@ async fn custom_requires_a_model_path_unless_an_external_server_is_set() {
 }
 
 #[tokio::test]
-async fn managed_is_unavailable_on_android() {
+async fn managed_is_offered_on_android() {
     let result = validate_with(json!({"embeddings_provider": "managed"}), Some("android"), None, false).await;
-    assert_eq!(codes(&result), pair("embeddings_provider", "smart_search_unavailable"));
+    assert!(result.valid, "{:?}", result.errors);
+    let unknown = validate_with(json!({"embeddings_provider": "jina"}), Some("android"), None, false).await;
+    assert_eq!(codes(&unknown), pair("embeddings_provider", "invalid_value"));
     let mock = validate_with(json!({"embeddings_provider": "mock"}), Some("android"), None, false).await;
     assert!(mock.valid, "{:?}", mock.errors);
 }

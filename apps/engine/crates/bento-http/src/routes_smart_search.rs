@@ -21,15 +21,17 @@ use bento_adapters::db::engine::{create_session_factory, sqlite_url};
 use bento_adapters::jobs::sqlite_queue::SQLiteJobQueue;
 use bento_adapters::models::sqlite_status::SQLiteSmartSearchStatusRepository;
 use bento_adapters::repositories::SQLiteAssetRepository;
+use bento_adapters::runtime::in_process::in_process_supported;
 use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
 use bento_application::settings::EditableSettingsService;
 use bento_application::smart_search::activation::{
-    HostResourcesFn, NoopSmartSearchHooks, PROVIDER_SETTING, SmartSearchActivationService, SmartSearchHooksPort,
-    SmartSearchProviderSwitchPort, SmartSearchStatusView,
+    DeviceSupportFn, HostResourcesFn, NoopSmartSearchHooks, PROVIDER_SETTING, SmartSearchActivationService,
+    SmartSearchHooksPort, SmartSearchProviderSwitchPort, SmartSearchStatusView,
 };
 use bento_application::smart_search::reembed::{ReembedService, ReembedServiceOptions};
 use bento_domain::errors::DomainError;
 use bento_domain::smart_search::SmartSearchState;
+use bento_domain::smart_search::device_supports_smart_search;
 use bento_infrastructure::models::{license_text, model_store, packaged_model_catalog};
 use bento_infrastructure::settings::live_embeddings_provider as build_reader;
 use bento_ports::repositories::ClockPort;
@@ -48,9 +50,10 @@ const LOGGER: &str = "bento.http.smart_search";
 
 fn _status_code(code: &str) -> Option<StatusCode> {
     match code {
-        "smart_search_state_conflict" | "smart_search_no_space" | "settings_source_locked" => {
-            Some(StatusCode::CONFLICT)
-        }
+        "smart_search_state_conflict"
+        | "smart_search_no_space"
+        | "smart_search_device_unsupported"
+        | "settings_source_locked" => Some(StatusCode::CONFLICT),
         "invalid_model_spec" | "invalid_embedding_space" | "validation_failed" => Some(StatusCode::BAD_REQUEST),
         _ => None,
     }
@@ -134,6 +137,9 @@ pub struct SmartSearchStatusResponse {
     pub can_use_now: bool,
     /// D8: `off`, not Android, and this machine has at least 4 cores and 8 GiB of RAM.
     pub suggest_in_onboarding: bool,
+    /// This device can run search by meaning: always on desktops; a phone needs the in-process model for its CPU
+    /// and at least 5 GiB of RAM. Activation answers `409 smart_search_device_unsupported` otherwise.
+    pub device_supported: bool,
     /// Optional visual search (`mmproj`) add-on status, or `null` when the model has no `mmproj`.
     pub images: Option<SmartSearchImagesResponse>,
 }
@@ -350,6 +356,11 @@ pub fn activation_service(state: &AppState) -> Result<Arc<SmartSearchActivationS
         service.platform = settings.platform.to_string();
         service.host_resources = Some(host);
         service.wake = Some(jobs);
+        let platform = settings.platform.to_string();
+        let device: DeviceSupportFn = Arc::new(move || {
+            device_supports_smart_search(&platform, in_process_supported(), host_resources().ram_bytes)
+        });
+        service.device_supported = Some(device);
         Ok::<_, DomainError>(service)
     })
 }

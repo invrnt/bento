@@ -91,8 +91,8 @@ sealed interface SearchEffect {
 
 /**
  * Buscar (product/android.md §4.7): 150 ms debounce, `GET /api/search` with type/date/folder/origin/device filters,
- * grouped results with match reasons, local recents and suggestion chips. Search by meaning is never offered on
- * Android. It looks in the space on screen, or in all of them with [setAllSpaces].
+ * grouped results with match reasons, local recents and suggestion chips. Once search by meaning is on (Ajustes ›
+ * Búsqueda), the engine mixes in hits by meaning on its own. It looks in the space on screen, or in all of them with [setAllSpaces].
  */
 @HiltViewModel
 class SearchViewModel @Inject constructor(

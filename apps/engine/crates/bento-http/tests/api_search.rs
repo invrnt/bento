@@ -72,7 +72,7 @@ async fn search_api_contract_shape() {
 
 // Smart search API ----------------------------------------------------------------------------------------------------
 
-const STATUS_KEYS: [&str; 15] = [
+const STATUS_KEYS: [&str; 16] = [
     "state",
     "images",
     "waiting_network",
@@ -88,6 +88,7 @@ const STATUS_KEYS: [&str; 15] = [
     "search_available",
     "can_use_now",
     "suggest_in_onboarding",
+    "device_supported",
 ];
 
 /// The app's own activation service (packaged manifest, the database): for tests that never download.
@@ -292,16 +293,19 @@ async fn schema_flags_advanced_fields_and_offers_every_provider_on_desktop() {
 }
 
 #[tokio::test]
-async fn schema_on_android_offers_no_managed_search() {
+async fn schema_on_android_offers_managed_search_with_the_default_model_only() {
     let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let (body, fields) = schema_fields(&settings_app(dir.path(), &[("BENTO_PLATFORM", "android")])).await;
     assert_eq!(body["platform"], "android");
     assert_eq!(
         fields["embeddings_provider"]["constraints"]["choices"],
-        json!(["disabled", "custom", "mock"])
+        json!(["disabled", "managed", "custom", "mock"])
     );
-    assert_eq!(fields["smart_search_model"]["constraints"]["choices"], json!([]));
+    assert_eq!(
+        fields["smart_search_model"]["constraints"]["choices"],
+        json!(["embeddinggemma-2-q8_0"])
+    );
     assert_eq!(fields["smart_search_model"]["hidden"], true);
     assert_eq!(fields["embeddings_provider"]["default"], "disabled");
 }

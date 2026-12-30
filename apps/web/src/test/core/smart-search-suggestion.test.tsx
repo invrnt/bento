@@ -29,6 +29,7 @@ const statusOf = (overrides: Partial<SmartSearchStatus> = {}): SmartSearchStatus
   space_id: null,
   state: "off",
   suggest_in_onboarding: true,
+  device_supported: true,
   update_available: null,
   waiting_network: false,
   ...overrides,

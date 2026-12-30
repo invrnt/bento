@@ -17,8 +17,15 @@ import dev.bento.strings.R as StringsR
 // Búsqueda -----------------------------------------------------------------------------------------------------
 
 @Composable
-fun SearchPage(state: SettingsUiState, actions: SettingsActions, onBack: (() -> Unit)?) {
+fun SearchPage(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    onBack: (() -> Unit)?,
+    smartSearch: SmartSearchUiState = SmartSearchUiState(),
+    smartSearchActions: SmartSearchActions = SmartSearchActions()
+) {
     SettingsPage(stringResource(StringsR.string.settings_section_search), onBack) {
+        SmartSearchSection(smartSearch, smartSearchActions)
         SettingsGroup {
             SwitchRow(
                 stringResource(StringsR.string.settings_ocr),

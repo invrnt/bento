@@ -20,8 +20,7 @@ class SearchLogicTest {
             MatchReasons.parse("Coincidió por nombre de archivo y nombre de carpeta")
         )
         assertEquals(listOf(MatchReason.Generic), MatchReasons.parse("Coincidio con la busqueda"))
-        // Search by meaning is never shown on Android.
-        assertEquals(listOf(MatchReason.Generic), MatchReasons.parse("Coincidio por busqueda semantica"))
+        assertEquals(listOf(MatchReason.Meaning), MatchReasons.parse("Coincidio por busqueda semantica"))
     }
 
     @Test
@@ -40,7 +39,10 @@ class SearchLogicTest {
         val legacy = d(hit("y", "document", "a.pdf", "Coincidio por nombre de archivo"))
         assertEquals(listOf(MatchReason.Name), MatchReasons.of(legacy))
         val semanticOnly = d(hit("z", "photo", "a.jpg", "x", reasons = listOf("semantic")))
-        assertEquals(listOf(MatchReason.Generic), MatchReasons.of(semanticOnly))
+        assertEquals(listOf(MatchReason.Meaning), MatchReasons.of(semanticOnly))
+        // Next to a stronger reason, "related content" adds nothing.
+        val semanticAndName = d(hit("v", "photo", "a.jpg", "x", reasons = listOf("filename", "semantic")))
+        assertEquals(listOf(MatchReason.Name), MatchReasons.of(semanticAndName))
         val all = listOf(
             "ocr_text", "filename", "folder_name", "album", "metadata", "document_type", "exif_date", "date",
             "indexed_text", "recent"

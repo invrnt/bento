@@ -14,7 +14,7 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 | Method and path | Effect | Allowed from | Errors |
 |---|---|---|---|
 | `GET /api/smart-search` | Current status, model offer, free space | any | — |
-| `POST /api/smart-search/activate` | `off → downloading`. Body `{"model_id"?: str, "dims"?: int}`; both default to the manifest's recommendation | `off` | `409 smart_search_state_conflict`, `400 invalid_model_spec` (unknown model or dims), `409 smart_search_no_space` with `details: {required_bytes, free_bytes}` (precheck: free < size + 10 %), `409 settings_source_locked` (env-controlled, the existing settings code) |
+| `POST /api/smart-search/activate` | `off → downloading`. Body `{"model_id"?: str, "dims"?: int}`; both default to the manifest's recommendation | `off` | `409 smart_search_state_conflict`, `400 invalid_model_spec` (unknown model or dims), `409 smart_search_no_space` with `details: {required_bytes, free_bytes}` (precheck: free < size + 10 %), `409 smart_search_device_unsupported` (a phone that cannot run the query model), `409 settings_source_locked` (env-controlled, the existing settings code) |
 | `POST /api/smart-search/pause` | `downloading → paused` | `downloading` | `409` |
 | `POST /api/smart-search/resume` | `paused → downloading` | `paused` | `409` |
 | `POST /api/smart-search/retry` | `error → failed step`; after `checksum`, the download restarts from zero. While `downloading` with `waiting_network` ("Reintentar ahora"): no transition; the waiting `model_download` job runs now without spending an attempt | `error`, or `downloading` + `waiting_network` | `409` |
@@ -53,6 +53,7 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
   "search_available": false,
   "can_use_now": false,
   "suggest_in_onboarding": false,
+  "device_supported": true,
   "images": {
     "state": "off",
     "bytes_done": 0,
@@ -71,6 +72,8 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 - `update_available` is `null` or `{"revision", "size_bytes", "progress"}`. The state machine has no update state, so the status stays `ready` while an update downloads. `progress` is `null` until `POST /update` started, then `{"bytes_done", "bytes_total", "state"}` from the newer revision's `model_installs` row, with `state` one of `downloading | verifying | installed | error`. `installed` means verified and re-embedding into the new space; after an `error` the update action starts again.
 - `can_use_now` is `true` while search is available (`ready`/`indexing`) and a `building` space is pending: a verified update's space, or the status's own space while an older one still serves search. It is `false` when this process has no re-embed owner wired.
 - `suggest_in_onboarding` (D8) is `true` when `state` is `off`, the feature is not `locked`, the platform is not Android, and `suggest_in_onboarding(cores, ram)` holds for this machine (≥ 4 cores and ≥ 8 GiB, read by the API with the standard library: `os.cpu_count()`, `sysconf(SC_PHYS_PAGES × SC_PAGE_SIZE)`, `GlobalMemoryStatusEx` on Windows). The UI only offers the confirmation sheet; nothing downloads without "Descargar y activar".
+- `device_supported` is always `true` on desktops. On Android it is `true` when the engine was built with the in-process query model for this CPU (arm64 with dotprod, or x86_64) and the phone has at least 5 GiB of RAM (`ANDROID_MIN_RAM_BYTES`). Otherwise `POST /activate` answers `409 smart_search_device_unsupported` and the app shows why instead of the switch.
+- On Android `images` is always `null` and `POST /images/activate` answers `409 smart_search_device_unsupported`: the phone searches the photos a desktop described and never embeds images itself.
 - `locked` is `true` when `BENTO_EMBEDDINGS_PROVIDER` or another env override controls the feature. The UI shows the switch read-only.
 - `images` is `null` when the active/default model has no `mmproj` file, else `{"state", "bytes_done", "bytes_total", "size_bytes", "error_code", "download_host"}` with `state` one of `off | downloading | verifying | ready | error`. The UI shows the optional "Buscar fotos por lo que muestran" sub-switch only while text smart search is active (`starting | indexing | ready`).
 - `GET /api/settings` keeps `embeddings_state` and `model_available` for old clients. With `embeddings_provider = managed`: `embeddings_state` = `SmartSearchStatus.legacy_embeddings_state()` (`off → disabled`, `ready → ready`, `error → failed`, otherwise `pending`), and `model_available` = the status's weights file is installed and its verification marker matches. With `custom`, `model_available` is whether `custom_model_path` exists.

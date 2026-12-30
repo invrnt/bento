@@ -91,7 +91,9 @@ internal fun reasonCopy(reason: MatchReason, item: SearchItemResponse): ReasonCo
 
     MatchReason.Recent -> ReasonCopy(StringsR.string.search_reason_recent)
 
-    MatchReason.Meaning, MatchReason.Generic -> ReasonCopy(StringsR.string.search_reason_generic)
+    MatchReason.Meaning -> ReasonCopy(StringsR.string.search_reason_meaning)
+
+    MatchReason.Generic -> ReasonCopy(StringsR.string.search_reason_generic)
 }
 
 private fun pageCopy(item: SearchItemResponse): ReasonCopy? =

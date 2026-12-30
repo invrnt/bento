@@ -11,6 +11,7 @@ Everything here runs on a developer machine; no step needs GitHub Actions ([CI](
 | JDK | **17** (Temurin) | AGP does not run on newer JDKs. Point `JAVA_HOME` at it. |
 | Rust | stable toolchain (`rustup`), targets `aarch64-linux-android` and `x86_64-linux-android`, `cargo install cargo-ndk --version 4.1.2 --locked` | `:core:engine` builds `libbento_ffi.so` per ABI and the uniffi Kotlin bindings through `scripts/build-android-engine.sh`. `~/.cargo/bin` does not have to be on the IDE's `PATH`. |
 | Android SDK | `ANDROID_HOME` (default `~/Android/Sdk`) | Platform 37 (compileSdk), build-tools, platform-tools, emulator, and the NDK pinned as `ndk` in `apps/android/gradle/libs.versions.toml` (`sdkmanager "ndk;<version>"`). |
+| CMake | 3.21 or later (Ninja optional) | `scripts/build-llama-embed.sh` builds static llama.cpp per ABI for search by meaning (about 2 min per ABI the first time; cached in `~/.cache/bento/llama.cpp`). Without CMake, pass `--no-llama` to the script: the app then reports search by meaning as unsupported. |
 | Emulator image | API 35 `google_apis` x86_64 | AVD `bento_spike_api35` (Pixel 7 profile) is what the e2e scripts expect (`AVD=…` to override). |
 | Node 22+ | | Only for `apps/android/scripts` (token and icon generators) and the site. |
 

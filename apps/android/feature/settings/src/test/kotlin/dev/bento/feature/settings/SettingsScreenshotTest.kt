@@ -264,6 +264,46 @@ class SettingsScreenshotTest {
 
     @Test fun search() = shot("search") { SearchPage(settings, SettingsActions(), onBack = {}) }
 
+    private fun smart(json: String) = SmartSearchUiState(
+        status = BentoJson.decodeFromString(dev.bento.api.generated.SmartSearchStatusResponse.serializer(), json)
+    )
+
+    @Test fun searchSmartOff() = shot("search_smart_off") {
+        SearchPage(settings, SettingsActions(), onBack = {}, smartSearch = smart(smartSearchStatus("off")))
+    }
+
+    @Test fun searchSmartDownloading() = shot("search_smart_downloading") {
+        SearchPage(
+            settings,
+            SettingsActions(),
+            onBack = {},
+            smartSearch = smart(smartSearchStatus("downloading", bytesDone = 123_000_000))
+        )
+    }
+
+    @Test fun searchSmartReady() = shot("search_smart_ready") {
+        SearchPage(settings, SettingsActions(), onBack = {}, smartSearch = smart(smartSearchStatus("ready")))
+    }
+
+    @Test fun searchSmartUnsupported() = shot("search_smart_unsupported") {
+        SearchPage(
+            settings,
+            SettingsActions(),
+            onBack = {},
+            smartSearch = smart(smartSearchStatus("off", deviceSupported = false))
+        )
+    }
+
+    @Test fun searchSmartActivateSheet() = shot("search_smart_activate") {
+        Column {
+            SmartSearchActivateBody(
+                smart(smartSearchStatus("off", freeBytes = 200_000_000)).status!!,
+                metered = true,
+                SmartSearchActions()
+            )
+        }
+    }
+
     @Test fun telegram() = shot("telegram") { TelegramPage(SettingsNavigation(), onBack = {}) }
 
     @Test fun advanced() = shot("advanced") {

@@ -91,10 +91,12 @@ La búsqueda inteligente (búsqueda por significado) está apagada hasta que la 
 |---|---|---|
 | **EmbeddingGemma 2** (Google), archivo `embeddinggemma-2-Q8_0.gguf` convertido por ggml-org | Modelo de embeddings, descargado solo cuando activas la búsqueda inteligente | Apache-2.0 |
 | `llama-server` de llama.cpp (ggml-org), etiqueta `b12777` | Servidor local de embeddings, compilado por Bento desde el código fuente e incluido en los instaladores | MIT |
+| Bibliotecas llama.cpp y ggml (ggml-org), etiqueta `b12777` | Android: convierte el texto de la búsqueda en el teléfono; compiladas por Bento desde el código fuente y enlazadas en la app | MIT |
 | sqlite-vec (Alex Garcia) | Extensión de SQLite para el índice de vectores | Apache-2.0 OR MIT |
 
 - **EmbeddingGemma 2**: fuente [`ggml-org/embeddinggemma-2-GGUF`](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/tree/6ea3e3a309d12a4779cfda98b8c19800d2d5da71) en el commit `6ea3e3a309d12a4779cfda98b8c19800d2d5da71` (convertido de `google/embeddinggemma-2`), 309.855.456 bytes, SHA-256 `2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135`. La ficha del modelo pide que su uso respete la [Política de uso prohibido de Gemma](https://ai.google.dev/gemma/prohibited_use_policy). El modelo alternativo, [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/tree/370f27d7550e0def9b39c1f16d3fbaa13aa67728) (Qwen, Apache-2.0, SHA-256 `06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439`), se descarga de la misma forma solo si lo eliges.
 - **llama.cpp**: compilado desde el [código de `b12777`](https://github.com/ggml-org/llama.cpp/tree/b12777) con los componentes que incorpora: cpp-httplib (MIT), nlohmann/json (MIT), xxHash (BSD-2-Clause), rotate-bits (MIT), sha1 y sha256 (dominio público), miniaudio (dominio público o MIT-0), stb_image (dominio público o MIT) y subprocess.h (Unlicense). Sus textos de licencia van en la carpeta `llama-server/licenses/` de la app.
+- **llama.cpp en Android**: solo las bibliotecas `llama` y `ggml`, compiladas desde el mismo código sin sus herramientas, servidor ni código de red, van enlazadas en el motor de la app. El texto MIT va en la app (Ajustes › Acerca de › Licencias de código abierto).
 - **sqlite-vec**: incluido en la app de escritorio y en la CLI.
 
 ffmpeg no se incluye con Bento: si está instalado en tu sistema, Bento lo usa para generar miniaturas de vídeo y se rige por la licencia de esa instalación.
