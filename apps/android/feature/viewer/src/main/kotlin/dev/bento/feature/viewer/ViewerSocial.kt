@@ -49,7 +49,6 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 enum class SocialError { Limit, Other }
@@ -107,16 +106,18 @@ private fun joinNames(names: List<String>): String {
     return names.dropLast(1).joinToString(", ") + and + names.last()
 }
 
-/** "17:05" today, "29 dic 17:05" before. */
-internal fun commentTime(value: String?, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String? {
+/** "17:05" today, "14 mar 2024, 17:05" before (Android's own patterns, the same on every machine). */
+internal fun commentTime(
+    value: String?,
+    now: Instant = Instant.now(),
+    zone: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault()
+): String? {
     val at = value?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-    val day = at.atZone(zone).toLocalDate()
-    val style = if (day == now.atZone(zone).toLocalDate()) {
-        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-    } else {
-        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-    }
-    return style.withZone(zone).format(at)
+    val today = at.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate()
+    val skeleton = if (today) "jmm" else "yMMMdjmm"
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+    return DateTimeFormatter.ofPattern(pattern, locale).withZone(zone).format(at)
 }
 
 /** Above the actions bar in a shared space: `Me gusta` with its count, and the comments with theirs. */
