@@ -20,7 +20,7 @@ Antes de subir nada, Bento cifra en tu equipo:
 - los nombres de archivos, carpetas y álbumes, y el tipo de cada archivo;
 - las fechas, los datos de la cámara y la ubicación guardados en tus fotos;
 - tus favoritos y cómo organizas tu biblioteca;
-- el texto que Bento reconoce en imágenes y PDF, y los datos de la búsqueda inteligente;
+- las caras que Bento encuentra en tus fotos y los nombres que les pones (Personas: se analizan en tu computador, nunca en un servidor; puedes apagarlo y borrar esos datos en Ajustes);
 - la lista de cambios con la que tus equipos se mantienen sincronizados.
 
 ### Cómo se cifra

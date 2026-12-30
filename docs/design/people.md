@@ -20,7 +20,8 @@ merge and correct the groups. Everything runs on your devices. Model research an
 
 ### Where it lives
 
-- Desktop/web: Fotos gets a **Personas** view next to the timeline and albums. Android: Fotos › Personas.
+- Desktop/web: Fotos gets a **Personas** view next to the timeline and albums. Android: Colecciones › Personas (personal
+  library only, like on desktop).
 - The people grid shows named people first (alphabetical), then unnamed groups by size. Each tile is a round face
   crop, the name (or "Añadir nombre") and the photo count. Groups with fewer than 3 faces are not shown (they are
   usually strangers in the background); they still exist and can be reached by naming a face in the viewer.
