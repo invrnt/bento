@@ -146,6 +146,7 @@ crate::str_enum! {
         Motion = "motion",
         Album = "album",
         Device = "device",
+        Person = "person",
     }
 }
 
@@ -156,16 +157,19 @@ impl Default for TimelineFilter {
 }
 
 impl TimelineFilter {
-    /// Kinds that carry an id (`album:<id>`, `device:<id>`).
+    /// Kinds that carry an id (`album:<id>`, `device:<id>`, `person:<id>`).
     pub fn valued(self) -> bool {
-        matches!(self, TimelineFilter::Album | TimelineFilter::Device)
+        matches!(
+            self,
+            TimelineFilter::Album | TimelineFilter::Device | TimelineFilter::Person
+        )
     }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TimelineFilterSpec {
     pub kind: TimelineFilter,
-    /// Album id (`album`) or device id (`device`); None for the other kinds.
+    /// Album id (`album`), device id (`device`) or person or group id (`person`); None for the other kinds.
     pub value: Option<String>,
     /// The space whose photos the filter reads; the personal one unless [`TimelineFilterSpec::in_scope`] says so.
     #[serde(default)]
@@ -207,7 +211,8 @@ impl TimelineFilterSpec {
         Ok(())
     }
 
-    /// `all` | `favorites` | `videos` | `screenshots` | `motion` | `album:<id>` | `device:<id>`; empty = all.
+    /// `all` | `favorites` | `videos` | `screenshots` | `motion` | `album:<id>` | `device:<id>` | `person:<id>`;
+    /// empty = all.
     pub fn parse(raw: Option<&str>) -> Result<TimelineFilterSpec, DomainError> {
         let Some(raw) = raw else {
             return Ok(TimelineFilterSpec::default());
@@ -275,6 +280,7 @@ mod tests {
             (Some("favorites"), spec(TimelineFilter::Favorites, None)),
             (Some("motion"), spec(TimelineFilter::Motion, None)),
             (Some("album:album_1"), spec(TimelineFilter::Album, Some("album_1"))),
+            (Some("person:grp_1"), spec(TimelineFilter::Person, Some("grp_1"))),
             (Some("device:dev:1"), spec(TimelineFilter::Device, Some("dev:1"))),
         ];
         for (raw, expected) in cases {

@@ -12832,7 +12832,7 @@
     },
     "/api/photos/timeline": {
       "get": {
-        "description": "Newest first by local capture time, grouped by local day. `filter`: `all` (default), `favorites`, `videos`,\n`screenshots`, `motion`, `album:<id>`, `device:<id>`. Keep the same `filter` across a cursor's pages; adjacent\ngroups of consecutive pages may share a day.",
+        "description": "Newest first by local capture time, grouped by local day. `filter`: `all` (default), `favorites`, `videos`,\n`screenshots`, `motion`, `album:<id>`, `device:<id>`, `person:<id>`. Keep the same `filter` across a cursor's pages; adjacent\ngroups of consecutive pages may share a day.",
         "operationId": "photos_timeline_api_photos_timeline_get",
         "parameters": [
           {
