@@ -439,6 +439,7 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "bento-domain",
+ "bento-llama",
  "bento-ports",
  "bytes",
  "chrono",
@@ -711,6 +712,14 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "bento-llama"
+version = "0.2.0"
+dependencies = [
+ "cc",
+ "thiserror",
 ]
 
 [[package]]

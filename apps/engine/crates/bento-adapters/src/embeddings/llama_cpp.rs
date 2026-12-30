@@ -535,6 +535,15 @@ async fn request(
         message: format!("The embedding server is unreachable ({error})"),
         status: None,
     };
+    if base_url.starts_with(crate::runtime::in_process::IN_PROCESS_SCHEME) {
+        return match crate::runtime::in_process::post(base_url, path, body).await {
+            Some((status, payload)) => Ok(HttpResponse {
+                status,
+                body: serde_json::to_vec(&payload).map_err(|error| unreachable(&error))?,
+            }),
+            None => Err(unreachable(&"the in-process model is not running")),
+        };
+    }
     let mut builder = crate::http_client::client_builder()
         .no_proxy()
         .timeout(Duration::from_secs_f64(timeout));
