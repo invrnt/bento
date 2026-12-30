@@ -113,7 +113,13 @@ val rustSources =
     fileTree(engineRoot) {
         include("Cargo.toml", "Cargo.lock", ".cargo/**", "contracts/**")
         include("crates/*/Cargo.toml", "crates/*/build.rs", "crates/*/uniffi.toml", "crates/*/src/**")
+        include("crates/*/shim/**")
     }
+// The static llama.cpp the jni-libs build links (pinned in build-llama-server.sh, built by build-llama-embed.sh).
+val llamaScripts = rootProject.layout.projectDirectory.files(
+    "../../scripts/build-llama-embed.sh",
+    "../../scripts/build-llama-server.sh"
+)
 val rustCargoJobs = providers.gradleProperty("bentoCargoJobs")
 val rustProfileOverride = providers.gradleProperty("bentoRustProfile")
 val buildScript = rootProject.layout.projectDirectory.file("../../scripts/build-android-engine.sh")
@@ -132,7 +138,7 @@ fun jniTaskFor(rustProfile: String, abi: String): TaskProvider<BuildRustEngine> 
             description = "Builds libbento_ffi.so for $abi with cargo-ndk ($rustProfile profile)."
             mode.set("jni-libs")
             script.set(buildScript)
-            engineSources.from(rustSources)
+            engineSources.from(rustSources, llamaScripts)
             abis.set(listOf(abi))
             profile.set(rustProfile)
             ndkVersion.set(libs.versions.ndk)

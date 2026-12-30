@@ -49,6 +49,16 @@ fn main() {
         println!("cargo:rustc-link-lib=static={name}");
     }
     if target_os == "android" {
+        // Only the two C++ archives, copied out: a search path on the sysroot folder itself would also make the
+        // linker pick its static libc.a/libm.a over the API level's shared ones.
+        if let Some(libs) = ndk_sysroot_libs() {
+            let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR")).join("ndk-cxx");
+            std::fs::create_dir_all(&out).expect("create OUT_DIR/ndk-cxx");
+            for archive in ["libc++_static.a", "libc++abi.a"] {
+                std::fs::copy(libs.join(archive), out.join(archive)).expect("copy the NDK C++ archives");
+            }
+            println!("cargo:rustc-link-search=native={}", out.display());
+        }
         println!("cargo:rustc-link-lib=static=c++_static");
         println!("cargo:rustc-link-lib=static=c++abi");
         println!("cargo:rustc-link-lib=dylib=log");
@@ -59,4 +69,30 @@ fn main() {
     }
     println!("cargo:rustc-link-lib=dylib=m");
     println!("cargo:rustc-cfg=bento_llama");
+}
+
+/// The NDK's per-target sysroot libraries (`libc++_static.a`, `libc++abi.a`): cargo-ndk's
+/// `CARGO_NDK_SYSROOT_LIBS_PATH`, else derived from `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT`.
+fn ndk_sysroot_libs() -> Option<PathBuf> {
+    println!("cargo:rerun-if-env-changed=CARGO_NDK_SYSROOT_LIBS_PATH");
+    println!("cargo:rerun-if-env-changed=ANDROID_NDK_HOME");
+    println!("cargo:rerun-if-env-changed=ANDROID_NDK_ROOT");
+    if let Some(libs) = env::var_os("CARGO_NDK_SYSROOT_LIBS_PATH").filter(|path| !path.is_empty()) {
+        return Some(PathBuf::from(libs));
+    }
+    let ndk = ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"]
+        .iter()
+        .find_map(|name| env::var_os(name).filter(|path| !path.is_empty()))?;
+    let target = env::var("TARGET").ok()?;
+    let triple = if target.starts_with("armv7") {
+        "arm-linux-androideabi".to_string()
+    } else {
+        target
+    };
+    let prebuilt = PathBuf::from(ndk).join("toolchains/llvm/prebuilt");
+    std::fs::read_dir(&prebuilt)
+        .ok()?
+        .flatten()
+        .map(|host| host.path().join("sysroot/usr/lib").join(&triple))
+        .find(|libs| libs.join("libc++_static.a").is_file())
 }
