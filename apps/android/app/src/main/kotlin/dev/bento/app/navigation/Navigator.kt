@@ -28,7 +28,10 @@ class Navigator(initial: List<Route> = listOf(Route.Photos)) {
     var onInvitationAnswered: () -> Unit = {}
 
     /** First run or joining a cloud is under way. */
-    val inSetup: Boolean get() = backStack.any { it is Route.Onboarding || it is Route.Join }
+    val inSetup: Boolean get() = backStack.any {
+        it is Route.Onboarding || it is Route.ActivateBackup ||
+            it is Route.Join
+    }
 
     /**
      * The app now shows [spaceId]: drops the screens that belong to the space it showed before (their items cannot be

@@ -79,7 +79,9 @@ class PhotosNavigation(
     val openAccount: () -> Unit,
     val openBackupSettings: () -> Unit,
     val openRecoveryKit: () -> Unit,
-    val reconnect: () -> Unit
+    val reconnect: () -> Unit,
+    /** "Activar respaldo": connect Telegram and create the cloud; the library uploads in the background. */
+    val activateBackup: () -> Unit = reconnect
 )
 
 /** What the grid area shows (product/android.md §1.1: cached first, never a spinner when something is cached). */
@@ -202,12 +204,15 @@ fun PhotosRoute(
                 openAccount = navigation.openAccount,
                 openBackupSettings = navigation.openBackupSettings,
                 openRecoveryKit = navigation.openRecoveryKit,
-                reconnect = navigation.reconnect
+                reconnect = navigation.reconnect,
+                activateBackup = navigation.activateBackup
             ),
             onJump = vm::jumpTo,
             onRetry = { items.retry() },
             onUpload = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-            onDismissBackupCard = vm::dismissBackupCard,
+            onDismissBackupCard = {
+                if (card is PhotosCard.NoCloud) vm.dismissNoCloudCard() else vm.dismissBackupCard()
+            },
             memory = memory,
             onOpenMemory = vm::openMemory,
             onDismissMemory = vm::dismissMemory,
@@ -490,6 +495,21 @@ internal fun findDay(cells: MediaCells, day: String): DaySearch {
 fun PhotosCardView(card: PhotosCard, navigation: PhotosNavigation, onDismissBackup: () -> Unit) {
     val modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
     when (card) {
+        is PhotosCard.NoCloud -> AttentionCard(
+            title = if (card.files > 0) {
+                pluralCountResource(StringsR.plurals.photos_card_nocloud_title, card.files)
+            } else {
+                stringResource(StringsR.string.photos_card_nocloud_title_empty)
+            },
+            body = stringResource(StringsR.string.photos_card_nocloud_body),
+            actionLabel = stringResource(StringsR.string.photos_card_nocloud_action),
+            onAction = navigation.activateBackup,
+            icon = BentoIcons.CloudUpload,
+            onDismiss = onDismissBackup,
+            dismissLabel = stringResource(StringsR.string.photos_card_nocloud_later),
+            modifier = modifier
+        )
+
         PhotosCard.SignInNeeded -> AttentionCard(
             title = stringResource(StringsR.string.common_error_session_revoked),
             body = stringResource(StringsR.string.photos_card_signin_body),

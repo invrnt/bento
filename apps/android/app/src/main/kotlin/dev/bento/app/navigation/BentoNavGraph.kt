@@ -116,6 +116,7 @@ fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
     // Onboarding, pairing, recovery and devices: wrappers in TrustDestinations.kt.
     entry<Route.Onboarding> { OnboardingDestination(navigator, reconnect = false) }
     entry<Route.Reconnect> { OnboardingDestination(navigator, reconnect = true) }
+    entry<Route.ActivateBackup> { OnboardingDestination(navigator, reconnect = false, activateBackup = true) }
     entry<Route.Join> { key -> JoinDestination(navigator, key) }
     entry<Route.Recovery> { RecoveryManageScreen(onBack = { navigator.back() }) }
     entry<Route.Devices> { DevicesDestination(navigator) }
@@ -142,7 +143,8 @@ private fun photosNavigation(navigator: Navigator) = PhotosNavigation(
     openAccount = { navigator.navigate(Route.Account) },
     openBackupSettings = { navigator.navigate(Route.Settings(SettingsSection.Backup.name)) },
     openRecoveryKit = { navigator.navigate(Route.Recovery) },
-    reconnect = { navigator.navigate(Route.Onboarding) }
+    reconnect = { navigator.navigate(Route.Onboarding) },
+    activateBackup = { navigator.navigate(Route.ActivateBackup) }
 )
 
 private fun viewerNavigation(navigator: Navigator) = ViewerNavigation(

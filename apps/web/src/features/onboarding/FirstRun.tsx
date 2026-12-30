@@ -1,9 +1,9 @@
 import {
   ArrowLeft,
   CircleCheck,
-  Cloud,
+  CloudUpload,
+  Images,
   Inbox,
-  LockKeyhole,
   MonitorSmartphone,
   MousePointerClick,
   Search,
@@ -14,6 +14,7 @@ import type { ApiClient } from "../../api/client";
 import { apiClient } from "../../api/client";
 import type { QrMatrix } from "../../api/qr";
 import type { ReconnectReason, VaultStatus } from "../../api/vault";
+import { Badge } from "../../components/Badge";
 import { BentoLoader, BrandMark } from "../../components/BrandMark";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -188,8 +189,8 @@ function WelcomeStep({
   onStart: () => void;
 }) {
   const points = [
-    { body: t("firstRun.welcome.point1.body"), icon: LockKeyhole, title: t("firstRun.welcome.point1.title") },
-    { body: t("firstRun.welcome.point2.body"), icon: Cloud, title: t("firstRun.welcome.point2.title") },
+    { body: t("firstRun.welcome.point1.body"), icon: Images, title: t("firstRun.welcome.point1.title") },
+    { body: t("firstRun.welcome.point2.body"), icon: CloudUpload, title: t("firstRun.welcome.point2.title") },
     { body: t("firstRun.welcome.point3.body"), icon: MonitorSmartphone, title: t("firstRun.welcome.point3.title") },
   ];
 
@@ -223,13 +224,17 @@ function WelcomeStep({
       </ul>
       <div className="mt-7 grid gap-2.5">
         <Button className="w-full" onClick={onStart} size="lg" variant="primary">
-          {t("firstRun.welcome.start")}
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span className="truncate">{t("firstRun.welcome.startBackup")}</span>
+            <Badge tone="shu">{t("firstRun.welcome.recommended")}</Badge>
+          </span>
         </Button>
-        <Button className="w-full" onClick={onJoin} size="lg">
+        <Button className="w-full" loading={leaving} onClick={onLocalOnly} size="lg">
+          {t("firstRun.welcome.try")}
+        </Button>
+        <p className="text-center text-xs text-ink-muted">{t("firstRun.welcome.tryNote")}</p>
+        <Button className="justify-self-center" onClick={onJoin} size="sm" variant="ghost">
           {t("firstRun.welcome.join")}
-        </Button>
-        <Button className="justify-self-center" loading={leaving} onClick={onLocalOnly} size="sm" variant="ghost">
-          {t("firstRun.welcome.localOnly")}
         </Button>
       </div>
     </SetupFrame>

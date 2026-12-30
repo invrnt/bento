@@ -168,8 +168,8 @@ internal fun Journey.trashIds(): Set<String> = runBlocking {
 /** Onboarding up to "Elige qué respaldar" (media access is granted, so `Respaldar fotos` opens it directly). */
 internal fun Journey.toChooser(signIn: Journey.() -> Unit = { signInWithPhone() }) {
     launch()
-    waitText("Empezar", 90_000)
-    tap("Empezar")
+    waitText("Empezar con respaldo en Telegram", 90_000)
+    tap("Empezar con respaldo en Telegram")
     signIn()
     waitText("Respalda este teléfono", 180_000)
     tap("Respaldar fotos")
@@ -196,8 +196,8 @@ internal fun Journey.finishOnboarding() {
 /** First run with the backup left for later, up to the library; [seeded] as in [Journey.signInWithPhone]. */
 internal fun Journey.firstRunWithoutBackup(seeded: String? = null) {
     launch()
-    waitText("Empezar", 90_000)
-    tap("Empezar")
+    waitText("Empezar con respaldo en Telegram", 90_000)
+    tap("Empezar con respaldo en Telegram")
     signInWithPhone(seeded)
     waitText("Respalda este teléfono", 180_000)
     tap("Ahora no", 90_000)

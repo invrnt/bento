@@ -10,13 +10,14 @@ import dev.bento.feature.pairing.JoinScreen
  * Navigation glue for the trust destinations: features expose callbacks and slots, the shell decides where they lead.
  */
 @Composable
-internal fun OnboardingDestination(navigator: Navigator, reconnect: Boolean) {
+internal fun OnboardingDestination(navigator: Navigator, reconnect: Boolean, activateBackup: Boolean = false) {
     OnboardingScreen(
         reconnect = reconnect,
+        activateBackup = activateBackup,
         onJoin = { navigator.navigate(Route.Join()) },
         // The account already has a cloud: join it (ask other devices or the recovery kit).
         onExistingVault = {
-            if (reconnect) {
+            if (reconnect || activateBackup) {
                 navigator.reset(
                     Route.Photos,
                     Route.Join(choose = true)

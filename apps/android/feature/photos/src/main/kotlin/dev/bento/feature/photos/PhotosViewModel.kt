@@ -9,6 +9,7 @@ import coil3.ImageLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.AssetResponse
 import dev.bento.api.generated.PhotoMemoryResponse
+import dev.bento.api.generated.VaultStatusResponse
 import dev.bento.data.BackupLiveProgress
 import dev.bento.data.MemoriesPreferences
 import dev.bento.data.PhoneFoldersRepository
@@ -44,6 +45,9 @@ import kotlinx.coroutines.withContext
 
 /** The single card shown at the top of Fotos (product/android.md §4.3), most important first. */
 sealed interface PhotosCard {
+    /** "Probar sin cuenta": [files] photos and files live only on this phone until the Telegram backup is on. */
+    data class NoCloud(val files: Int) : PhotosCard
+
     data object SignInNeeded : PhotosCard
 
     data object KitPending : PhotosCard
@@ -53,32 +57,52 @@ sealed interface PhotosCard {
     data object BackupOff : PhotosCard
 }
 
+private data class CardInputs(
+    val signedIn: Boolean?,
+    val kitSaved: Boolean?,
+    val partial: Int?,
+    val backupOn: Boolean?,
+    val backupDismissedAt: Long?
+)
+
 /** Avatar + status line source for the top bar (the full Cuenta y actividad sheet is feature/activity). */
 data class AccountSummary(val name: String?, val status: AvatarStatus)
 
-/** Pure card priority: sign-in > kit > partial access > backup off (dismissed for 7 days with "Ahora no"). */
+/**
+ * Pure card priority: no cloud yet > sign-in > kit > partial access > backup off. "Ahora no" hides the no-cloud and
+ * backup-off cards for 7 days; while there is no cloud, the sign-in card never shows (nothing was disconnected).
+ */
 object PhotosCards {
     private const val BACKUP_SNOOZE_MS = 7L * 24 * 60 * 60 * 1000
 
+    @Suppress("LongParameterList")
     fun pick(
         signedIn: Boolean?,
         kitSaved: Boolean?,
         partialVisible: Int?,
         backupOn: Boolean?,
         backupDismissedAt: Long?,
-        nowMs: Long
+        nowMs: Long,
+        noCloudFiles: Int? = null,
+        noCloudDismissedAt: Long? = null
     ): PhotosCard? = when {
+        noCloudFiles != null -> if (snoozed(noCloudDismissedAt, nowMs)) null else PhotosCard.NoCloud(noCloudFiles)
         signedIn == false -> PhotosCard.SignInNeeded
-
         kitSaved == false -> PhotosCard.KitPending
-
         partialVisible != null -> PhotosCard.PartialAccess(partialVisible)
-
-        backupOn == false && (backupDismissedAt == null || nowMs - backupDismissedAt > BACKUP_SNOOZE_MS) ->
-            PhotosCard.BackupOff
-
+        backupOn == false && !snoozed(backupDismissedAt, nowMs) -> PhotosCard.BackupOff
         else -> null
     }
+
+    private fun snoozed(dismissedAt: Long?, nowMs: Long) =
+        dismissedAt != null && nowMs - dismissedAt <= BACKUP_SNOOZE_MS
+}
+
+/** The library has no cloud copy: "Probar sin cuenta" (a phone that lost its session reconnects instead). */
+fun needsBackup(vault: VaultStatusResponse): Boolean = when (vault.state) {
+    "local_only", "no_vault" -> true
+    "signed_out" -> vault.reason == null
+    else -> false
 }
 
 @HiltViewModel
@@ -132,6 +156,9 @@ class PhotosViewModel @Inject constructor(
     private val kitSaved = MutableStateFlow<Boolean?>(null)
     private val partial = MutableStateFlow<Int?>(null)
     private val backupOn = MutableStateFlow<Boolean?>(null)
+
+    /** Files in a library with no cloud yet; null once the backup is on (or before the first answer). */
+    private val noCloudFiles = MutableStateFlow<Int?>(null)
     private val _account = MutableStateFlow(AccountSummary(null, AvatarStatus.Idle))
     val account: StateFlow<AccountSummary> = _account.asStateFlow()
     private val rawBackupProgress = MutableStateFlow<BackupLiveProgress?>(null)
@@ -157,14 +184,23 @@ class PhotosViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val card: StateFlow<PhotosCard?> = combine(signedIn, kitSaved, partial, backupOn, prefs.backupCardDismissedAt) {
-            s,
-            k,
-            p,
-            b,
-            d
-        ->
-        PhotosCards.pick(s, k, p, b, d, System.currentTimeMillis())
+    val card: StateFlow<PhotosCard?> = combine(
+        combine(signedIn, kitSaved, partial, backupOn, prefs.backupCardDismissedAt) { s, k, p, b, d ->
+            CardInputs(s, k, p, b, d)
+        },
+        noCloudFiles,
+        prefs.noCloudCardDismissedAt
+    ) { inputs, files, noCloudDismissed ->
+        PhotosCards.pick(
+            inputs.signedIn,
+            inputs.kitSaved,
+            inputs.partial,
+            inputs.backupOn,
+            inputs.backupDismissedAt,
+            System.currentTimeMillis(),
+            noCloudFiles = files,
+            noCloudDismissedAt = noCloudDismissed
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val memoryItems = MutableStateFlow<Pair<LocalDate, List<PhotoMemoryResponse>>?>(null)
@@ -225,7 +261,11 @@ class PhotosViewModel @Inject constructor(
                     status = if (account.step == "authorized") AvatarStatus.Idle else AvatarStatus.Attention
                 )
             }
-            runCatching { kitSaved.value = session.vault().let { it.state != "ready" || it.recoveryKitSaved } }
+            runCatching {
+                val vault = session.vault()
+                kitSaved.value = vault.state != "ready" || vault.recoveryKitSaved
+                noCloudFiles.value = if (needsBackup(vault)) vault.usage.files.toInt() else null
+            }
             runCatching {
                 val folders = phoneFolders.folders().filter { it.kind == "media_store" }
                 backupOn.value = folders.any { it.enabled }
@@ -262,6 +302,10 @@ class PhotosViewModel @Inject constructor(
 
     fun dismissBackupCard() {
         viewModelScope.launch { prefs.dismissBackupCard() }
+    }
+
+    fun dismissNoCloudCard() {
+        viewModelScope.launch { prefs.dismissNoCloudCard() }
     }
 
     fun dismissMemory() {

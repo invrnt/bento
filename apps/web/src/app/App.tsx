@@ -2,9 +2,20 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import type { Space } from "../api/spaces";
 import { personalSpaceId, spacesApi } from "../api/spaces";
+import { getVault } from "../api/vault";
 import { AppShell } from "../components/AppShell";
 import { ErrorState, LoadingState } from "../components/States";
 import { showToast } from "../components/Toast";
+import { appRoutes } from "../features/activity/activityModel";
+import { ConnectedBackupBanner } from "../features/backup/BackupBanner";
+import { BackupDialog } from "../features/backup/BackupDialog";
+import {
+  backupChanged,
+  closeBackupDialog,
+  needsBackup,
+  openBackupDialog,
+  useBackupDialog,
+} from "../features/backup/backupNudge";
 import { DownloadsTray } from "../features/downloads/DownloadsTray";
 import { useStarPrompt } from "../features/feedback/starPrompt";
 import { BootstrapBanner } from "../features/onboarding/BootstrapProgress";
@@ -55,6 +66,12 @@ import { TrashRoute } from "../routes/trash";
 import { ConnectedActivityStatusPill, ConnectedSidebarStatus, useDesktopNavigation } from "./status";
 
 const defaultRoute = "/photos";
+/** Pages of the library where the "Respalda tus archivos" banner shows while there is no backup. */
+const backupBannerRoutes: ReadonlySet<string> = new Set([
+  "route.photos.title",
+  "route.drive.title",
+  "route.driveFolder.title",
+]);
 /** How long the library waits for the first list of spaces: an engine that is busy may not hang the window. */
 const spacesPatienceMs = 3_000;
 
@@ -64,6 +81,7 @@ const openFromDesktop = (href: string) => navigateToSpace(personalSpaceId, href)
 export function App() {
   const [location, setLocation] = useState(() => currentLocation());
   const { gate, refresh, setGate } = useAppGate();
+  const backupDialog = useBackupDialog();
   const [firstRunStart, setFirstRunStart] = useState<FirstRunProps["initialStep"]>("welcome");
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   // The link of an invitation, a secret: in memory until it is used or left, never in history, storage or a log.
@@ -191,6 +209,26 @@ export function App() {
     } catch {
       showToast({ message: t("spaces.ended.dismissFailed"), tone: "danger" });
     }
+  }
+
+  /** "Conectar mi Telegram" from Ajustes: a library with no backup gets the one-step dialog; otherwise setup. */
+  function connectFromSettings() {
+    void getVault()
+      .then((vault) => (needsBackup(vault) ? openBackupDialog() : startSetup()))
+      .catch(() => startSetup());
+  }
+
+  /** The backup is on: the library stays on screen while it uploads; the kit is asked for later. */
+  async function backupConnected() {
+    forgetLocalMode();
+    backupChanged();
+    await refresh();
+    showToast({
+      action: { label: t("backup.done.saveKit"), onAction: () => navigate(appRoutes.recoveryKit) },
+      durationMs: 10_000,
+      message: t("backup.done"),
+      tone: "success",
+    });
   }
 
   /** "Conectar mi Telegram" from Ajustes: reopen setup at the Telegram step (or unlock). */
@@ -329,9 +367,12 @@ export function App() {
             {space.shared && !devicePage ? (
               <SpaceNotice notReady={space.notReady} onRetry={space.retryNotReady} space={space.shared} />
             ) : null}
+            {!devicePage && space.spaceId === personalSpaceId && backupBannerRoutes.has(route.titleKey) ? (
+              <ConnectedBackupBanner />
+            ) : null}
             <RouteContent
               onNavigate={navigate}
-              onStartSetup={startSetup}
+              onStartSetup={connectFromSettings}
               pathname={pathname}
               routeKey={route.titleKey}
               search={location.search}
@@ -351,6 +392,16 @@ export function App() {
             open={createSpaceOpen}
           />
         ) : null}
+        <BackupDialog
+          onConnected={() => void backupConnected()}
+          onExistingVault={() => {
+            closeBackupDialog();
+            forgetLocalMode();
+            setGate({ kind: "locked" });
+          }}
+          onOpenChange={(open) => (open ? openBackupDialog() : closeBackupDialog())}
+          open={backupDialog.open}
+        />
         <KeyboardShortcutsHelp />
         <UpdatePrompt />
         <DownloadsTray />

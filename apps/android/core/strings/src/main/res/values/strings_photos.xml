@@ -163,4 +163,13 @@
         <item quantity="many">%1$s de fotos</item>
         <item quantity="other">%1$s fotos</item>
     </plurals>
+    <string name="photos_card_nocloud_title_empty">Respalda gratis en tu Telegram lo que guardes aquí</string>
+    <string name="photos_card_nocloud_body">Hoy solo están en este teléfono. Si lo pierdes, se pierden con él.</string>
+    <string name="photos_card_nocloud_later">Ahora no</string>
+    <string name="photos_card_nocloud_action">Activar respaldo</string>
+    <plurals name="photos_card_nocloud_title">
+        <item quantity="one">Respalda tu archivo gratis en tu Telegram</item>
+        <item quantity="many">Respalda tus %1$s de archivos gratis en tu Telegram</item>
+        <item quantity="other">Respalda tus %1$s archivos gratis en tu Telegram</item>
+    </plurals>
 </resources>

@@ -152,4 +152,12 @@
         <item quantity="one">%1$s photo</item>
         <item quantity="other">%1$s photos</item>
     </plurals>
+    <string name="photos_card_nocloud_title_empty">Back up what you keep here for free in your Telegram</string>
+    <string name="photos_card_nocloud_body">Right now they’re only on this phone. If you lose it, they go with it.</string>
+    <string name="photos_card_nocloud_later">Not now</string>
+    <string name="photos_card_nocloud_action">Turn on backup</string>
+    <plurals name="photos_card_nocloud_title">
+        <item quantity="one">Back up your file for free in your Telegram</item>
+        <item quantity="other">Back up your %1$s files for free in your Telegram</item>
+    </plurals>
 </resources>

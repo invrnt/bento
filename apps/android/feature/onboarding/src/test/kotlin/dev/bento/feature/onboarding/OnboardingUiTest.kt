@@ -36,21 +36,14 @@ class OnboardingUiTest {
                 taps += "start"
             }, onJoin = { taps += "join" }, onLocalOnly = { taps += "local" })
         }
-        compose.onNodeWithText("Tu nube privada, en orden.").assertExists()
-        compose.onNodeWithText("Empezar").performClick()
+        compose.onNodeWithText("Tus fotos y archivos, en orden y privados.").assertExists()
+        compose.onNodeWithText("Recomendado").assertExists()
+        compose.onNodeWithText("Empezar con respaldo en Telegram").performClick()
+        compose.onNodeWithText("Probar sin cuenta").performClick()
         compose.onNodeWithText("Ya uso Bento en otro dispositivo").performClick()
-        compose.onNodeWithText("Usar solo en este teléfono").performClick()
-        assertEquals(listOf("start", "join", "local"), taps)
+        assertEquals(listOf("start", "local", "join"), taps)
+        compose.onNodeWithText("solo están en este teléfono", substring = true).assertExists()
         compose.onNodeWithText("Bento usa la API de Telegram y no está afiliado a Telegram.").assertExists()
-    }
-
-    @Test
-    fun localModeExplainsWhatItMeans() {
-        var confirmed = false
-        set { LocalModeSheetBody(onConfirm = { confirmed = true }, onDismiss = {}) }
-        compose.onNodeWithText("no se sincroniza", substring = true).assertExists()
-        compose.onNodeWithText("Usar solo en este teléfono").performClick()
-        assertTrue(confirmed)
     }
 
     @Test
@@ -231,7 +224,7 @@ class OnboardingUiTest {
     @Config(qualifiers = "en-w411dp-h891dp")
     fun englishCopy() {
         set { WelcomeContent({}, {}, {}) }
-        compose.onNodeWithText("Your private cloud, in order.").assertExists()
-        compose.onNodeWithText("Use only on this phone").assertExists()
+        compose.onNodeWithText("Your photos and files, tidy and private.").assertExists()
+        compose.onNodeWithText("Try without an account").assertExists()
     }
 }

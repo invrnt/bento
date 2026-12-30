@@ -1,0 +1,26 @@
+// Spanish copy for trying Bento without Telegram and turning on the backup; merged into `es` in ../dictionary.ts.
+// Keep parity with ../en/backup.ts.
+export const esBackup = {
+  "backup.activate": "Activar respaldo",
+  "backup.notNow": "Ahora no",
+  "backup.sidebar.title": "Sin respaldo",
+  "backup.sidebar.body": "{count} archivos están solo en este equipo.",
+  "backup.sidebar.bodyOne": "{count} archivo está solo en este equipo.",
+  "backup.sidebar.empty": "Lo que guardes quedará solo en este equipo hasta que actives el respaldo.",
+  "backup.banner.title": "Respalda tus {count} archivos gratis en tu Telegram",
+  "backup.banner.titleOne": "Respalda tu archivo gratis en tu Telegram",
+  "backup.banner.body": "Hoy solo existen en este equipo. Si se daña o lo pierdes, se pierden con él.",
+  "backup.dialog.title": "Activa tu respaldo gratis",
+  "backup.dialog.body": "Escanea el código con Telegram y listo. Se guarda cifrado: Telegram no puede leerlo.",
+  "backup.dialog.point1": "Tus archivos se suben cifrados en segundo plano, sin que hagas nada más.",
+  "backup.dialog.point2": "Nada se borra de este equipo. Puedes seguir usando Bento.",
+  "backup.dialog.point3": "Gratis y sin límite de espacio.",
+  "backup.dialog.creatingTitle": "Activando tu respaldo",
+  "backup.dialog.creatingBody": "Preparamos tu nube cifrada en tu Telegram. Tarda unos segundos.",
+  "backup.done": "Respaldo activado. Tus archivos se están subiendo cifrados a tu Telegram.",
+  "backup.done.saveKit": "Guardar kit",
+  "firstRun.welcome.startBackup": "Empezar con respaldo en Telegram",
+  "firstRun.welcome.recommended": "Recomendado",
+  "firstRun.welcome.try": "Probar sin cuenta",
+  "firstRun.welcome.tryNote": "Sin cuenta, tus archivos solo están en este equipo hasta que actives el respaldo.",
+} as const;

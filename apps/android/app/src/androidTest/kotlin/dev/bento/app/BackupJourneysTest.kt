@@ -325,8 +325,8 @@ class BackupJourneysTest {
         beforeBackup: () -> Unit = {}
     ) {
         journey.launch()
-        journey.waitText(if (notNow == "Ahora no") "Empezar" else "Get started", 90_000)
-        journey.tap(if (notNow == "Ahora no") "Empezar" else "Get started")
+        journey.waitText(if (notNow == "Ahora no") "Empezar con respaldo en Telegram" else "Get started", 90_000)
+        journey.tap(if (notNow == "Ahora no") "Empezar con respaldo en Telegram" else "Get started")
         try {
             if (notNow == "Ahora no") journey.signInWithPhone() else signInEnglish()
         } catch (failure: AssertionError) {
