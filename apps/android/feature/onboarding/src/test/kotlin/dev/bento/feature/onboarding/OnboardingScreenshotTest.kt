@@ -52,8 +52,6 @@ class OnboardingScreenshotTest {
     @Config(qualifiers = BentoScreenshots.LANDSCAPE_QUALIFIERS)
     fun welcomeLandscape() = landscape("welcome") { WelcomeContent({}, {}, {}) }
 
-    @Test fun localSheet() = shot("local-mode-sheet") { LocalModeSheetBody({}, {}) }
-
     @Test fun signInOptions() = shot("signin-options") { signIn(SignInState()) }
 
     @Test fun signInNoTelegramApp() = shot("signin-no-telegram-app") { signIn(SignInState(), app = false) }

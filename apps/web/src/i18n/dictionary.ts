@@ -1,3 +1,4 @@
+import { enBackup } from "./en/backup";
 import { enBase } from "./en/base";
 import { enCleanup } from "./en/cleanup";
 import { enDownloads } from "./en/downloads";
@@ -31,6 +32,7 @@ import { enTakeout } from "./en/takeout";
 import { enTelemetry } from "./en/telemetry";
 import { enUpdatePrompt } from "./en/updatePrompt";
 import { enWork } from "./en/work";
+import { esBackup } from "./es/backup";
 import { esCleanup } from "./es/cleanup";
 import { esDownloads } from "./es/downloads";
 import { esDriveFilters } from "./es/driveFilters";
@@ -692,6 +694,7 @@ export const es = {
   ...esTelemetry,
   ...esDownloads,
   ...esTakeout,
+  ...esBackup,
   ...esSlideshow,
   ...esPhotoEditor,
   ...esSpacesCore,
@@ -732,6 +735,7 @@ export const en: Record<MessageKey, string> = {
   ...enTelemetry,
   ...enDownloads,
   ...enTakeout,
+  ...enBackup,
   ...enSlideshow,
   ...enPhotoEditor,
   ...enSpacesCore,

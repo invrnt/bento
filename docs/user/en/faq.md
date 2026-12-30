@@ -26,7 +26,7 @@ To stay well within the limits, Bento limits how many transfers run at once, wai
 
 ## Can I use Bento without Telegram?
 
-Yes. On the welcome screen choose **Use only on this computer**: your library stays on that computer, with no cloud, no sync with other devices and no recovery kit.
+Yes. On the welcome screen choose **Try without an account**: your library stays on that computer, with no cloud, no sync with other devices and no recovery kit. Whenever you want, **Turn on backup** uploads it encrypted to your Telegram without losing anything.
 
 ## What if I lose my phone?
 

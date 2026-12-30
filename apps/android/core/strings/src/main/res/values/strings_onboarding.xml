@@ -2,18 +2,16 @@
 <!-- feature/onboarding: first run, Telegram sign-in, cloud creation, reconnect (product/android.md §4.1, §11). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <!-- Bienvenida -->
-    <string name="onboarding_welcome_title">Tu nube privada, en orden.</string>
-    <string name="onboarding_welcome_point_space">Sin límite de espacio, en tu propio Telegram</string>
-    <string name="onboarding_welcome_point_encrypted">Cifrado en tu teléfono antes de salir</string>
-    <string name="onboarding_welcome_point_devices">Tus fotos y archivos en todos tus dispositivos</string>
-    <string name="onboarding_welcome_start">Empezar</string>
+    <string name="onboarding_welcome_title">Tus fotos y archivos, en orden y privados.</string>
+    <string name="onboarding_welcome_body">Empieza ahora en este teléfono. Cuando quieras, respáldalo todo cifrado y sin límite de espacio en tu Telegram.</string>
+    <string name="onboarding_welcome_point_try">Úsalo ya, sin cuenta</string>
+    <string name="onboarding_welcome_point_backup">Respaldo gratis y cifrado en tu Telegram</string>
+    <string name="onboarding_welcome_point_devices">Con el respaldo activo, tus fotos y archivos en todos tus dispositivos</string>
+    <string name="onboarding_welcome_recommended">Recomendado</string>
+    <string name="onboarding_welcome_start_backup">Empezar con respaldo en Telegram</string>
+    <string name="onboarding_welcome_try">Probar sin cuenta</string>
+    <string name="onboarding_welcome_try_note">Sin cuenta, tus fotos y archivos solo están en este teléfono hasta que actives el respaldo.</string>
     <string name="onboarding_welcome_join">Ya uso Bento en otro dispositivo</string>
-    <string name="onboarding_welcome_local">Usar solo en este teléfono</string>
-    <string name="onboarding_local_title">¿Usar Bento solo en este teléfono?</string>
-    <string name="onboarding_local_body">Tus fotos y archivos se quedan en este teléfono: no se sincroniza con otros dispositivos ni se respalda en tu nube.</string>
-    <string name="onboarding_local_later">Puedes conectar tu Telegram más tarde desde Ajustes.</string>
-    <string name="onboarding_local_confirm">Usar solo en este teléfono</string>
-    <string name="onboarding_local_cancel">Volver</string>
     <string name="onboarding_not_now">Ahora no</string>
 
     <!-- Conecta tu Telegram -->

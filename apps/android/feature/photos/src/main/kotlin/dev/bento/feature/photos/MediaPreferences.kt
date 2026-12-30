@@ -17,12 +17,13 @@ private val Context.mediaPrefs by preferencesDataStore(name = "bento_media")
 
 /**
  * Purely local media UI state (architecture/android-runtime.md §8: DataStore): grid density, which plaintext
- * disclosures the person chose not to see again, and when the backup card was dismissed ("Ahora no", 7 days).
+ * disclosures the person chose not to see again, and when the backup cards were dismissed ("Ahora no", 7 days).
  */
 @Singleton
 class MediaPreferences @Inject constructor(@ApplicationContext private val context: Context) {
     private val densityKey = stringPreferencesKey("grid_density")
     private val backupCardKey = longPreferencesKey("backup_card_dismissed_at")
+    private val noCloudCardKey = longPreferencesKey("no_cloud_card_dismissed_at")
     private fun disclosureKey(kind: Disclosure) = booleanPreferencesKey("disclosure_hidden_${kind.name.lowercase()}")
 
     val density: Flow<GridDensity> = context.mediaPrefs.data.map { prefs ->
@@ -45,5 +46,12 @@ class MediaPreferences @Inject constructor(@ApplicationContext private val conte
 
     suspend fun dismissBackupCard(nowMs: Long = System.currentTimeMillis()) {
         context.mediaPrefs.edit { it[backupCardKey] = nowMs }
+    }
+
+    /** "Respalda tus fotos gratis en tu Telegram" (no cloud yet) was dismissed: hidden for 7 days. */
+    val noCloudCardDismissedAt: Flow<Long?> = context.mediaPrefs.data.map { it[noCloudCardKey] }
+
+    suspend fun dismissNoCloudCard(nowMs: Long = System.currentTimeMillis()) {
+        context.mediaPrefs.edit { it[noCloudCardKey] = nowMs }
     }
 }

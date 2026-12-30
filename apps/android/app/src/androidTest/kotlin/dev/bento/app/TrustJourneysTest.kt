@@ -67,9 +67,9 @@ class TrustJourneysTest {
     @Test
     fun j01_firstRunNewVault() {
         journey.launch()
-        journey.waitText("Empezar", 90_000)
+        journey.waitText("Empezar con respaldo en Telegram", 90_000)
         journey.capture("j01-1-welcome")
-        journey.tap("Empezar")
+        journey.tap("Empezar con respaldo en Telegram")
         journey.waitText("Enviar código")
         journey.capture("j01-2-signin")
         journey.signInWithPhone()
@@ -241,7 +241,7 @@ class TrustJourneysTest {
     @Test
     fun j15_sessionRevoked() {
         journey.launch()
-        journey.tap("Empezar", 90_000)
+        journey.tap("Empezar con respaldo en Telegram", 90_000)
         journey.signInWithPhone()
         journey.tap("Ahora no", 90_000) // Respalda este teléfono: backup stays off
         journey.tap("Más tarde", 30_000)

@@ -45,12 +45,13 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bento.api.generated.TelegramAccountResponse
+import dev.bento.designsystem.component.Badge
 import dev.bento.designsystem.component.BentoAnnounce
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonSize
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoIcon
-import dev.bento.designsystem.component.BentoSheet
+import dev.bento.designsystem.component.BentoTone
 import dev.bento.designsystem.component.BrandMark
 import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
@@ -84,10 +85,12 @@ fun OnboardingScreen(
     recoveryKit: RecoveryKitSlot,
     modifier: Modifier = Modifier,
     onRemoved: () -> Unit = onExistingVault,
+    /** Opened from "Activar respaldo" in the library: starts at the Telegram sign-in and returns to Fotos. */
+    activateBackup: Boolean = false,
     viewModel: OnboardingViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(reconnect) { viewModel.begin(reconnect) }
+    LaunchedEffect(reconnect) { viewModel.begin(reconnect, activateBackup) }
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
@@ -95,20 +98,17 @@ fun OnboardingScreen(
                 OnboardingEffect.OpenBackupSetup -> onBackupSetup()
                 OnboardingEffect.Finished -> onFinished()
                 OnboardingEffect.RemovedWhileAway -> onRemoved()
+                OnboardingEffect.Cancelled -> onExit()
             }
         }
     }
     when (state.step) {
-        OnboardingStep.Welcome -> {
-            WelcomeContent(onStart = viewModel::start, onJoin = onJoin, onLocalOnly = {
-                viewModel.showLocalSheet(true)
-            }, modifier = modifier)
-            if (state.localSheet) {
-                LocalModeSheet(onConfirm = viewModel::confirmLocalMode, onDismiss = {
-                    viewModel.showLocalSheet(false)
-                })
-            }
-        }
+        OnboardingStep.Welcome -> WelcomeContent(
+            onStart = viewModel::start,
+            onJoin = onJoin,
+            onLocalOnly = viewModel::confirmLocalMode,
+            modifier = modifier
+        )
 
         OnboardingStep.Reconnect -> ReconnectContent(
             onReconnect = viewModel::start,
@@ -164,38 +164,54 @@ fun OnboardingScreen(
     }
 }
 
-/** Bienvenida. */
+/**
+ * Bienvenida: the Telegram backup is the recommended way in; "Probar sin cuenta" opens the library on this phone right
+ * away (the backup stays one tap away in Fotos).
+ */
 @Composable
 fun WelcomeContent(onStart: () -> Unit, onJoin: () -> Unit, onLocalOnly: () -> Unit, modifier: Modifier = Modifier) {
     SetupScaffold(
         title = stringResource(StringsR.string.onboarding_welcome_title),
+        body = stringResource(StringsR.string.onboarding_welcome_body),
         hero = Hero.Custom { BrandMark(size = 64.dp, contentDescription = stringResource(StringsR.string.app_name)) },
         modifier = modifier,
         actions = {
+            Badge(
+                stringResource(StringsR.string.onboarding_welcome_recommended),
+                Modifier.align(Alignment.CenterHorizontally),
+                tone = BentoTone.Shu
+            )
             BentoButton(
-                stringResource(StringsR.string.onboarding_welcome_start),
+                stringResource(StringsR.string.onboarding_welcome_start_backup),
                 onStart,
                 Modifier.fillMaxWidth(),
                 variant = BentoButtonVariant.Primary,
                 size = BentoButtonSize.Large
             )
             BentoButton(
-                stringResource(StringsR.string.onboarding_welcome_join),
-                onJoin,
+                stringResource(StringsR.string.onboarding_welcome_try),
+                onLocalOnly,
                 Modifier.fillMaxWidth(),
                 size = BentoButtonSize.Large
             )
+            Text(
+                stringResource(StringsR.string.onboarding_welcome_try_note),
+                color = BentoTheme.colors.inkMuted,
+                style = BentoTheme.typography.metadata,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
             BentoButton(
-                stringResource(StringsR.string.onboarding_welcome_local),
-                onLocalOnly,
+                stringResource(StringsR.string.onboarding_welcome_join),
+                onJoin,
                 Modifier.fillMaxWidth(),
                 variant = BentoButtonVariant.Ghost
             )
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Point(BentoIcons.Cloud, stringResource(StringsR.string.onboarding_welcome_point_space))
-            Point(BentoIcons.Lock, stringResource(StringsR.string.onboarding_welcome_point_encrypted))
+            Point(BentoIcons.Images, stringResource(StringsR.string.onboarding_welcome_point_try))
+            Point(BentoIcons.CloudUpload, stringResource(StringsR.string.onboarding_welcome_point_backup))
             Point(BentoIcons.MonitorSmartphone, stringResource(StringsR.string.onboarding_welcome_point_devices))
         }
         Spacer(Modifier.height(24.dp))
@@ -215,52 +231,6 @@ private fun Point(icon: ImageVector, text: String) {
             BentoIcon(icon, contentDescription = null, tint = c.accentInk)
         }
         Text(text, color = c.ink, style = BentoTheme.typography.bodyStrong, modifier = Modifier.weight(1f))
-    }
-}
-
-/** "Usar solo en este teléfono" confirmation: states that nothing syncs or is backed up. */
-@Composable
-fun LocalModeSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    BentoSheet(onDismissRequest = onDismiss, title = stringResource(StringsR.string.onboarding_local_title)) {
-        LocalModeSheetBody(onConfirm, onDismiss)
-    }
-}
-
-@Composable
-fun LocalModeSheetBody(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    Column(
-        Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            stringResource(StringsR.string.onboarding_local_title),
-            color = BentoTheme.colors.ink,
-            style = BentoTheme.typography.sectionTitle
-        )
-        Text(
-            stringResource(StringsR.string.onboarding_local_body),
-            color = BentoTheme.colors.inkMuted,
-            style = BentoTheme.typography.body
-        )
-        Text(
-            stringResource(StringsR.string.onboarding_local_later),
-            color = BentoTheme.colors.inkMuted,
-            style = BentoTheme.typography.body
-        )
-        Spacer(Modifier.height(4.dp))
-        BentoButton(
-            stringResource(StringsR.string.onboarding_local_confirm),
-            onConfirm,
-            Modifier.fillMaxWidth(),
-            variant = BentoButtonVariant.Primary,
-            size = BentoButtonSize.Large
-        )
-        BentoButton(
-            stringResource(StringsR.string.onboarding_local_cancel),
-            onDismiss,
-            Modifier.fillMaxWidth(),
-            variant = BentoButtonVariant.Ghost
-        )
     }
 }
 

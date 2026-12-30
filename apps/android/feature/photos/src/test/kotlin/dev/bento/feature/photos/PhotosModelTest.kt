@@ -171,6 +171,33 @@ class GridModelTest {
     }
 
     @Test
+    fun `no cloud card comes first and is snoozed for 7 days`() {
+        val now = 10L * 24 * 60 * 60 * 1000
+        assertEquals(
+            PhotosCard.NoCloud(9),
+            PhotosCards.pick(false, null, 3, false, null, now, noCloudFiles = 9)
+        )
+        assertEquals(PhotosCard.NoCloud(0), PhotosCards.pick(null, null, null, null, null, now, noCloudFiles = 0))
+        assertNull(
+            "dismissed yesterday",
+            PhotosCards.pick(
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                noCloudFiles = 9,
+                noCloudDismissedAt = now - 86_400_000L
+            )
+        )
+        assertEquals(
+            PhotosCard.NoCloud(9),
+            PhotosCards.pick(null, null, null, null, null, now, noCloudFiles = 9, noCloudDismissedAt = 0L)
+        )
+    }
+
+    @Test
     fun `export names are safe`() {
         assertEquals("passwd", MediaExporter.safeName("../../etc/passwd"))
         assertEquals("foto.jpg", MediaExporter.safeName(".\u0000foto.jpg"))

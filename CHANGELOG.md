@@ -25,6 +25,16 @@ turns `[Unreleased]` into the dated release section.
 - **Sync**: likes and comments on the photos and files of a shared space, end-to-end encrypted like everything else
   in it. The viewer on desktop, web and Android shows `Me gusta` and the comments; members on older versions are
   named until they update, and their Bento keeps working.
+- **Desktop**: try Bento without an account from the welcome screen. Until backup is on, a "No backup" card in the
+  sidebar and a banner in Photos say how many files exist only on this computer, and **Turn on backup** connects
+  Telegram in one step (QR or phone number) and uploads everything already there.
+- **Android**: the same "Try without an account" path, with a first Photos card that turns on Telegram backup with
+  the phone number and code.
+
+### Changed
+
+- **Desktop**, **Android**: the welcome screen recommends starting with Telegram backup; the local-only choice is now
+  a visible second button instead of a small link.
 
 ## [0.8.1] - 2026-12-28
 

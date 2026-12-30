@@ -37,15 +37,17 @@ Lo más sencillo es una línea pegada en una terminal. Descarga Bento de la [pá
 
 ## Primer inicio
 
-1. **Bienvenida.** Pulsa **Empezar**. Si ya usas Bento en otro equipo, elige **Ya uso Bento en otro dispositivo** y sigue [Añadir un dispositivo](anadir-dispositivo.md).
+1. **Bienvenida.** Pulsa **Empezar con respaldo en Telegram** (la opción recomendada). Si ya usas Bento en otro equipo, elige **Ya uso Bento en otro dispositivo** y sigue [Añadir un dispositivo](anadir-dispositivo.md).
 2. **Conecta tu Telegram.** Abre Telegram en tu móvil › Ajustes › Dispositivos › Vincular dispositivo de escritorio y escanea el QR. También puedes usar tu número de teléfono. Más detalles en [Conectar tu Telegram](conectar-telegram.md).
 3. **Creando tu nube.** En unos segundos Bento crea tus canales privados y tus llaves, y te muestra «Conectado como» y tu nombre.
 4. **Guarda tu kit de recuperación.** Es la llave de repuesto de tu nube. Guárdalo en PDF, imprímelo o cópialo, y confirma escribiendo el código completo desde donde lo guardaste. Puedes pulsar **Más tarde**, pero Bento te lo recordará hasta que lo guardes. Más en [Kit de recuperación](kit-de-recuperacion.md).
 5. **Listo.** Todo lo que guardes en Bento estará también en tu Telegram, cifrado.
 
-### Usar Bento solo en este equipo
+### Probar Bento sin cuenta
 
-En la bienvenida, el enlace **Usar solo en este equipo** deja tu biblioteca únicamente en ese equipo: sin Telegram, sin nube, sin sincronización con otros dispositivos y sin kit de recuperación. Si cambias de idea, el tipo de almacenamiento está en Ajustes › Avanzado.
+En la bienvenida, **Probar sin cuenta** abre Bento al instante, sin Telegram. Tus fotos y archivos quedan solo en ese equipo: sin nube, sin sincronización con otros dispositivos y sin kit de recuperación. Mientras no tengas respaldo, la barra lateral muestra **Sin respaldo** y Fotos te recuerda cuántos archivos están solo ahí (puedes pulsar **Ahora no** para ocultarlo una semana).
+
+Cuando quieras, pulsa **Activar respaldo**: escaneas el QR con Telegram (o usas tu número) y listo. Bento sube cifrado todo lo que ya tenías; no se pierde nada. Después guarda tu kit de recuperación desde el aviso que aparece en Actividad.
 
 ## Saber qué está haciendo Bento
 

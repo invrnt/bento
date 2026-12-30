@@ -36,9 +36,9 @@ El resultado debe ser idéntico al publicado. Todos los APK de Bento están firm
 
 En la bienvenida tienes tres caminos:
 
-- **Empezar:** conecta tu Telegram y crea tu nube. Si tienes la app de Telegram en el teléfono, **Continuar con Telegram** te pide confirmar allí el inicio de sesión. También puedes usar tu número de teléfono: Telegram te envía un código a su app y, si tienes verificación en dos pasos, te pide tu contraseña. Después, Bento crea tu nube, te ofrece respaldar las fotos del teléfono y te da tu **kit de recuperación**: guárdalo (PDF, imprimir o copiar), es la llave de repuesto de tu nube.
+- **Empezar con respaldo en Telegram** (recomendado): conecta tu Telegram y crea tu nube. Si tienes la app de Telegram en el teléfono, **Continuar con Telegram** te pide confirmar allí el inicio de sesión. También puedes usar tu número de teléfono: Telegram te envía un código a su app y, si tienes verificación en dos pasos, te pide tu contraseña. Después, Bento crea tu nube, te ofrece respaldar las fotos del teléfono y te da tu **kit de recuperación**: guárdalo (PDF, imprimir o copiar), es la llave de repuesto de tu nube.
 - **Ya uso Bento en otro dispositivo:** une el teléfono a la nube que ya tienes (siguiente apartado).
-- **Usar solo en este teléfono:** sin Telegram. Tus fotos y archivos se quedan en el teléfono, sin nube ni sincronización. Puedes conectar tu Telegram más tarde desde Ajustes.
+- **Probar sin cuenta:** sin Telegram. Tus fotos y archivos se quedan en el teléfono, sin nube ni sincronización. Fotos te recuerda cuántos están solo en el teléfono; **Activar respaldo** conecta tu Telegram con tu número y sube todo, cifrado.
 
 Bento te pide permisos solo cuando los necesita y siempre te explica para qué: fotos y videos al activar el respaldo, notificaciones para avisarte del progreso, la cámara al escanear un QR. Si dices que no, todo lo demás sigue funcionando.
 

@@ -111,7 +111,7 @@ Other options: `--setup signed-in`, `--reset`, `--api-port`, `--web-port`; `faul
 
 ## A journey to try
 
-1. On A: **Empezar** → the QR approves itself → Bento creates the vault and shows the recovery code.
+1. On A: **Empezar con respaldo en Telegram** → the QR approves itself → Bento creates the vault and shows the recovery code.
 2. Upload a few files on A.
 3. On A: Ajustes › Dispositivos › **Añadir dispositivo**. On B: **Ya uso Bento en otro dispositivo** → type the code → compare the emojis → **Añadir** on A. B downloads the library.
 4. Rename, move and delete on one device; watch the other converge.

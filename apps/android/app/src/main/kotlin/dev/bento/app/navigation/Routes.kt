@@ -77,6 +77,9 @@ sealed interface Route : NavKey {
     /** First run (Bienvenida → Telegram → nube → respaldo → avisos → kit → Listo). */
     @Serializable data object Onboarding : Route
 
+    /** "Activar respaldo" from a library with no cloud yet: Telegram sign-in → nube → back to Fotos. */
+    @Serializable data object ActivateBackup : Route
+
     /**
      * Join by pairing code (from `bento://join` / App Links, typed or scanned). [choose] starts at the join choice
      * (signed in, the account has a cloud: ask other devices or use the recovery kit). Never holds secrets beyond the

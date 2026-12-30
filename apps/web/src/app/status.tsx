@@ -14,6 +14,8 @@ import { activityStore, useActivity } from "../features/activity/activityStore";
 import { describeWorkStatus } from "../features/activity/workModel";
 import type { WorkSummaryStore } from "../features/activity/workStore";
 import { useWorkSummary, workSummaryStore } from "../features/activity/workStore";
+import { BackupSidebarCard } from "../features/backup/BackupSidebarCard";
+import { needsBackup, openBackupDialog, useBackupDialog } from "../features/backup/backupNudge";
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";
 import { formatBytes, formatMessage } from "../lib/format";
@@ -166,8 +168,9 @@ export function ConnectedSidebarStatus({
   store = activityStore,
 }: NavigateProps & { api?: SidebarStatusApi; store?: ActivityStore }) {
   const { activity, error } = useActivity(store);
-  const account = usePolledResource(api.getAccount, 300_000);
-  const vault = usePolledResource(api.getVault, 60_000);
+  const { revision } = useBackupDialog();
+  const account = usePolledResource(api.getAccount, 300_000, revision);
+  const vault = usePolledResource(api.getVault, 60_000, revision);
   const signedIn = account.data?.step === "authorized" ? account.data.account : null;
   // A locked vault (e.g. this device was removed) reports no usage: say nothing rather than "0 B".
   // The figure is the size of the library (the catalog), never the disk space Bento takes on this computer.
@@ -178,13 +181,18 @@ export function ConnectedSidebarStatus({
       : null;
 
   return (
-    <SidebarStatus
-      account={signedIn}
-      avatarUrl={signedIn ? absoluteApiPath(accountAvatarPath) : null}
-      onNavigate={onNavigate}
-      status={describeActivity(activity, error)}
-      usage={usage}
-    />
+    <>
+      {needsBackup(vault.data) ? (
+        <BackupSidebarCard files={vault.data?.usage?.files ?? 0} onActivate={openBackupDialog} />
+      ) : null}
+      <SidebarStatus
+        account={signedIn}
+        avatarUrl={signedIn ? absoluteApiPath(accountAvatarPath) : null}
+        onNavigate={onNavigate}
+        status={describeActivity(activity, error)}
+        usage={usage}
+      />
+    </>
   );
 }
 
