@@ -73,7 +73,7 @@ class ActivityLogicTest {
         val actions = o.attention.map { (it as? AttentionEntry.Backend)?.action }
         assertEquals(
             listOf(
-                AttentionAction.Retry,
+                null,
                 AttentionAction.Reconnect,
                 AttentionAction.SaveKit,
                 AttentionAction.ReviewDevice,
@@ -82,7 +82,28 @@ class ActivityLogicTest {
             ),
             actions
         )
-        assertEquals(AttentionEntry.ImportFailed(ActivityFixtures.failure), o.attention.last())
+        assertEquals(AttentionEntry.UploadsFailed(1, listOf("j1")), o.attention.first())
+        assertEquals(AttentionEntry.ImportsFailed(listOf(ActivityFixtures.failure)), o.attention.last())
+    }
+
+    @Test
+    fun failuresReportedPerFileAreOneNoticeEach() {
+        val o = f.overview(ActivityFixtures.FAILURES, imports = listOf(f.failure, f.laterFailure))
+        assertEquals(
+            listOf(
+                AttentionEntry.UploadsFailed(3, listOf("j1", "j2", "j3")),
+                "recovery_kit",
+                AttentionEntry.InboxFailed(2),
+                "upload_failed",
+                AttentionEntry.ImportsFailed(listOf(f.laterFailure, f.failure))
+            ),
+            o.attention.map { (it as? AttentionEntry.Backend)?.item?.kind ?: it }
+        )
+        // A backup source's failures keep their own notice: they name the folder and retry its scan.
+        val source = o.attention[3] as AttentionEntry.Backend
+        assertEquals("Cámara" to AttentionAction.Retry, source.item.string("label") to source.action)
+        assertEquals(StatusLine.Attention(5), o.status)
+        assertEquals(o.attention.size, o.attention.map { it.key }.toSet().size)
     }
 
     @Test

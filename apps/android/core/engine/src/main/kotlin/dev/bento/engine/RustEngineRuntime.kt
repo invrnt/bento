@@ -72,7 +72,8 @@ class RustEngineRuntime internal constructor(
             remaining = report.remaining?.toInt() ?: 0,
             nextEligibleAtEpochMs = report.nextEligibleAt,
             stoppedReason = runCatching { WorkerRunResult.StopReason.valueOf(report.stoppedReason.uppercase()) }
-                .getOrDefault(WorkerRunResult.StopReason.ERROR)
+                .getOrDefault(WorkerRunResult.StopReason.ERROR),
+            waiting = report.waiting.mapValues { (_, count) -> count.toInt() }
         )
     }
 

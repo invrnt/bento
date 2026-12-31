@@ -95,7 +95,11 @@
     <string name="activity_expand">Ver detalles</string>
     <string name="activity_collapse">Ocultar detalles</string>
     <string name="activity_attention_title">Necesita tu atención</string>
-    <string name="activity_attention_upload_failed">Un archivo no se pudo subir</string>
+    <plurals name="activity_attention_uploads_failed_body">
+        <item quantity="one">Lo intentamos varias veces. Puedes reintentarlo ahora.</item>
+        <item quantity="many">Lo intentamos varias veces con cada uno. Puedes reintentarlos todos ahora.</item>
+        <item quantity="other">Lo intentamos varias veces con cada uno. Puedes reintentarlos todos ahora.</item>
+    </plurals>
     <string name="activity_attention_upload_failed_body">Lo intentamos varias veces. Puedes reintentarlo ahora.</string>
     <plurals name="activity_attention_backup_failed">
         <item quantity="one">%1$d foto de «%2$s» no se pudo respaldar</item>
@@ -106,8 +110,16 @@
     <string name="activity_attention_sync_error_body">Tus cambios están guardados en este teléfono y se enviarán al reintentar.</string>
     <string name="activity_attention_kit_stale">El kit que guardaste ya no sirve: genera uno nuevo.</string>
     <string name="activity_attention_new_device_body">Si no lo reconoces, quítalo de tu nube.</string>
-    <string name="activity_attention_inbox_failed">Algo de la Bandeja no se pudo importar</string>
-    <string name="activity_attention_inbox_failed_body">Sigue en Telegram; puedes reenviarlo otra vez.</string>
+    <plurals name="activity_attention_inbox_failed">
+        <item quantity="one">%d cosa de la Bandeja no se pudo importar</item>
+        <item quantity="many">%d de cosas de la Bandeja no se pudieron importar</item>
+        <item quantity="other">%d cosas de la Bandeja no se pudieron importar</item>
+    </plurals>
+    <plurals name="activity_attention_inbox_failed_body">
+        <item quantity="one">Sigue en Telegram; puedes reenviarlo otra vez.</item>
+        <item quantity="many">Siguen en Telegram; puedes reenviarlas otra vez.</item>
+        <item quantity="other">Siguen en Telegram; puedes reenviarlas otra vez.</item>
+    </plurals>
     <string name="activity_attention_worker_failed">Bento dejó de respaldar y sincronizar</string>
     <string name="activity_attention_worker_failed_body">Su motor en segundo plano se detiene una y otra vez. Tus fotos siguen a salvo en este teléfono. Actualiza Bento; si sigue pasando, envía un diagnóstico desde Ajustes › Avanzado.</string>
     <plurals name="activity_attention_clock_ahead">
@@ -152,7 +164,14 @@
     <string name="activity_import_unreadable">La otra app ya no deja leerlo. Compártelo otra vez.</string>
     <string name="activity_import_interrupted">Se interrumpió al cerrarse Bento. Compártelo otra vez.</string>
     <string name="activity_import_failed">No se pudo guardar. Inténtalo otra vez.</string>
+    <plurals name="activity_imports_failed_title">
+        <item quantity="one">%d archivo no llegó a Bento</item>
+        <item quantity="many">%d de archivos no llegaron a Bento</item>
+        <item quantity="other">%d archivos no llegaron a Bento</item>
+    </plurals>
+    <string name="activity_imports_failed_body">Compártelos otra vez desde la app de donde vienen.</string>
     <string name="activity_action_dismiss">Quitar</string>
+    <string name="activity_action_retry_all">Reintentar todos</string>
     <string name="activity_empty_title">Nada pendiente</string>
     <string name="activity_empty_body">Todo está en tu nube y al día.</string>
 </resources>

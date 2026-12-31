@@ -240,10 +240,4 @@ class SettingsLogicTest {
             root.deleteRecursively()
         }
     }
-
-    @Test
-    fun accountInitials() {
-        assertEquals("AG", initialsOf("Ana García"))
-        assertEquals("B", initialsOf(" "))
-    }
 }

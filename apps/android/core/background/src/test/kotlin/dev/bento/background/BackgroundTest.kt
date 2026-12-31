@@ -16,6 +16,7 @@ import dev.bento.testing.TestEngineHarness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,8 +28,9 @@ class RunPlannerTest {
     private fun result(
         reason: StopReason,
         remaining: Int,
-        next: Long? = null
-    ) = WorkerRunResult(1, remaining, next, reason)
+        next: Long? = null,
+        waiting: Map<String, Int> = emptyMap()
+    ) = WorkerRunResult(1, remaining, next, reason, waiting)
 
     @Test
     fun `deadline with work left runs again immediately`() {
@@ -80,6 +82,36 @@ class RunPlannerTest {
         assertEquals(
             TransferStep.Wait(RunPlanner.TRANSFER_RETRY_MS),
             RunPlanner.transferStep(result(StopReason.ERROR, 0), 0, 0)
+        )
+    }
+
+    @Test
+    fun `a transfer waiting on the device says what it waits for`() {
+        assertEquals(
+            TransferStep.Wait(RunPlanner.TRANSFER_CONDITIONS_MS, reason = "battery"),
+            RunPlanner.transferStep(
+                result(StopReason.CONDITIONS, 12, waiting = mapOf("battery" to 10, "charging" to 2)),
+                0,
+                0
+            )
+        )
+    }
+
+    @Test
+    fun `a transfer is done when all that is left waits for a charger`() {
+        // Playback copies and charging-only indexing: their own workers run them once the phone charges.
+        val onlyCharging = result(StopReason.CONDITIONS, 4, waiting = mapOf("charging" to 4))
+        assertEquals(TransferStep.Drained, RunPlanner.transferStep(onlyCharging, 0, 0))
+        // A retry is still due, or something else holds uploads back: the transfer has more to do.
+        val retryDue = result(StopReason.CONDITIONS, 5, waiting = mapOf("charging" to 4))
+        assertEquals(
+            TransferStep.Wait(RunPlanner.TRANSFER_CONDITIONS_MS, "charging"),
+            RunPlanner.transferStep(retryDue, 0, 0)
+        )
+        val wifi = result(StopReason.CONDITIONS, 6, waiting = mapOf("charging" to 4, "wifi" to 2))
+        assertEquals(
+            TransferStep.Wait(RunPlanner.TRANSFER_CONDITIONS_MS, "charging"),
+            RunPlanner.transferStep(wifi, 0, 0)
         )
     }
 
@@ -190,6 +222,37 @@ class HeldRunTest {
         assertEquals(listOf(RunPlanner.TRANSFER_RETRY_MS), sleeps)
         assertEquals(2, h.runtime.count("runWorkerUntil"))
         assertTrue(h.engine.activeHolders().isEmpty())
+    }
+
+    @Test
+    fun `a transfer tells its notification when it waits, moves again and ends`() = runTest {
+        val h = TestEngineHarness(this)
+        val notice = RecordingNotice()
+        var clock = 0L
+        h.runtime.runResult = WorkerRunResult(0, 3, null, StopReason.CONDITIONS, mapOf("battery" to 3))
+        val outcome = runTransfer(h.engine, notice, now = { clock }) { ms ->
+            clock += ms
+            h.runtime.runResult = WorkerRunResult(3, 0, null, StopReason.IDLE)
+        }
+        assertEquals(TransferOutcome.DRAINED, outcome)
+        assertEquals(listOf("waiting:battery", "moving", "ended"), notice.calls)
+        assertFalse(TransferState.active)
+    }
+
+    private class RecordingNotice : TransferNotice {
+        val calls = mutableListOf<String>()
+
+        override fun waiting(reason: String) {
+            calls += "waiting:$reason"
+        }
+
+        override fun moving() {
+            calls += "moving"
+        }
+
+        override fun ended() {
+            calls += "ended"
+        }
     }
 
     @Test

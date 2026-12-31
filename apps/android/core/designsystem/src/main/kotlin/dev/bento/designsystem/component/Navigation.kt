@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import dev.bento.designsystem.format.initialsOf
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
@@ -244,7 +245,7 @@ public fun StatusAvatar(
                 // Initials are decorative (TalkBack reads the name), so they scale with the circle, not the font scale.
                 val fontScale = LocalDensity.current.fontScale
                 Text(
-                    initials(name),
+                    initialsOf(name),
                     color = c.accentInk,
                     style = BentoTheme.typography.labelStrong.copy(
                         fontSize = (size.value * 0.38f / fontScale).sp,
@@ -286,14 +287,6 @@ public fun StatusAvatar(
         }
     }
 }
-
-internal fun initials(name: String): String =
-    name.trim()
-        .split(Regex("\\s+"))
-        .filter { it.isNotEmpty() }
-        .take(2)
-        .joinToString("") { word -> String(Character.toChars(word.codePointAt(0))).uppercase() }
-        .ifEmpty { "·" }
 
 /** A top-level destination. [icon] should come from `BentoNavIcons` (stroke 1.75). */
 @Immutable

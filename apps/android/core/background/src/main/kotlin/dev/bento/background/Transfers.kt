@@ -28,9 +28,42 @@ import kotlinx.coroutines.launch
 
 /** Whether a user-initiated transfer is running (the ongoing notification exists only then). */
 object TransferState {
+    private val lock = Any()
+
     @Volatile
     var active: Boolean = false
-        internal set
+        private set
+
+    internal fun begin() = synchronized(lock) { active = true }
+
+    internal fun end() = synchronized(lock) { active = false }
+
+    /**
+     * Runs [post] only while a transfer runs, atomically with its end: a progress sample that arrives late (the engine
+     * flushes them on its own timer) can never put the ongoing notification back after the transfer took it down,
+     * where nothing would remove it again.
+     */
+    internal fun <T> whileActive(post: () -> T): T? = synchronized(lock) { if (active) post() else null }
+}
+
+/** What the ongoing notification says about a transfer between its slices ([NotificationDriver] in the app). */
+interface TransferNotice {
+    /** Nothing can run until [reason] (`battery`, `wifi`, `thermal`…) clears. */
+    fun waiting(reason: String)
+
+    /** Files move again. */
+    fun moving()
+
+    /** The transfer is over: what it last showed must not reappear in the next one. */
+    fun ended()
+
+    object None : TransferNotice {
+        override fun waiting(reason: String) = Unit
+
+        override fun moving() = Unit
+
+        override fun ended() = Unit
+    }
 }
 
 /** How a transfer run ended. */
@@ -48,18 +81,22 @@ internal enum class TransferOutcome {
  */
 internal suspend fun runTransfer(
     engine: BentoEngine,
+    notice: TransferNotice = TransferNotice.None,
     maxRunMs: Long = MAX_RUN_MS,
     now: () -> Long = System::currentTimeMillis,
     sleep: suspend (Long) -> Unit = { delay(it) }
 ): TransferOutcome {
-    TransferState.active = true
+    TransferState.begin()
     try {
         val endAt = now() + maxRunMs
         var stalledMs = 0L
         return engine.withHolder(EngineHolder.Transfer) {
             while (now() < endAt) {
                 val result = engine.runWorkerUntil(minOf(now() + SLICE_MS, endAt))
-                if (result.ran > 0) stalledMs = 0
+                if (result.ran > 0) {
+                    stalledMs = 0
+                    notice.moving()
+                }
                 when (val step = RunPlanner.transferStep(result, now(), stalledMs)) {
                     TransferStep.Drained -> return@withHolder TransferOutcome.DRAINED
 
@@ -68,6 +105,7 @@ internal suspend fun runTransfer(
                     TransferStep.Continue -> Unit
 
                     is TransferStep.Wait -> {
+                        step.reason?.let(notice::waiting)
                         sleep(step.delayMs)
                         stalledMs += step.delayMs
                     }
@@ -76,7 +114,8 @@ internal suspend fun runTransfer(
             TransferOutcome.MORE
         }
     } finally {
-        TransferState.active = false
+        TransferState.end()
+        notice.ended()
     }
 }
 
@@ -155,7 +194,7 @@ class TransferJobService : JobService() {
             )
         }
         running = scope.launch {
-            val outcome = runCatching { runTransfer(engine) }
+            val outcome = runCatching { runTransfer(engine, notifications) }
             if (outcome.exceptionOrNull() is kotlinx.coroutines.CancellationException) return@launch
             val drained = outcome.getOrNull() == TransferOutcome.DRAINED
             if (drained) {
@@ -212,7 +251,7 @@ class TransferForegroundService : Service() {
         )
         if (running?.isActive != true) {
             running = scope.launch {
-                val outcome = runCatching { runTransfer(engine) }
+                val outcome = runCatching { runTransfer(engine, notifications) }
                 if (outcome.getOrNull() == TransferOutcome.DRAINED) {
                     BackupPrefsMirror.setTransferPending(this@TransferForegroundService, false)
                     runCatching {

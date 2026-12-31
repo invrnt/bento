@@ -68,9 +68,6 @@ internal fun sectionTexts(section: SettingsSection): Pair<Int, Int> = when (sect
 internal fun accountUsageFallback(loading: Boolean, signedIn: Boolean): Int =
     if (loading || signedIn) StringsR.string.common_state_loading else StringsR.string.settings_account_local
 
-internal fun initialsOf(name: String): String =
-    name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "B" }
-
 /** "@usuario · +57 •••• 4567", or null when Telegram gave neither. */
 internal fun accountSupporting(username: String?, phoneMasked: String?): String? =
     listOfNotNull(username?.let { "@$it" }, phoneMasked).joinToString(" · ").ifEmpty { null }

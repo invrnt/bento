@@ -39,7 +39,7 @@ class ActivityUiTest {
         val actions = ActivityActions(
             onRetry = { taps += "retry:$it" },
             onRetrySync = { taps += "sync" },
-            onDismissImport = { taps += "dismiss:${it.name}" },
+            onDismissImports = { failures -> taps += "dismiss:${failures.joinToString { it.name }}" },
             onPause = { taps += "pause:$it" }
         )
         val navigation = ActivityNavigation(
@@ -80,7 +80,7 @@ class ActivityUiTest {
         compose.onNodeWithText("Ajustes").performScrollTo().performClick()
         assertEquals(
             listOf(
-                "retry:j1",
+                "retry:[j1]",
                 "reconnect",
                 "kit",
                 "device:d9",
@@ -92,6 +92,30 @@ class ActivityUiTest {
             ),
             taps
         )
+    }
+
+    @Test
+    fun failuresOfManyFilesAreOneNoticeWithOneAction() {
+        val taps = mutableListOf<String>()
+        val actions = ActivityActions(
+            onRetry = { taps += "retry:$it" },
+            onDismissImports = { failures -> taps += "dismiss:${failures.joinToString { it.name }}" }
+        )
+        screen(
+            ActivityFixtures.overview(
+                ActivityFixtures.FAILURES,
+                imports = listOf(ActivityFixtures.failure, ActivityFixtures.laterFailure)
+            ),
+            actions
+        )
+        compose.onNodeWithText("3 archivos no se pudieron subir").performScrollTo().assertExists()
+        compose.onNodeWithText("2 cosas de la Bandeja no se pudieron importar").performScrollTo().assertExists()
+        compose.onNodeWithText("2 archivos no llegaron a Bento").performScrollTo().assertExists()
+        compose.onNodeWithText("3 fotos de «Cámara» no se pudieron respaldar").performScrollTo().assertExists()
+        compose.onAllNodesWithText("Reintentar todos").assertCountEquals(1)
+        compose.onNodeWithText("Reintentar todos").performScrollTo().performClick()
+        compose.onNodeWithText("Quitar").performScrollTo().performClick()
+        assertEquals(listOf("retry:[j1, j2, j3]", "dismiss:Paseo.mp4, Factura.pdf"), taps)
     }
 
     private fun screen(

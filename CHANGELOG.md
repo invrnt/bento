@@ -17,6 +17,13 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Android**: Account and activity shows failed uploads as one notice with "Retry all" instead of one identical
+  notice per file, and does the same for Inbox items and shares that didn't make it in.
+- **Android**: The backup notification no longer stays up, frozen on its last numbers, after the backup finished
+  (it waited for video copies that only run while charging). While the backup waits for battery, Wi-Fi or a cooler
+  phone, it says so.
+- **Android, Desktop**: Initials of names that start with an emoji or a decorative letter no longer show a broken
+  character in Settings.
 - **Desktop**: on Linux, a folder install (`install.sh`) updated itself only once: the next update failed with
   `updates_install_failed` because the previous version's folder could not be deleted. If yours is stuck, delete
   `~/.local/opt/bento.old` and `~/.local/opt/bento.update` (or run `install.sh` again) and press **Try again**.
