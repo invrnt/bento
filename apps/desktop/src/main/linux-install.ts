@@ -255,10 +255,7 @@ export async function swapPortable(prepared: string, installDir: string): Promis
 /** Removes what a finished (or interrupted) swap left next to the install. */
 export async function cleanupPortable(installDir: string): Promise<void> {
   const { staging, previous } = portablePaths(installDir);
-  await Promise.all([
-    removeTree(staging).catch(() => undefined),
-    removeTree(previous).catch(() => undefined),
-  ]);
+  await Promise.all([removeTree(staging).catch(() => undefined), removeTree(previous).catch(() => undefined)]);
 }
 
 /** The hidden file next to the AppImage that receives the new version before the swap. */
