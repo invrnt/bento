@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop**: on Linux, a folder install (`install.sh`) updated itself only once: the next update failed with
+  `updates_install_failed` because the previous version's folder could not be deleted. If yours is stuck, delete
+  `~/.local/opt/bento.old` and `~/.local/opt/bento.update` (or run `install.sh` again) and press **Try again**.
+
 ## [0.9.0] - 2026-12-30
 
 ### Added

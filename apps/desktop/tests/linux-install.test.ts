@@ -16,6 +16,7 @@ import {
   preparePortable,
   swapAppImage,
   swapPortable,
+  treeRemover,
 } from "../src/main/linux-install";
 
 const roots: string[] = [];
@@ -198,6 +199,28 @@ describe.skipIf(process.platform === "win32")("portable swap", () => {
     expect(await readFile(path.join(`${installDir}.old`, "bento"), "utf8")).toBe("old");
     await cleanupPortable(installDir);
     await expect(access(`${installDir}.old`)).rejects.toThrow();
+  });
+
+  it("deletes folders through original-fs inside Electron, where node:fs cannot delete app.asar", async () => {
+    const rmOriginal = vi.fn(async () => undefined);
+    const load = vi.fn(() => ({ promises: { rm: rmOriginal } }));
+    const remove = treeRemover({ ...process.versions, electron: "43.8.13" }, load);
+    await remove("/opt/bento.old");
+    expect(load).toHaveBeenCalledWith("original-fs");
+    expect(rmOriginal).toHaveBeenCalledWith("/opt/bento.old", { recursive: true, force: true });
+  });
+
+  it("deletes folders with node:fs outside Electron", async () => {
+    const { root } = await portableFixture();
+    const load = vi.fn();
+    const versions = { ...process.versions };
+    delete (versions as { electron?: string }).electron;
+    const target = path.join(root, "opt", "bento.old", "resources");
+    await mkdir(target, { recursive: true });
+    await writeFile(path.join(target, "app.asar"), "asar");
+    await treeRemover(versions, load)(path.join(root, "opt", "bento.old"));
+    expect(load).not.toHaveBeenCalled();
+    await expect(access(path.join(root, "opt", "bento.old"))).rejects.toThrow();
   });
 
   it("refuses an archive without an executable bento and leaves the install alone", async () => {

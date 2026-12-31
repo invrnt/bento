@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { constants, createReadStream } from "node:fs";
 import { access, lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 // Linux-only paths: posix even when the tests run on Windows.
+import { createRequire } from "node:module";
 import { posix as path } from "node:path";
 import { type AppImageFileInfo, mountedAppImage, trustedAppImage } from "./appimage";
 
@@ -162,6 +163,28 @@ export class LinuxInstallError extends Error {
   }
 }
 
+type RemoveTree = (target: string) => Promise<void>;
+
+/**
+ * Deletes a folder tree. Inside Electron, `node:fs` reads every `.asar` file as a folder, so a recursive `rm` of an
+ * app folder fails at `resources/app.asar` and leaves it behind; `original-fs` is the unpatched module that sees it
+ * as a plain file.
+ */
+export function treeRemover(
+  versions: NodeJS.ProcessVersions = process.versions,
+  load: (id: string) => unknown = (id) => createRequire(process.execPath)(id),
+): RemoveTree {
+  const fs = versions.electron ? (load("original-fs") as typeof import("node:fs")) : null;
+  const remove = fs ? fs.promises.rm : rm;
+  return (target) => remove(target, { recursive: true, force: true });
+}
+
+let defaultRemoveTree: RemoveTree | null = null;
+const removeTree: RemoveTree = (target) => {
+  defaultRemoveTree ??= treeRemover();
+  return defaultRemoveTree(target);
+};
+
 /** Sibling folders of a portable install used while swapping it. */
 export function portablePaths(installDir: string) {
   return { staging: `${installDir}.update`, previous: `${installDir}.old` };
@@ -180,7 +203,7 @@ export async function preparePortable(
   const run = options.run ?? runCommand;
   const find = options.findExecutable ?? ((name: string) => findInPath(name, process.env.PATH));
   const { staging } = portablePaths(installDir);
-  await rm(staging, { recursive: true, force: true });
+  await removeTree(staging);
   await mkdir(staging, { recursive: true, mode: 0o755 });
   const unzip = await find("unzip");
   const bsdtar = unzip ? null : await find("bsdtar");
@@ -189,12 +212,12 @@ export async function preparePortable(
     ? await run(unzip, ["-q", "-o", archive, "-d", staging])
     : await run(bsdtar!, ["-xf", archive, "-C", staging]);
   if (result.code !== 0) {
-    await rm(staging, { recursive: true, force: true });
+    await removeTree(staging);
     throw new LinuxInstallError("updates_extract_failed");
   }
   const root = await findAppRoot(staging, path.basename(executable));
   if (!root) {
-    await rm(staging, { recursive: true, force: true });
+    await removeTree(staging);
     throw new LinuxInstallError("updates_archive_layout_invalid");
   }
   return root;
@@ -218,7 +241,7 @@ async function isExecutableFile(file: string): Promise<boolean> {
 /** Two renames: the running process keeps its open files, the next launch starts the new version. */
 export async function swapPortable(prepared: string, installDir: string): Promise<void> {
   const { staging, previous } = portablePaths(installDir);
-  await rm(previous, { recursive: true, force: true });
+  await removeTree(previous);
   await rename(installDir, previous);
   try {
     await rename(prepared, installDir);
@@ -226,15 +249,15 @@ export async function swapPortable(prepared: string, installDir: string): Promis
     await rename(previous, installDir).catch(() => undefined);
     throw error;
   }
-  await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+  await removeTree(staging).catch(() => undefined);
 }
 
 /** Removes what a finished (or interrupted) swap left next to the install. */
 export async function cleanupPortable(installDir: string): Promise<void> {
   const { staging, previous } = portablePaths(installDir);
   await Promise.all([
-    rm(staging, { recursive: true, force: true }).catch(() => undefined),
-    rm(previous, { recursive: true, force: true }).catch(() => undefined),
+    removeTree(staging).catch(() => undefined),
+    removeTree(previous).catch(() => undefined),
   ]);
 }
 
