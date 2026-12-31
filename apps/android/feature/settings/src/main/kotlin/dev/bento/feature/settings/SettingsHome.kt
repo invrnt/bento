@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import dev.bento.designsystem.component.SettingsGroup
 import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SettingsRow
+import dev.bento.designsystem.format.initialsOf
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
@@ -114,7 +115,7 @@ private fun AccountCard(state: SettingsUiState) {
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(Modifier.size(48.dp).clip(BentoShapes.full).background(c.accentSoft), contentAlignment = Alignment.Center) {
-            Text(initialsOf(name), color = c.accentInk, style = BentoTheme.typography.bodyStrong)
+            Text(initialsOf(name, fallback = "B"), color = c.accentInk, style = BentoTheme.typography.bodyStrong)
         }
         Column(Modifier.weight(1f)) {
             Text(name, color = c.ink, style = BentoTheme.typography.sectionTitle)

@@ -39,9 +39,10 @@ class ImportFailureLog(
         write(failuresFile, ListSerializer(ImportFailure.serializer()), next)
     }
 
+    /** Takes [failures] off the list (the notice groups them, so they are dismissed together). */
     @Synchronized
-    fun dismiss(failure: ImportFailure) {
-        _entries.value = _entries.value - failure
+    fun dismiss(failures: Collection<ImportFailure>) {
+        _entries.value = _entries.value - failures.toSet()
         write(failuresFile, ListSerializer(ImportFailure.serializer()), _entries.value)
     }
 

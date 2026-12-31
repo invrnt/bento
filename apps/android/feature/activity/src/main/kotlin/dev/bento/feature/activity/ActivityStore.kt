@@ -171,15 +171,13 @@ class ActivityStore @Inject constructor(
         return ok
     }
 
-    suspend fun retryJob(jobId: String): Boolean = (
-        attempt {
-            activity.retryJob(jobId)
-        } is Outcome.Ok
-        ).also { refresh() }
+    /** Retries every job of a notice (one per failed file); true when all of them went back to the queue. */
+    suspend fun retryJobs(jobIds: List<String>): Boolean =
+        jobIds.map { jobId -> attempt { activity.retryJob(jobId) } is Outcome.Ok }.all { it }.also { refresh() }
 
     suspend fun retrySync(): Boolean = (attempt { activity.syncNow() } is Outcome.Ok).also { refresh() }
 
-    fun dismiss(failure: ImportFailure) = failures.dismiss(failure)
+    fun dismiss(failures: List<ImportFailure>) = this.failures.dismiss(failures)
 
     /** `Entendido` on a space that ended: takes it off the list, and its notice with it. */
     suspend fun dismissSpace(spaceId: String): Boolean {
@@ -230,11 +228,11 @@ class ActivityViewModel @Inject constructor(
 
     fun setPaused(paused: Boolean) = run { store.setPaused(context, paused) }
 
-    fun retry(jobId: String) = run { store.retryJob(jobId) }
+    fun retry(jobIds: List<String>) = run { store.retryJobs(jobIds) }
 
     fun retrySync() = run { store.retrySync() }
 
-    fun dismiss(failure: ImportFailure) = store.dismiss(failure)
+    fun dismiss(failures: List<ImportFailure>) = store.dismiss(failures)
 
     fun dismissSpace(spaceId: String) = run { store.dismissSpace(spaceId) }
 

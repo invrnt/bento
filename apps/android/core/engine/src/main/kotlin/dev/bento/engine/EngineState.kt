@@ -80,7 +80,9 @@ data class WorkerRunResult(
     val ran: Int,
     val remaining: Int,
     val nextEligibleAtEpochMs: Long?,
-    val stoppedReason: StopReason
+    val stoppedReason: StopReason,
+    /** Jobs held back by the device conditions, per reason (`battery`, `charging`, `thermal`, `wifi`, `offline`). */
+    val waiting: Map<String, Int> = emptyMap()
 ) {
     enum class StopReason { IDLE, DEADLINE, CONDITIONS, ERROR }
 }

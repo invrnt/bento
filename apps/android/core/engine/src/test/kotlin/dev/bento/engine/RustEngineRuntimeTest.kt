@@ -216,6 +216,11 @@ class RustEngineRuntimeTest {
             runtime.runWorkerUntil(5L, listOf("thumbnail"))
         )
         assertEquals("runWorkerUntil:5:[thumbnail]", ffi.calls.last())
+        ffi.runReport = WorkerRunReport(0, 4, null, "conditions", mapOf("charging" to 4L))
+        assertEquals(
+            WorkerRunResult(0, 4, null, WorkerRunResult.StopReason.CONDITIONS, mapOf("charging" to 4)),
+            runtime.runWorkerUntil(5L, null)
+        )
         ffi.runReport = WorkerRunReport(0, null, null, "exploded", emptyMap())
         assertEquals(
             WorkerRunResult(0, 0, null, WorkerRunResult.StopReason.ERROR),

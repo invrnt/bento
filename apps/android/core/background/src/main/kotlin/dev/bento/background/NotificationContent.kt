@@ -49,19 +49,23 @@ enum class AttentionTopic(val target: OpenTarget) {
 object NotificationContent {
     /**
      * [etaSeconds] (from [EtaEstimator]) turns a running backup's text into
-     * "Respaldando 1.240 de 18.000 · faltan unos 3 min".
+     * "Respaldando 1.240 de 18.000 · faltan unos 3 min". [waitingFor] (`battery`, `wifi`…) says why nothing moves,
+     * the same words the app's backup header uses.
      */
     fun transfer(
         context: Context,
         progress: EngineEvent.TransferProgress?,
-        etaSeconds: Long? = null
+        etaSeconds: Long? = null,
+        waitingFor: String? = null
     ): NotificationText {
         val kind = progress?.kind ?: EngineEvent.TransferKind.UNKNOWN
         val title = context.getString(transferTitleRes(kind))
         val text = when {
-            progress == null || progress.total <= 0 -> context.getString(StringsR.string.bento_transfer_preparing)
+            progress?.paused == true -> context.getString(StringsR.string.bento_transfer_paused)
 
-            progress.paused -> context.getString(StringsR.string.bento_transfer_paused)
+            waitingFor != null -> context.getString(waitingTextRes(waitingFor))
+
+            progress == null || progress.total <= 0 -> context.getString(StringsR.string.bento_transfer_preparing)
 
             kind == EngineEvent.TransferKind.BACKUP && etaSeconds != null -> context.getString(
                 StringsR.string.backup_eta,
@@ -77,7 +81,7 @@ object NotificationContent {
                 BentoFormat.count(context.resources, progress.total)
             )
         }
-        val bytes = progress?.takeIf { it.bytesTotal > 0 && !it.paused }?.let {
+        val bytes = progress?.takeIf { it.bytesTotal > 0 && !it.paused && waitingFor == null }?.let {
             context.getString(
                 StringsR.string.activity_notif_bytes,
                 BentoFormat.bytes(context.resources, it.bytesDone),
@@ -85,6 +89,16 @@ object NotificationContent {
             )
         }
         return NotificationText(title, text, target = OpenTarget.Activity, subText = bytes)
+    }
+
+    /** The engine's `WaitReason` values; one it does not know yet reads as a plain pause. */
+    private fun waitingTextRes(reason: String): Int = when (reason) {
+        "battery" -> StringsR.string.photos_backup_waiting_battery_title
+        "thermal" -> StringsR.string.photos_backup_waiting_thermal_title
+        "charging" -> StringsR.string.photos_backup_waiting_charging_title
+        "wifi" -> StringsR.string.photos_backup_waiting_wifi_title
+        "offline" -> StringsR.string.photos_backup_waiting_offline_title
+        else -> StringsR.string.bento_transfer_paused
     }
 
     private fun transferTitleRes(kind: EngineEvent.TransferKind): Int = when (kind) {

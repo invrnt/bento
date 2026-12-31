@@ -15,6 +15,16 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android**: Account and activity shows failed uploads as one notice with "Retry all" instead of one identical
+  notice per file, and does the same for Inbox items and shares that didn't make it in.
+- **Android**: The backup notification no longer stays up, frozen on its last numbers, after the backup finished
+  (it waited for video copies that only run while charging). While the backup waits for battery, Wi-Fi or a cooler
+  phone, it says so.
+- **Android, Desktop**: Initials of names that start with an emoji or a decorative letter no longer show a broken
+  character in Settings.
+
 ## [0.9.0] - 2026-12-30
 
 ### Added

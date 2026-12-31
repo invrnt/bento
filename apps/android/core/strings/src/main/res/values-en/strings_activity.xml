@@ -86,7 +86,10 @@
     <string name="activity_expand">Show details</string>
     <string name="activity_collapse">Hide details</string>
     <string name="activity_attention_title">Needs your attention</string>
-    <string name="activity_attention_upload_failed">A file couldn’t be uploaded</string>
+    <plurals name="activity_attention_uploads_failed_body">
+        <item quantity="one">We tried several times. You can try again now.</item>
+        <item quantity="other">We tried each one several times. You can try them all again now.</item>
+    </plurals>
     <string name="activity_attention_upload_failed_body">We tried several times. You can try again now.</string>
     <plurals name="activity_attention_backup_failed">
         <item quantity="one">%1$d photo from “%2$s” couldn’t be backed up</item>
@@ -96,8 +99,14 @@
     <string name="activity_attention_sync_error_body">Your changes are saved on this phone and will be sent when you try again.</string>
     <string name="activity_attention_kit_stale">The kit you saved no longer works: generate a new one.</string>
     <string name="activity_attention_new_device_body">If you don’t recognize it, remove it from your cloud.</string>
-    <string name="activity_attention_inbox_failed">Something from the Inbox couldn’t be imported</string>
-    <string name="activity_attention_inbox_failed_body">It’s still in Telegram; you can forward it again.</string>
+    <plurals name="activity_attention_inbox_failed">
+        <item quantity="one">%d thing from the Inbox couldn’t be imported</item>
+        <item quantity="other">%d things from the Inbox couldn’t be imported</item>
+    </plurals>
+    <plurals name="activity_attention_inbox_failed_body">
+        <item quantity="one">It’s still in Telegram; you can forward it again.</item>
+        <item quantity="other">They’re still in Telegram; you can forward them again.</item>
+    </plurals>
     <string name="activity_attention_worker_failed">Bento stopped backing up and syncing</string>
     <string name="activity_attention_worker_failed_body">Its background engine keeps stopping. Your photos are safe on this phone. Update Bento; if it keeps happening, send a diagnostic from Settings › Advanced.</string>
     <plurals name="activity_attention_clock_ahead">
@@ -139,7 +148,13 @@
     <string name="activity_import_unreadable">The other app no longer lets Bento read it. Share it again.</string>
     <string name="activity_import_interrupted">It was interrupted when Bento closed. Share it again.</string>
     <string name="activity_import_failed">It couldn’t be saved. Try again.</string>
+    <plurals name="activity_imports_failed_title">
+        <item quantity="one">%d file didn’t make it into Bento</item>
+        <item quantity="other">%d files didn’t make it into Bento</item>
+    </plurals>
+    <string name="activity_imports_failed_body">Share them again from the app they came from.</string>
     <string name="activity_action_dismiss">Dismiss</string>
+    <string name="activity_action_retry_all">Retry all</string>
     <string name="activity_empty_title">Nothing pending</string>
     <string name="activity_empty_body">Everything is in your cloud and up to date.</string>
 </resources>

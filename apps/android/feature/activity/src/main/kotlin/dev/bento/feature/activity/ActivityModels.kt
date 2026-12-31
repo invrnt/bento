@@ -95,13 +95,60 @@ sealed interface AttentionEntry {
         override val key = "backend:${item.id}"
     }
 
-    /** A share/upload that never made it in (core/data `ImportFailureLog`), reported with its file name. */
-    data class ImportFailed(val failure: ImportFailure) : AttentionEntry {
-        override val key = "import:${failure.name}:${failure.atMs}"
+    /**
+     * Every file whose upload ran out of attempts, as one notice: the engine reports one item per file, and a
+     * backlog of failures must not become a list to scroll. [jobIds] are what "Reintentar" retries.
+     */
+    data class UploadsFailed(val count: Int, val jobIds: List<String>) : AttentionEntry {
+        override val key = "uploads_failed"
+    }
+
+    /** Everything the Inbox could not import, as one notice (the engine reports one item per message). */
+    data class InboxFailed(val count: Int) : AttentionEntry {
+        override val key = "inbox_failed"
+    }
+
+    /** Shares/uploads that never made it in (core/data `ImportFailureLog`), as one notice; the newest first. */
+    data class ImportsFailed(val failures: List<ImportFailure>) : AttentionEntry {
+        override val key = "imports_failed"
     }
 }
 
 internal val AttentionEntry.isNews: Boolean get() = this is AttentionEntry.Backend && item.isNews
+
+/**
+ * The attention list as people read it: each kind the engine reports per file or per message becomes one entry, in
+ * the place of its first item, so many failures read as one notice with one action instead of a wall of
+ * identical rows. Everything else keeps one entry per item. Telegram waits are left out: they are the status line.
+ */
+internal fun attentionEntries(
+    items: List<AttentionDto>,
+    imports: List<ImportFailure>,
+    spaceNames: Map<String, String>
+): List<AttentionEntry> {
+    val shown = items.filter { it.kind != "flood_wait" }
+    val uploads = shown.filter { it.isFileUploadFailure }
+    val inbox = shown.count { it.kind == "inbox_failed" }
+    val entries = mutableListOf<AttentionEntry>()
+    shown.forEach { item ->
+        when {
+            item.isFileUploadFailure -> if (entries.none { it is AttentionEntry.UploadsFailed }) {
+                entries += AttentionEntry.UploadsFailed(uploads.size, uploads.mapNotNull { it.string("job_id") })
+            }
+
+            item.kind == "inbox_failed" -> if (entries.none { it is AttentionEntry.InboxFailed }) {
+                entries += AttentionEntry.InboxFailed(inbox)
+            }
+
+            else -> entries += AttentionEntry.Backend(item, AttentionActions.of(item), spaceNames[item.spaceId])
+        }
+    }
+    if (imports.isNotEmpty()) entries += AttentionEntry.ImportsFailed(imports.sortedByDescending { it.atMs })
+    return entries
+}
+
+/** One file's upload (`upload_failed` with a job), as opposed to a backup source's failures (it carries `label`). */
+private val AttentionDto.isFileUploadFailure: Boolean get() = kind == "upload_failed" && string("label") == null
 
 /** The single action of an attention item. */
 enum class AttentionAction {
@@ -188,10 +235,7 @@ data class ActivityOverview(
     val dismissSpaceFailed: Boolean = false
 ) {
     private val entries: List<AttentionEntry>
-        // A Telegram wait is the status line itself ("Telegram pidió esperar 4 min"), not something to act on.
-        get() = activity.attention.filter { it.kind != "flood_wait" }
-            .map { AttentionEntry.Backend(it, AttentionActions.of(it), spaceNames[it.spaceId]) } +
-            importFailures.sortedByDescending { it.atMs }.map { AttentionEntry.ImportFailed(it) }
+        get() = attentionEntries(activity.attention, importFailures, spaceNames)
 
     /** What needs the person: it marks the avatar and is counted in the status line. */
     val attention: List<AttentionEntry> get() = entries.filterNot { it.isNews }
