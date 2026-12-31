@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bento.data.upload.ImportFailure
 import dev.bento.data.upload.ImportFailureLog
 import dev.bento.designsystem.component.BentoAnnounce
 import dev.bento.designsystem.component.BentoButton
@@ -71,9 +72,10 @@ data class ActivityNavigation(
 /** What the sheet does locally (pause, retry, dismiss). */
 data class ActivityActions(
     val onPause: (Boolean) -> Unit = {},
-    val onRetry: (String) -> Unit = {},
+    /** Retries the jobs of a notice: one, or every failed upload at once. */
+    val onRetry: (List<String>) -> Unit = {},
     val onRetrySync: () -> Unit = {},
-    val onDismissImport: (dev.bento.data.upload.ImportFailure) -> Unit = {},
+    val onDismissImports: (List<ImportFailure>) -> Unit = {},
     val onDismissStall: () -> Unit = {},
     val onDismissSpace: (spaceId: String) -> Unit = {}
 )
@@ -112,7 +114,7 @@ internal fun actions(viewModel: ActivityViewModel) = ActivityActions(
     onPause = viewModel::setPaused,
     onRetry = viewModel::retry,
     onRetrySync = viewModel::retrySync,
-    onDismissImport = viewModel::dismiss,
+    onDismissImports = viewModel::dismiss,
     onDismissStall = viewModel::dismissStall,
     onDismissSpace = viewModel::dismissSpace
 )
@@ -429,31 +431,7 @@ private fun AttentionRow(
     busy: Boolean
 ) {
     val (title, body) = attentionText(entry)
-    val action: Pair<String, () -> Unit>? = when (entry) {
-        is AttentionEntry.ImportFailed -> stringResource(StringsR.string.activity_action_dismiss) to
-            { actions.onDismissImport(entry.failure) }
-
-        is AttentionEntry.Backend -> when (entry.action) {
-            AttentionAction.Retry -> stringResource(StringsR.string.common_action_retry) to
-                { entry.item.string("job_id")?.let(actions.onRetry) ?: Unit }
-
-            AttentionAction.RetrySync -> stringResource(StringsR.string.common_action_retry) to actions.onRetrySync
-
-            AttentionAction.Reconnect -> stringResource(StringsR.string.common_action_reconnect) to
-                navigation.onReconnect
-
-            AttentionAction.SaveKit -> stringResource(StringsR.string.activity_action_save_kit) to navigation.onRecovery
-
-            AttentionAction.ReviewDevice -> stringResource(StringsR.string.common_action_review) to {
-                entry.item.string("device_id")?.let(navigation.onDeviceReview) ?: Unit
-            }
-
-            AttentionAction.ReviewRemoved -> stringResource(StringsR.string.common_action_review) to
-                navigation.onDeviceRemoved
-
-            else -> spaceButton(entry, actions, navigation)
-        }
-    }
+    val action = attentionButton(entry, actions, navigation)
     val c = BentoTheme.colors
     Row(
         Modifier.fillMaxWidth().clip(BentoShapes.lg).background(c.raised).padding(14.dp),
@@ -478,6 +456,53 @@ private fun AttentionRow(
     }
 }
 
+/** The one button of a notice (its label and what it does), or null when there is nothing to do. */
+@Composable
+private fun attentionButton(
+    entry: AttentionEntry,
+    actions: ActivityActions,
+    navigation: ActivityNavigation
+): Pair<String, () -> Unit>? = when (entry) {
+    is AttentionEntry.UploadsFailed -> entry.jobIds.takeIf { it.isNotEmpty() }?.let { jobIds ->
+        stringResource(
+            if (jobIds.size == 1) StringsR.string.common_action_retry else StringsR.string.activity_action_retry_all
+        ) to { actions.onRetry(jobIds) }
+    }
+
+    is AttentionEntry.InboxFailed -> null
+
+    is AttentionEntry.ImportsFailed -> stringResource(StringsR.string.activity_action_dismiss) to
+        { actions.onDismissImports(entry.failures) }
+
+    is AttentionEntry.Backend -> backendButton(entry, actions, navigation)
+}
+
+@Composable
+private fun backendButton(
+    entry: AttentionEntry.Backend,
+    actions: ActivityActions,
+    navigation: ActivityNavigation
+): Pair<String, () -> Unit>? = when (entry.action) {
+    AttentionAction.Retry -> stringResource(StringsR.string.common_action_retry) to
+        { entry.item.string("job_id")?.let { actions.onRetry(listOf(it)) } ?: Unit }
+
+    AttentionAction.RetrySync -> stringResource(StringsR.string.common_action_retry) to actions.onRetrySync
+
+    AttentionAction.Reconnect -> stringResource(StringsR.string.common_action_reconnect) to
+        navigation.onReconnect
+
+    AttentionAction.SaveKit -> stringResource(StringsR.string.activity_action_save_kit) to navigation.onRecovery
+
+    AttentionAction.ReviewDevice -> stringResource(StringsR.string.common_action_review) to {
+        entry.item.string("device_id")?.let(navigation.onDeviceReview) ?: Unit
+    }
+
+    AttentionAction.ReviewRemoved -> stringResource(StringsR.string.common_action_review) to
+        navigation.onDeviceRemoved
+
+    else -> spaceButton(entry, actions, navigation)
+}
+
 /** The warning colour is for what needs the person; news do not. */
 @Composable
 private fun AttentionMark(entry: AttentionEntry) {
@@ -493,31 +518,25 @@ private fun AttentionMark(entry: AttentionEntry) {
 @Suppress("CyclomaticComplexMethod")
 @Composable
 internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when (entry) {
-    is AttentionEntry.ImportFailed -> stringResource(
-        StringsR.string.activity_import_failed_title,
-        entry.failure.name
-    ) to
-        stringResource(
-            when (entry.failure.reason) {
-                ImportFailureLog.REASON_UNREADABLE -> StringsR.string.activity_import_unreadable
-                ImportFailureLog.REASON_INTERRUPTED -> StringsR.string.activity_import_interrupted
-                else -> StringsR.string.activity_import_failed
-            }
-        )
+    is AttentionEntry.UploadsFailed ->
+        pluralStringResource(StringsR.plurals.activity_notif_failed_title, entry.count, entry.count) to
+            pluralStringResource(StringsR.plurals.activity_attention_uploads_failed_body, entry.count)
+
+    is AttentionEntry.InboxFailed ->
+        pluralStringResource(StringsR.plurals.activity_attention_inbox_failed, entry.count, entry.count) to
+            pluralStringResource(StringsR.plurals.activity_attention_inbox_failed_body, entry.count)
+
+    is AttentionEntry.ImportsFailed -> importsText(entry.failures)
 
     is AttentionEntry.Backend -> {
         val item = entry.item
         when (item.kind) {
+            // Only a backup source's failures stay a notice of their own (see attentionEntries).
             "upload_failed" -> {
-                val count = item.int("count")
-                val label = item.string("label")
-                if (label != null && count != null) {
-                    pluralStringResource(StringsR.plurals.activity_attention_backup_failed, count, count, label) to
-                        stringResource(StringsR.string.activity_attention_upload_failed_body)
-                } else {
-                    stringResource(StringsR.string.activity_attention_upload_failed) to
-                        stringResource(StringsR.string.activity_attention_upload_failed_body)
-                }
+                val count = item.int("count") ?: 1
+                val label = item.string("label").orEmpty()
+                pluralStringResource(StringsR.plurals.activity_attention_backup_failed, count, count, label) to
+                    stringResource(StringsR.string.activity_attention_upload_failed_body)
             }
 
             "sync_error" -> if (entry.action == AttentionAction.Reconnect) {
@@ -544,9 +563,6 @@ internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when 
             "device_removed" -> stringResource(StringsR.string.activity_notif_removed_title) to
                 stringResource(StringsR.string.activity_notif_removed_text)
 
-            "inbox_failed" -> stringResource(StringsR.string.activity_attention_inbox_failed) to
-                stringResource(StringsR.string.activity_attention_inbox_failed_body)
-
             "worker_failed" -> stringResource(StringsR.string.activity_attention_worker_failed) to
                 stringResource(StringsR.string.activity_attention_worker_failed_body)
 
@@ -569,6 +585,22 @@ internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when 
                 ?: (stringResource(StringsR.string.bento_attention_title) to null)
         }
     }
+}
+
+/** One import names the file and says why; several are counted, with what to do about all of them. */
+@Composable
+private fun importsText(failures: List<ImportFailure>): Pair<String, String> {
+    val only = failures.singleOrNull()
+        ?: return pluralStringResource(StringsR.plurals.activity_imports_failed_title, failures.size, failures.size) to
+            stringResource(StringsR.string.activity_imports_failed_body)
+    return stringResource(StringsR.string.activity_import_failed_title, only.name) to
+        stringResource(
+            when (only.reason) {
+                ImportFailureLog.REASON_UNREADABLE -> StringsR.string.activity_import_unreadable
+                ImportFailureLog.REASON_INTERRUPTED -> StringsR.string.activity_import_interrupted
+                else -> StringsR.string.activity_import_failed
+            }
+        )
 }
 
 /**

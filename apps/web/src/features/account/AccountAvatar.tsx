@@ -45,8 +45,18 @@ export function AccountAvatar({ className, name, revision, size = "md" }: Accoun
   );
 }
 
+const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/**
+ * The first character of the first and last words, upper-cased. A character is what a person sees as one (a grapheme),
+ * so accents, letters outside the Basic Multilingual Plane and emoji with skin tones or joiners stay whole.
+ */
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  const letters = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts.slice(0, 1);
-  return letters.map((part) => Array.from(part)[0]?.toLocaleUpperCase() ?? "").join("") || "·";
+  const words = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts.slice(0, 1);
+  return words.map((word) => firstCharacter(word).toLocaleUpperCase()).join("") || "·";
+}
+
+function firstCharacter(word: string): string {
+  return characters.segment(word)[Symbol.iterator]().next().value?.segment ?? "";
 }

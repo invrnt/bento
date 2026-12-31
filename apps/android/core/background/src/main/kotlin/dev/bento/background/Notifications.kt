@@ -68,9 +68,17 @@ object BentoNotifications {
             PackageManager.PERMISSION_GRANTED &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    /** Ongoing progress notification; [progress] null shows "Preparando…" (indeterminate). */
-    fun transfer(context: Context, progress: EngineEvent.TransferProgress?, etaSeconds: Long? = null): Notification {
-        val content = NotificationContent.transfer(context, progress, etaSeconds)
+    /**
+     * Ongoing progress notification; [progress] null shows "Preparando…" (indeterminate), [waitingFor] why it does not
+     * move (see [NotificationContent.transfer]).
+     */
+    fun transfer(
+        context: Context,
+        progress: EngineEvent.TransferProgress?,
+        etaSeconds: Long? = null,
+        waitingFor: String? = null
+    ): Notification {
+        val content = NotificationContent.transfer(context, progress, etaSeconds, waitingFor)
         val paused = progress?.paused == true
         val builder = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
             .setSmallIcon(DesignR.drawable.ic_stat_bento)
@@ -184,16 +192,41 @@ object BentoNotifications {
     private const val PROGRESS_MAX = 1000
 }
 
-/** Renders [NotificationDecision]s; collects the engine's Notifier events for the app's lifetime. */
+/**
+ * Renders [NotificationDecision]s; collects the engine's Notifier events for the app's lifetime. As the running
+ * transfer's [TransferNotice], it also says when that transfer waits, and forgets it once it ends.
+ */
 class NotificationDriver(
     private val context: Context,
     private val policy: NotificationPolicy = NotificationPolicy(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val eta: EtaEstimator = EtaEstimator()
-) {
+) : TransferNotice {
     @Volatile
     var lastProgress: EngineEvent.TransferProgress? = null
         private set
+
+    /** Why the running transfer cannot move (`battery`, `wifi`…), until it moves again or ends. */
+    @Volatile
+    private var waitingFor: String? = null
+
+    override fun waiting(reason: String) {
+        if (waitingFor == reason) return
+        waitingFor = reason
+        postTransfer(lastProgress)
+    }
+
+    override fun moving() {
+        if (waitingFor == null) return
+        waitingFor = null
+        postTransfer(lastProgress)
+    }
+
+    override fun ended() {
+        waitingFor = null
+        lastProgress = null
+        eta.reset()
+    }
 
     @android.annotation.SuppressLint("MissingPermission")
     fun handle(event: EngineEvent) {
@@ -221,12 +254,7 @@ class NotificationDriver(
             NotificationDecision.Ignore -> Unit
 
             // The ongoing notification belongs to the running transfer (UIDT / FGS); never one per file.
-            is NotificationDecision.Progress -> if (TransferState.active) {
-                manager.notify(
-                    BentoNotifications.ID_TRANSFER,
-                    BentoNotifications.transfer(context, decision.event, etaFor(decision.event))
-                )
-            }
+            is NotificationDecision.Progress -> postTransfer(decision.event)
 
             // A completion summary only after an initial backup, i.e. one run as a user-initiated transfer.
             is NotificationDecision.Finished -> if (decision.summaryCount > 0 && TransferState.active) {
@@ -250,6 +278,25 @@ class NotificationDriver(
             is NotificationDecision.DeviceAdded -> manager.notify(
                 BentoNotifications.deviceId(decision.deviceId),
                 BentoNotifications.deviceAdded(context, decision.deviceId, decision.name)
+            )
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun postTransfer(progress: EngineEvent.TransferProgress?) {
+        if (!BentoNotifications.canPost(context)) return
+        val waiting = waitingFor
+        TransferState.whileActive {
+            NotificationManagerCompat.from(context).notify(
+                BentoNotifications.ID_TRANSFER,
+                BentoNotifications.transfer(
+                    context,
+                    progress,
+                    progress?.takeIf {
+                        waiting == null
+                    }?.let(::etaFor),
+                    waiting
+                )
             )
         }
     }

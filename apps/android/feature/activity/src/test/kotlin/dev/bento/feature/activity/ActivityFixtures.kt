@@ -63,7 +63,29 @@ object ActivityFixtures {
 
     const val IDLE = """{"summary":"up_to_date"}"""
 
+    private fun failedUpload(job: String) =
+        """{"id":"upload_failed:$job","kind":"upload_failed","title_key":"activity.attention.upload_failed",""" +
+            """"params":{"job_id":"$job","asset_id":"a_$job"},"action":"retry"}"""
+
+    private fun failedInbox(message: Int) =
+        """{"id":"inbox_failed:$message","kind":"inbox_failed","title_key":"activity.attention.inbox_failed",""" +
+            """"params":{"message_id":$message},"action":"none"}"""
+
+    /** What a long backup leaves behind: a failure per file and per Inbox message, between other notices. */
+    val FAILURES = notices(
+        "attention",
+        failedUpload("j1"),
+        """{"id":"recovery_kit","kind":"recovery_kit","params":{},"action":"save_recovery_kit"}""",
+        failedUpload("j2"),
+        failedInbox(11),
+        """{"id":"backup_failed:camera","kind":"upload_failed","title_key":"activity.attention.upload_failed",""" +
+            """"params":{"job_id":"scan1","source_id":"camera","label":"Cámara","count":3},"action":"retry"}""",
+        failedUpload("j3"),
+        failedInbox(12)
+    )
+
     val failure = ImportFailure("Factura.pdf", ImportFailureLog.REASON_UNREADABLE, 1)
+    val laterFailure = ImportFailure("Paseo.mp4", ImportFailureLog.REASON_INTERRUPTED, 2)
 
     fun overview(
         json: String = IDLE,

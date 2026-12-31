@@ -7,6 +7,7 @@ import type { VaultStatus } from "../api/vault";
 import { getVault } from "../api/vault";
 import { StatusDot } from "../components/Badge";
 import { StatusIndicator, statusToneMap } from "../components/StatusIndicator";
+import { initials } from "../features/account/AccountAvatar";
 import type { ActivityStatus } from "../features/activity/activityModel";
 import { appRoutes, describeActivity } from "../features/activity/activityModel";
 import type { ActivityStore } from "../features/activity/activityStore";
@@ -140,16 +141,6 @@ function Avatar({ account, src }: { account: TelegramAccount | null; src: string
       {initials(account.display_name)}
     </span>
   );
-}
-
-function initials(name: string): string {
-  const letters = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => Array.from(part)[0] ?? "")
-    .join("");
-  return letters.toLocaleUpperCase() || "·";
 }
 
 export type SidebarStatusApi = {

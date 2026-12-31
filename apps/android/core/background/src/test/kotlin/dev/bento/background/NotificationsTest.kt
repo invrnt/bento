@@ -94,6 +94,52 @@ class NotificationsTest {
     }
 
     @Test
+    fun aTransferThatWaitsSaysWhyInsteadOfFreezingOnItsLastNumbers() {
+        val progress =
+            EngineEvent.TransferProgress(EngineEvent.TransferKind.BACKUP, 8, 10, 19_900_000, 25_400_000, false)
+        val n = BentoNotifications.transfer(context, progress, etaSeconds = 60, waitingFor = "battery")
+        assertEquals("Respaldando fotos", n.title())
+        assertEquals("Respaldo en pausa por batería", n.text())
+        assertNull(n.extras.getCharSequence(NotificationCompat.EXTRA_SUB_TEXT))
+        assertEquals(listOf("Pausar"), n.actionTitles())
+        assertEquals("En pausa", BentoNotifications.transfer(context, progress, waitingFor = "something_new").text())
+    }
+
+    @Test
+    fun theTransferNotificationFollowsTheRunningTransferOnly() {
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        var now = 0L
+        val driver = NotificationDriver(context, NotificationPolicy { now }, clock = { now })
+        val progress =
+            EngineEvent.TransferProgress(EngineEvent.TransferKind.BACKUP, 8, 10, 19_900_000, 25_400_000, false)
+        fun shown() = manager.activeNotifications.singleOrNull { it.id == BentoNotifications.ID_TRANSFER }?.notification
+
+        driver.handle(progress)
+        assertNull("no transfer runs", shown())
+
+        TransferState.begin()
+        try {
+            now += NotificationPolicy.PROGRESS_INTERVAL_MS
+            driver.handle(progress)
+            assertEquals("8 de 10 archivos", shown()?.text())
+            driver.waiting("battery")
+            assertEquals("Respaldo en pausa por batería", shown()?.text())
+            driver.moving()
+            assertEquals("8 de 10 archivos", shown()?.text())
+        } finally {
+            TransferState.end()
+            driver.ended()
+        }
+        assertNull("the next transfer does not start on these numbers", driver.lastProgress)
+        manager.cancel(BentoNotifications.ID_TRANSFER) // the system takes it down with the job
+        now += NotificationPolicy.PROGRESS_INTERVAL_MS
+        driver.handle(progress.copy(done = 9))
+        driver.waiting("battery")
+        assertNull("a late sample never brings it back", shown())
+    }
+
+    @Test
     fun preparingWhenNothingIsKnownYet() {
         val n = BentoNotifications.transfer(context, null)
         assertEquals("Preparando…", n.text())

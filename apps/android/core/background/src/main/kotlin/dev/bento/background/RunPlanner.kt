@@ -53,6 +53,8 @@ object RunPlanner {
 
         result.stoppedReason == WorkerRunResult.StopReason.DEADLINE -> TransferStep.Continue
 
+        onlyWaitsForACharger(result) -> TransferStep.Drained
+
         stalledMs >= TRANSFER_MAX_STALL_MS -> TransferStep.Reschedule
 
         result.stoppedReason == WorkerRunResult.StopReason.IDLE -> TransferStep.Wait(
@@ -60,10 +62,24 @@ object RunPlanner {
                 ?: TRANSFER_RETRY_MS
         )
 
-        result.stoppedReason == WorkerRunResult.StopReason.CONDITIONS -> TransferStep.Wait(TRANSFER_CONDITIONS_MS)
+        result.stoppedReason == WorkerRunResult.StopReason.CONDITIONS ->
+            TransferStep.Wait(TRANSFER_CONDITIONS_MS, reason = result.waiting.maxByOrNull { it.value }?.key)
 
         else -> TransferStep.Wait(TRANSFER_RETRY_MS)
     }
+
+    /**
+     * Everything left waits for a charger: playback copies and charging-only indexing, which have charging-constrained
+     * workers of their own ([BackgroundScheduler.enqueueTranscode] runs when the transfer drains). A transfer cannot
+     * plug the phone in; holding on would keep its notification up, frozen on the last numbers, long after the
+     * backup finished.
+     */
+    private fun onlyWaitsForACharger(result: WorkerRunResult): Boolean =
+        result.stoppedReason == WorkerRunResult.StopReason.CONDITIONS &&
+            result.waiting.keys == setOf(WAIT_CHARGING) &&
+            result.waiting.getValue(WAIT_CHARGING) >= result.remaining
+
+    private const val WAIT_CHARGING = "charging"
 }
 
 /** The next move of a user-initiated transfer (see [RunPlanner.transferStep]). */
@@ -71,8 +87,11 @@ sealed interface TransferStep {
     /** Sliced by the deadline with work left: run the next slice now. */
     data object Continue : TransferStep
 
-    /** Nothing runnable right now but work remains: wait inside the job, then run again. */
-    data class Wait(val delayMs: Long) : TransferStep
+    /**
+     * Nothing runnable right now but work remains: wait inside the job, then run again. [reason] is what holds most of
+     * it back (`battery`, `wifi`…) when the device conditions do; null while it only waits for a retry.
+     */
+    data class Wait(val delayMs: Long, val reason: String? = null) : TransferStep
 
     /** The backlog is empty. */
     data object Drained : TransferStep
