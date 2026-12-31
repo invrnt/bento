@@ -3,7 +3,11 @@ package dev.bento.designsystem
 import dev.bento.designsystem.format.initialsOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+/** Robolectric for `android.icu` (ICU4J), which the phone's initials use. */
+@RunWith(RobolectricTestRunner::class)
 class InitialsTest {
     @Test
     fun takesTheFirstLetterOfTheFirstTwoWords() {

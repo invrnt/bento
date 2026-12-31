@@ -100,7 +100,7 @@
     <string name="activity_attention_kit_stale">The kit you saved no longer works: generate a new one.</string>
     <string name="activity_attention_new_device_body">If you don’t recognize it, remove it from your cloud.</string>
     <plurals name="activity_attention_inbox_failed">
-        <item quantity="one">Something from the Inbox couldn’t be imported</item>
+        <item quantity="one">%d thing from the Inbox couldn’t be imported</item>
         <item quantity="other">%d things from the Inbox couldn’t be imported</item>
     </plurals>
     <plurals name="activity_attention_inbox_failed_body">

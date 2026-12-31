@@ -111,7 +111,7 @@
     <string name="activity_attention_kit_stale">El kit que guardaste ya no sirve: genera uno nuevo.</string>
     <string name="activity_attention_new_device_body">Si no lo reconoces, quítalo de tu nube.</string>
     <plurals name="activity_attention_inbox_failed">
-        <item quantity="one">Algo de la Bandeja no se pudo importar</item>
+        <item quantity="one">%d cosa de la Bandeja no se pudo importar</item>
         <item quantity="many">%d de cosas de la Bandeja no se pudieron importar</item>
         <item quantity="other">%d cosas de la Bandeja no se pudieron importar</item>
     </plurals>
