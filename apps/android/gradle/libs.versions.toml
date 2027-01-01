@@ -18,7 +18,7 @@ minSdk = "29"
 ksp = "2.3.16"
 hilt = "2.61"
 roborazzi = "1.84.0"
-ktlint-gradle = "14.2.0"
+ktlint-gradle = "15.0.1"
 ktlint-cli = "1.8.0"
 detekt = "2.0.0-alpha.8"
 # Lint API for the design-system rules: AGP version + 23.
