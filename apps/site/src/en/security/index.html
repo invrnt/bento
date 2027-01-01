@@ -67,6 +67,7 @@
           <li><a href="#encryption">What is encrypted</a></li>
           <li><a href="#telegram">What Telegram sees</a></li>
           <li><a href="#unencrypted">What you choose to send unencrypted</a></li>
+          <li><a href="#public-links">Public links</a></li>
           <li><a href="#relay">What the relay sees</a></li>
           <li><a href="#pairing">Pairing devices</a></li>
           <li><a href="#recovery-kit">Recovery kit</a></li>
@@ -132,6 +133,16 @@
         <dt>Pairing without the relay</dt>
         <dd>If the relay is not available, the new device posts a request in “Bento · Sync” with its name, system and public key, and deletes it when done. Your cloud’s keys never travel unencrypted.</dd>
       </dl>
+
+      <h2 id="public-links">Public links</h2>
+      <p>A public link lets anyone who has it see a photo, even without Bento or Telegram.</p>
+      <ul>
+        <li><strong>It is encrypted on your device.</strong> Bento encrypts the photo with a fresh key (AES-256-GCM) and uploads only the encrypted result to this site. The key is in the link, after the “#” sign, a part that browsers never send to any server. Whoever opens the link decrypts the photo in their browser.</li>
+        <li><strong>The server cannot see it.</strong> It keeps the encrypted photo, its size and when it expires. It never receives the key, the file name or anything else from your cloud.</li>
+        <li><strong>Anyone with the link can see it</strong> and keep a copy. Share it only with the people you want.</li>
+        <li><strong>It expires on its own</strong> after 7 days, or sooner if you choose. You can delete it from Bento at any time; after that nobody can open it.</li>
+        <li><strong>To stop abuse</strong> there is a daily limit per IP address, counted with a hash that changes every day and is deleted two days later. Anyone who opens a photo can report it; after several reports it stops showing while we review it.</li>
+      </ul>
 
       <h2 id="relay">What the pairing relay sees</h2>
       <p>So two devices can find each other while pairing, Bento uses a relay: a small service on Cloudflare that forwards messages between them for a few minutes.</p>

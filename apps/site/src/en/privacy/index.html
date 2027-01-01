@@ -57,7 +57,7 @@
     <header class="page-header narrow">
       <span class="eyebrow">Privacy</span>
       <h1 class="page-title">Privacy policy</h1>
-      <p class="updated">Last updated: December 28, 2026</p>
+      <p class="updated">Last updated: January 1, 2027</p>
     </header>
 
     <div class="prose">
@@ -100,6 +100,7 @@
             <tr><td>Pairing relay (operated on Cloudflare Workers)</td><td>While you pair a device and, for “Sign in with my phone”, up to 30 days</td><td>Both devices’ IP addresses (used to route the connection and rate-limit abuse via a hashed fingerprint, never stored in logs), the first 4 characters of the code, timestamps, and the count and size of encrypted frames. Each room lasts at most 10 minutes. For “Sign in with my phone”, also, for each device: a random identifier, the hash of its mailbox key and, on Android, its notification address (a Firebase Cloud Messaging token or a UnifiedPush endpoint), filed under a fragment of the hash of your Telegram number that many numbers share; and new devices’ requests, encrypted with your full number.</td></tr>
             <tr><td>Google Firebase Cloud Messaging</td><td>When a new device asks to sign in with your number, on Android phones that use Google services</td><td>The phone’s notification token and a content-free wake-up (no names, numbers or request), under Google’s privacy policy.</td></tr>
             <tr><td>Usage statistics (bentocloud.app, on Cloudflare)</td><td>Once a day while they are on</td><td>What <a href="#telemetry">Usage statistics</a> describes. Like any connection, also your IP address, which we don’t store.</td></tr>
+            <tr><td>Public links (bentocloud.app, on Cloudflare)</td><td>Only when you create, delete or open a public photo link</td><td>What <a href="#public-links">Public links</a> describes: the encrypted photo, never its key or name. Like any connection, also your IP address, which is only kept as a daily fingerprint for the usage limit.</td></tr>
             <tr><td>GitHub</td><td>When checking for or downloading updates and installers</td><td>Your IP address and the version requested, under GitHub’s privacy statement.</td></tr>
             <tr><td>Smart search model (optional)</td><td>Only if you turn on search by meaning, once per model version</td><td>Bento downloads the model from Hugging Face (huggingface.co) or, if it is unavailable, from GitHub (github.com). That service receives your IP address and the version requested, under its own policy. The download carries no cookies or identifiers of yours, and no data about your files is sent: the model runs on your device.</td></tr>
           </tbody>
@@ -116,6 +117,14 @@
         <li><strong>How to see and delete it:</strong> the app shows the latest summaries exactly as sent. “Delete my sent data” removes everything tied to your pseudonyms from the server, and “New pseudonym” starts over.</li>
       </ul>
       <p>The full list, field by field, is in the <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/telemetry.md">usage statistics guide</a>, and the code that sends and receives them is public.</p>
+
+      <h3 id="public-links">Public links</h3>
+      <p>If you create a public link to show a photo to someone who does not use Bento, your device encrypts it with a fresh key and uploads only the encrypted result to <span class="mono">bentocloud.app</span>. The key is in the link, after “#”, and browsers never send it to the server, so we cannot see the photo, its name or anything else in your cloud.</p>
+      <ul>
+        <li><strong>What we keep:</strong> the encrypted photo, its size, when it was created and when it expires, and a fingerprint of the deletion code that only your device holds. To limit abuse, a fingerprint of your IP address and the day (HMAC with a secret key, never the address) with how many links and bytes you uploaded that day.</li>
+        <li><strong>Reports:</strong> anyone who opens a link can report it. We keep the reason, the date and a fingerprint of their IP address, so each person counts once. After several reports the photo stops showing until we review it.</li>
+        <li><strong>Who sees it:</strong> anyone who has the link. You can delete it from Bento at any time.</li>
+      </ul>
 
       <h2 id="website">6. This website</h2>
       <p>This site is hosted on Cloudflare Pages. It uses no cookies, analytics, trackers, or third-party assets. Cloudflare processes the IP address and technical headers of each request to serve the pages and protect the site from abuse. The device pairing page reads the code exclusively inside your browser from the URL fragment after “#”, which is never sent to any server.</p>
@@ -144,6 +153,7 @@
       <h2 id="retention">9. Retention</h2>
       <ul>
         <li><strong>Pairing relay:</strong> each room’s state is automatically deleted after at most 10 minutes. Invocation logs and traces are disabled; the relay only emits structured technical events containing no IP addresses or content (event name, room age, frame counts, and error codes), retained for Cloudflare Workers’ standard observability retention window (currently up to 3 days on the Free plan or up to 7 days on Paid plans), with no separate copies stored outside Cloudflare. Each device’s “Sign in with my phone” data is deleted 30 days after its last renewal, or sooner if its notification address stops working; new devices’ requests after 10 minutes.</li>
+        <li><strong>Public links:</strong> the encrypted photo and its data, until it expires (7 days at most) or you delete it; they are removed within the following hours. The daily-limit fingerprints, two days. Reports, until the link is deleted.</li>
         <li><strong>Usage statistics:</strong> 25 months from receipt, or until you use “Delete my sent data”.</li>
         <li><strong>Bento Cloud waitlist:</strong> until you ask to leave it or, at most, 24 months after you join. If we decide not to launch Bento Cloud, we delete it.</li>
         <li><strong>Website:</strong> network-level technical logs handled by Cloudflare are retained under Cloudflare’s retention policy.</li>

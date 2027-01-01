@@ -6912,3 +6912,372 @@ a.checksums {
     box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.04);
   }
 }
+
+/* Public photo link (/s/<id>#<key>): the photo sits in a lacquer tray, like a dish in the box. */
+
+.share-shell {
+  display: grid;
+  gap: 16px;
+  max-width: 1040px;
+  margin: 32px auto 0;
+}
+
+@media (min-width: 768px) {
+  .share-shell {
+    margin-top: 40px;
+  }
+}
+
+.share-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.share-file {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.share-name {
+  font-size: clamp(1.375rem, 3.2vw, 1.875rem);
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+}
+
+.share-meta {
+  margin-top: 6px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.share-actions {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 10px;
+}
+
+.share-actions .button {
+  flex: 1 1 0;
+}
+
+@media (min-width: 640px) {
+  .share-actions {
+    flex: 0 0 auto;
+  }
+
+  .share-actions .button {
+    flex: 0 0 auto;
+  }
+}
+
+.share-status {
+  min-height: 0;
+  color: var(--success-ink);
+  font-size: 0.875rem;
+}
+
+.share-status:empty {
+  display: none;
+}
+
+.share-stage {
+  --ink: oklch(0.97 0.004 80);
+  --ink-muted: oklch(0.8 0.01 80);
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: min(62vh, 560px);
+  padding: 10px;
+  border-radius: var(--radius-3xl);
+  background: radial-gradient(ellipse 80% 60% at 50% -10%, oklch(1 0 0 / 0.08), transparent 60%), var(--lacquer);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.12),
+    var(--shadow-xl);
+  color: var(--ink);
+  isolation: isolate;
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .share-stage {
+    padding: 20px;
+    border-radius: 36px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .share-stage {
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 0.12),
+      inset 0 0 0 1px oklch(1 0 0 / 0.06),
+      var(--shadow-xl);
+  }
+}
+
+/* Once the photo is in, the tray hugs it. */
+[data-share-state="ready"] .share-stage {
+  min-height: 0;
+}
+
+/* The washi grid of the home page's lacquer sections, faded towards the bottom. */
+.share-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(oklch(1 0 0 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(1 0 0 / 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent 75%);
+  mask-image: linear-gradient(180deg, #000, transparent 75%);
+}
+
+/* No photo: a centred message over an empty compartment of the box. */
+[data-share-state="problem"] {
+  max-width: 640px;
+  margin-top: 56px;
+}
+
+[data-share-state="problem"] .share-head {
+  justify-content: center;
+  text-align: center;
+}
+
+[data-share-state="problem"] .share-stage {
+  order: -1;
+  justify-self: center;
+  width: 112px;
+  min-height: 112px;
+  padding: 0;
+  border-radius: var(--radius-3xl);
+  background: var(--sunken);
+  box-shadow:
+    inset 0 2px 6px oklch(0.25 0.02 70 / 0.12),
+    0 1px 0 oklch(1 0 0 / 0.6);
+}
+
+[data-share-state="problem"] .share-stage::before {
+  display: none;
+}
+
+[data-share-state="problem"] .share-promo {
+  margin-top: 16px;
+}
+
+.share-frame {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.share-photo {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: min(78vh, 920px);
+  border-radius: 14px;
+  box-shadow:
+    0 1px 0 oklch(1 0 0 / 0.08),
+    0 18px 48px -16px oklch(0 0 0 / 0.6);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .share-photo {
+    animation: share-photo-in 420ms var(--ease-out) both;
+  }
+
+  .share-spinner {
+    animation: share-spin 900ms linear infinite;
+  }
+}
+
+@keyframes share-photo-in {
+  from {
+    opacity: 0;
+    scale: 0.985;
+  }
+}
+
+@keyframes share-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.share-loading {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+  text-align: center;
+}
+
+.share-spinner {
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid oklch(1 0 0 / 0.16);
+  border-top-color: oklch(1 0 0 / 0.85);
+  border-radius: 50%;
+}
+
+.share-unsupported {
+  max-width: 28rem;
+  padding: 24px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.share-problem-icon {
+  width: 40px;
+  height: 40px;
+  color: var(--ink-subtle);
+  stroke-width: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-share-state="problem"] .share-stage {
+    box-shadow:
+      inset 0 2px 6px oklch(0 0 0 / 0.4),
+      0 1px 0 oklch(1 0 0 / 0.05);
+  }
+}
+
+.share-note {
+  margin-top: 0;
+  font-size: 0.9375rem;
+}
+
+[data-share-state="problem"] .share-note {
+  display: none;
+}
+
+.share-promo {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 14px 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.share-promo .mark {
+  width: 40px;
+  height: 40px;
+}
+
+.share-promo h2 {
+  font-size: 1.0625rem;
+  letter-spacing: -0.01em;
+}
+
+.share-promo p {
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+}
+
+.share-promo .button {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 639px) {
+  .share-promo {
+    align-items: start;
+  }
+}
+
+@media (min-width: 768px) {
+  .share-photo {
+    border-radius: 18px;
+  }
+}
+
+@media (min-width: 640px) {
+  .share-promo {
+    grid-template-columns: auto 1fr auto;
+    padding: 20px 24px;
+  }
+
+  .share-promo .button {
+    grid-column: auto;
+  }
+}
+
+.share-report {
+  justify-self: start;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.share-report summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.share-report summary::-webkit-details-marker {
+  display: none;
+}
+
+.share-report summary:hover {
+  color: var(--ink);
+}
+
+.share-report summary .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.share-report[open] {
+  justify-self: stretch;
+  padding: 4px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.share-report > p {
+  max-width: 40rem;
+}
+
+.share-report fieldset {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.share-reason {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 2.5rem;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.share-reason input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.share-report .share-status {
+  margin-top: 10px;
+}

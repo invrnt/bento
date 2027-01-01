@@ -22,6 +22,22 @@
       "database_name": "bento-telemetry",
       "database_id": "0102552e-a7e1-43c3-bd3a-29ede42e3157",
       "migrations_dir": "migrations-telemetry"
+    },
+    // Public photo links (functions/api/share/, migrations-share/). Created with:
+    //   npx --yes wrangler@4.151.3 d1 create bento-share
+    {
+      "binding": "SHARE_DB",
+      "database_name": "bento-share",
+      "database_id": "26d121bb-3fd0-401e-b01c-e5eed1487c9e",
+      "migrations_dir": "migrations-share"
+    }
+  ],
+  // The encrypted photos behind public links (server/share.js). Created with:
+  //   npx --yes wrangler@4.151.3 r2 bucket create bento-share
+  "r2_buckets": [
+    {
+      "binding": "SHARE_BUCKET",
+      "bucket_name": "bento-share"
     }
   ]
 }
