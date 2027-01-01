@@ -5,13 +5,7 @@ import { apiClient } from "./client";
 // shapes; they stay hand-written until the backend declares one.
 
 export type ActivitySummary =
-  | "up_to_date"
-  | "uploading"
-  | "downloading"
-  | "syncing"
-  | "paused"
-  | "offline"
-  | "attention";
+  "up_to_date" | "uploading" | "downloading" | "syncing" | "paused" | "offline" | "attention";
 
 export type TransferStats = {
   active: number;

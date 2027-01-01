@@ -40,14 +40,7 @@ export type SpaceInvite = Narrow<
 >;
 
 export type SpaceJoinState =
-  | "waiting_approval"
-  | "joining"
-  | "bootstrapping"
-  | "completed"
-  | "rejected"
-  | "expired"
-  | "cancelled"
-  | "failed";
+  "waiting_approval" | "joining" | "bootstrapping" | "completed" | "rejected" | "expired" | "cancelled" | "failed";
 export type SpaceJoin = Narrow<Api.SpaceJoinResponse, { state: SpaceJoinState }>;
 export type SpaceJoinPreview = Narrow<
   Api.SpaceJoinPreviewResponse,

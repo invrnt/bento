@@ -6,14 +6,7 @@ import type * as Api from "./generated/schema";
 // `docs/api/smart-search-contract.md` (Stage 23) is the source of truth for these shapes.
 
 export type SmartSearchState =
-  | "off"
-  | "downloading"
-  | "paused"
-  | "verifying"
-  | "starting"
-  | "indexing"
-  | "ready"
-  | "error";
+  "off" | "downloading" | "paused" | "verifying" | "starting" | "indexing" | "ready" | "error";
 export type SmartSearchErrorCode = "download" | "checksum" | "space" | "runtime";
 export type SmartSearchImagesState = "off" | "downloading" | "verifying" | "ready" | "error";
 

@@ -17,13 +17,7 @@ export type BackupSource = Narrow<
 
 /** `BucketKind` (contract §1.2). */
 export type BackupBucketKind =
-  | "camera"
-  | "screenshots"
-  | "screen_recordings"
-  | "messaging"
-  | "downloads"
-  | "apps"
-  | "other";
+  "camera" | "screenshots" | "screen_recordings" | "messaging" | "downloads" | "apps" | "other";
 
 /**
  * `BackupSuggestionResponse` as the desktop reads it. `kind` omits the backend's Android-only `media_store`;

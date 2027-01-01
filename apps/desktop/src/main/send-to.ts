@@ -10,13 +10,7 @@ const MAX_PATH_LENGTH = 4_096;
 const UPLOAD_CHUNK_BYTES = 1024 * 1024;
 
 export type SendToRejection =
-  | "invalid"
-  | "missing"
-  | "directory"
-  | "symlink"
-  | "not_regular"
-  | "duplicate"
-  | "too_many";
+  "invalid" | "missing" | "directory" | "symlink" | "not_regular" | "duplicate" | "too_many";
 
 export interface SendToValidation {
   accepted: string[];

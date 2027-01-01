@@ -92,9 +92,7 @@ export async function loadSlideshow(
 }
 
 export type SlideshowSourceState =
-  | { status: "loading" }
-  | { status: "error" }
-  | { assets: PhotoAsset[]; startId: string | null; status: "ready" };
+  { status: "loading" } | { status: "error" } | { assets: PhotoAsset[]; startId: string | null; status: "ready" };
 
 export function useSlideshowSource(api: SlideshowSourceApi, source: SlideshowSource): SlideshowSourceState {
   const [state, setState] = useState<SlideshowSourceState>(() =>

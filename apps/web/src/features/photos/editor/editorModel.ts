@@ -9,17 +9,7 @@ export type Rect = { x: number; y: number; width: number; height: number };
 export type Size = { width: number; height: number };
 
 export type Tool =
-  | "select"
-  | "crop"
-  | "arrow"
-  | "line"
-  | "rect"
-  | "ellipse"
-  | "pen"
-  | "highlighter"
-  | "text"
-  | "marker"
-  | "redact";
+  "select" | "crop" | "arrow" | "line" | "rect" | "ellipse" | "pen" | "highlighter" | "text" | "marker" | "redact";
 
 /** Stroke size step: thin, medium, thick. */
 export type StrokeSize = 0 | 1 | 2;

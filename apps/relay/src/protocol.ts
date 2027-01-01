@@ -17,13 +17,7 @@ export const ROLES = ["host", "guest"] as const;
 export type Role = (typeof ROLES)[number];
 
 export type ErrorCode =
-  | "nameplate_taken"
-  | "room_not_found"
-  | "room_full"
-  | "expired"
-  | "rate_limited"
-  | "message_too_large"
-  | "protocol";
+  "nameplate_taken" | "room_not_found" | "room_full" | "expired" | "rate_limited" | "message_too_large" | "protocol";
 
 export type ClosedReason = "expired" | "burned";
 
