@@ -174,6 +174,7 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
         "this device's phone mailbox registration",
     ),
     ("/pairing/requests", "the person's devices"),
+    ("/public-links", "links this device made from its own library"),
     ("/settings", "this device"),
     ("/settings/export", "this device"),
     ("/settings/schema", "this device"),

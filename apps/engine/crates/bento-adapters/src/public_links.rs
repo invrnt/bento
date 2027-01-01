@@ -170,8 +170,8 @@ mod tests {
 
     #[test]
     fn the_envelope_opens_with_the_key_and_the_share_aad_only() {
-        let key = [7_u8; 32];
-        let nonce = [1_u8; 12];
+        let key = os_random()(KEY_BYTES);
+        let nonce = os_random()(NONCE_BYTES);
         let envelope = seal(&key, &nonce, b"payload").unwrap();
         assert_eq!(envelope[0], 1);
         assert_eq!(&envelope[1..13], &nonce);
