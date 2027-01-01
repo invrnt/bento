@@ -57,7 +57,7 @@
     <header class="page-header narrow">
       <span class="eyebrow">Privacidad</span>
       <h1 class="page-title">Política de privacidad</h1>
-      <p class="updated">Última actualización: 28 de diciembre de 2026</p>
+      <p class="updated">Última actualización: 1 de enero de 2027</p>
     </header>
 
     <div class="prose">
@@ -100,6 +100,7 @@
             <tr><td>Relay de emparejamiento (operado en Cloudflare Workers)</td><td>Mientras emparejas un dispositivo y, para «Entrar con mi teléfono», hasta 30 días</td><td>La dirección IP de ambos dispositivos (necesaria para enrutar la conexión y limitar abusos mediante una huella derivada, sin almacenarla en registros), los 4 primeros caracteres del código, la hora y la cantidad y tamaño de tramas cifradas. Cada sala dura como máximo 10 minutos. Para «Entrar con mi teléfono», además, de cada dispositivo: un identificador aleatorio, el hash de su clave de buzón y, en Android, su dirección de notificaciones (token de Firebase Cloud Messaging o dirección de UnifiedPush), guardados bajo un fragmento del hash de tu número de Telegram que comparten muchos números; y las solicitudes de dispositivos nuevos, cifradas con tu número completo.</td></tr>
             <tr><td>Google Firebase Cloud Messaging</td><td>Cuando un dispositivo nuevo pide entrar con tu número, en teléfonos Android que usan los servicios de Google</td><td>El token de notificaciones del teléfono y un aviso sin contenido (no lleva nombres, números ni la solicitud), conforme a la política de privacidad de Google.</td></tr>
             <tr><td>Estadísticas de uso (bentocloud.app, en Cloudflare)</td><td>Una vez al día mientras estén encendidas</td><td>Lo descrito en <a href="#telemetria">Estadísticas de uso</a>. Como toda conexión, también tu dirección IP, que no guardamos.</td></tr>
+            <tr><td>Enlaces públicos (bentocloud.app, en Cloudflare)</td><td>Solo cuando creas, borras o abres un enlace público de una foto</td><td>Lo descrito en <a href="#enlaces-publicos">Enlaces públicos</a>: la foto cifrada, nunca su clave ni su nombre. Como toda conexión, también tu dirección IP, que solo se guarda como huella diaria para el límite de uso.</td></tr>
             <tr><td>GitHub</td><td>Al buscar o descargar actualizaciones e instaladores</td><td>Tu dirección IP y la versión consultada, conforme a la declaración de privacidad de GitHub.</td></tr>
             <tr><td>Modelo de búsqueda inteligente (opcional)</td><td>Solo si activas la búsqueda por significado, una vez por versión del modelo</td><td>Bento descarga el modelo desde Hugging Face (huggingface.co) o, si no está disponible, desde GitHub (github.com). Ese servicio recibe tu dirección IP y la versión pedida según su propia política. La descarga no lleva cookies ni identificadores tuyos y no se envía ningún dato de tus archivos: el modelo funciona en tu dispositivo.</td></tr>
           </tbody>
@@ -116,6 +117,14 @@
         <li><strong>Cómo verlo y borrarlo:</strong> la app muestra los últimos resúmenes enviados tal cual. «Borrar mis datos enviados» elimina del servidor todo lo asociado a tus seudónimos, y «Nuevo seudónimo» empieza de cero.</li>
       </ul>
       <p>La lista completa, dato por dato, está en la <a href="https://github.com/invrnt/bento/blob/main/docs/user/es/telemetria.md">guía de estadísticas de uso</a>, y el código que las envía y las recibe es público.</p>
+
+      <h3 id="enlaces-publicos">Enlaces públicos</h3>
+      <p>Si creas un enlace público para mostrar una foto a alguien que no usa Bento, tu dispositivo la cifra con una clave nueva y sube solo el resultado cifrado a <span class="mono">bentocloud.app</span>. La clave va en el enlace, tras «#», y los navegadores no la envían al servidor, así que no podemos ver la foto, su nombre ni nada de tu nube.</p>
+      <ul>
+        <li><strong>Qué guardamos:</strong> la foto cifrada, su tamaño, cuándo se creó y cuándo caduca, y una huella del código de borrado que solo conserva tu dispositivo. Para limitar abusos, una huella de tu dirección IP y del día (HMAC con una clave secreta, nunca la dirección) con cuántos enlaces y bytes subiste ese día.</li>
+        <li><strong>Denuncias:</strong> quien abre un enlace puede denunciarlo. Guardamos el motivo, la fecha y una huella de su dirección IP, para contar a cada persona una sola vez. Tras varias denuncias la foto deja de mostrarse hasta que la revisamos.</li>
+        <li><strong>Quién la ve:</strong> cualquiera que tenga el enlace. Puedes borrarlo en cualquier momento desde Bento.</li>
+      </ul>
 
       <h2 id="sitio-web">6. Este sitio web</h2>
       <p>Este sitio está alojado en Cloudflare Pages. No usa cookies, analíticas, rastreadores ni recursos de terceros. Cloudflare procesa la dirección IP y los datos técnicos de cada petición para entregar las páginas y proteger el sitio contra abusos. La página de emparejamiento lee el código únicamente en tu navegador, desde el fragmento posterior a «#», que nunca se envía al servidor.</p>
@@ -145,6 +154,7 @@
       <ul>
         <li><strong>Relay de emparejamiento:</strong> el estado de cada sala se elimina automáticamente al expirar un máximo de 10 minutos. Los registros de invocación y trazas están desactivados; únicamente se emiten eventos técnicos estructurados sin IP ni contenido (nombre del evento, antigüedad de la sala, conteo de tramas y códigos de error), conservados durante el plazo estándar de observabilidad de Cloudflare Workers (actualmente hasta 3 días en el plan gratuito o hasta 7 días en planes de pago), sin copias propias fuera de Cloudflare. Los datos de «Entrar con mi teléfono» de cada dispositivo se eliminan a los 30 días de su última renovación, o antes si su dirección de notificaciones deja de funcionar; las solicitudes de dispositivos nuevos, a los 10 minutos.</li>
         <li><strong>Estadísticas de uso:</strong> 25 meses desde que se reciben, o hasta que uses «Borrar mis datos enviados».</li>
+        <li><strong>Enlaces públicos:</strong> la foto cifrada y sus datos, hasta que caduca (como máximo 7 días) o la borras; se eliminan en las horas siguientes. Las huellas del límite diario, dos días. Las denuncias, hasta que se borra el enlace.</li>
         <li><strong>Lista de espera de Bento Cloud:</strong> hasta que pidas salir de ella o, como máximo, 24 meses después de que te apuntes. Si decidimos no lanzar Bento Cloud, la borramos.</li>
         <li><strong>Sitio web:</strong> los registros técnicos de red gestionados por Cloudflare se conservan conforme a la política de retención de Cloudflare.</li>
         <li><strong>En tus equipos y en tu Telegram:</strong> permanecen hasta que decidas borrarlos. La papelera conserva los elementos eliminados durante 30 días y la Bandeja borra los mensajes importados a las 24 horas (plazo configurable).</li>

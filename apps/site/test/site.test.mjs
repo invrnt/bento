@@ -17,6 +17,9 @@ const dist = path.join(root, "dist");
 const ALLOWED_EXTERNAL_HOSTS = new Set(["github.com", "telegram.org"]);
 /** The only pages with a form: the Bento Cloud waitlist, which posts to the same-origin Pages Function. */
 const WAITLIST_PAGES = new Set(["/cloud/", "/en/cloud/"]);
+/** Public photo link pages: they fetch the encrypted photo from /api/share/v1/ and show it as a blob: image. */
+const SHARE_PAGES = new Set(["/s/", "/en/s/"]);
+const SHARE_SCRIPT = "assets/share-view.js";
 const WAITLIST_ACTION = "/api/waitlist";
 
 async function walk(directory) {
@@ -86,6 +89,7 @@ describe("site structure", () => {
       "/en/join/",
       "/en/privacy/",
       "/en/releases/",
+      "/en/s/",
       "/en/security/",
       "/en/terms/",
       "/google-photos/",
@@ -94,6 +98,7 @@ describe("site structure", () => {
       "/join/",
       "/privacy/",
       "/releases/",
+      "/s/",
       "/security/",
       "/terms/",
     ]);
@@ -110,7 +115,7 @@ describe("site structure", () => {
       const spanish = isEnglish ? page.urlPath.slice(3) : page.urlPath;
       assert.equal(byLang.es, spanish, file);
       assert.equal(byLang.en, `/en${spanish}`, file);
-      if (!deepLinkOf(page.urlPath)) {
+      if (!deepLinkOf(page.urlPath) && !SHARE_PAGES.has(page.urlPath)) {
         assert.equal(byLang["x-default"], `/en${spanish}`, file);
         const canonical = page.tags.find((tag) => tag.name === "link" && tag.attrs.rel === "canonical");
         assert.equal(stripOrigin(canonical?.attrs.href), page.urlPath, `${file}: canonical`);
@@ -296,8 +301,16 @@ describe("no external requests", () => {
     assert.ok(scripts.length >= 2);
     for (const file of scripts) {
       const source = await readFile(file, "utf8");
-      for (const pattern of forbidden)
-        assert.doesNotMatch(source, pattern, `${path.relative(dist, file)} matches ${pattern}`);
+      const relative = path.relative(dist, file).split(path.sep).join("/");
+      for (const pattern of forbidden) {
+        // The public link page downloads the encrypted photo, and may only call this site's share API.
+        if (relative === SHARE_SCRIPT && String(pattern) === String(/\bfetch\s*\(/u)) {
+          for (const call of source.matchAll(/\bfetch\s*\(\s*([`"'])([^`"']*)/gu))
+            assert.ok(call[2].startsWith("/api/share/v1/links/"), `${relative} fetches ${call[2]}`);
+          continue;
+        }
+        assert.doesNotMatch(source, pattern, `${relative} matches ${pattern}`);
+      }
       for (const match of source.matchAll(/\bimport\b[^"'`]*["'`]([^"'`]+)["'`]/gu)) {
         assert.ok(match[1].startsWith("./"), `${path.relative(dist, file)} imports ${match[1]}`);
       }
@@ -312,18 +325,21 @@ describe("no external requests", () => {
       assert.deepEqual(csp.get("default-src"), ["'none'"], page.urlPath);
       assert.deepEqual(csp.get("script-src"), ["'self'"], page.urlPath);
       assert.deepEqual(csp.get("style-src"), ["'self'"], page.urlPath);
-      assert.deepEqual(csp.get("connect-src"), ["'none'"], page.urlPath);
+      const share = SHARE_PAGES.has(page.urlPath);
+      assert.deepEqual(csp.get("connect-src"), [share ? "'self'" : "'none'"], page.urlPath);
+      assert.deepEqual(csp.get("img-src"), share ? ["'self'", "blob:"] : ["'self'"], page.urlPath);
       assert.deepEqual(csp.get("form-action"), [WAITLIST_PAGES.has(page.urlPath) ? "'self'" : "'none'"], page.urlPath);
       assert.deepEqual(csp.get("frame-ancestors"), ["'none'"], page.urlPath);
       assert.deepEqual(csp.get("base-uri"), ["'none'"], page.urlPath);
       for (const [directive, sources] of csp) {
         for (const source of sources) {
+          if (share && directive === "img-src" && source === "blob:") continue;
           assert.ok(!/^(https?:|\*|'unsafe-|data:|blob:)/u.test(source), `${directive} ${source}`);
         }
       }
       assert.equal(headers["Referrer-Policy"], "no-referrer");
       assert.equal(headers["X-Content-Type-Options"], "nosniff");
-      if (deepLinkOf(page.urlPath)) {
+      if (deepLinkOf(page.urlPath) || share) {
         assert.equal(headers["X-Robots-Tag"], "noindex");
         assert.equal(headers["Cache-Control"], "no-store");
         assert.ok(

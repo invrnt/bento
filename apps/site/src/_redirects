@@ -1,0 +1,3 @@
+# Public photo links (/s/<id>#<key>): every id is served by the same page, which reads the id from the path.
+/s/*  /s/index.html  200
+/en/s/*  /en/s/index.html  200

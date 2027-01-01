@@ -23,6 +23,7 @@
 | `wrangler.jsonc` | Pages project name, output directory, compatibility date and the `WAITLIST_DB` D1 binding. |
 | `functions/api/waitlist.js`, `migrations/` | The Bento Cloud waitlist: server code of the site (see [Bento Cloud waitlist](#bento-cloud-waitlist)). |
 | `functions/api/telemetry/`, `server/telemetry.js`, `migrations-telemetry/` | The receiver of the engine's usage statistics (see [Usage statistics receiver](#usage-statistics-receiver)). |
+| `functions/api/share/`, `server/share.js`, `migrations-share/`, `src/s/`, `src/assets/share-view.js` | Public photo links: the encrypted store and the page that decrypts them (see [Public links](#public-links)). |
 
 ### Home page design
 
@@ -105,6 +106,47 @@ npx --yes wrangler@4.151.3 d1 execute bento-telemetry --remote --command \
 
 When you add or change a field, change the engine, `server/telemetry.js`, both user guides and the privacy policy in
 the same pull request, and bump `SCHEMA_VERSION` on both sides if old receivers would misread it.
+
+## Public links
+
+"Create public link" in Bento uploads one photo, encrypted on the device, and gives a link such as
+`https://bentocloud.app/s/<id>#<key>`. The contract (envelope, routes, limits) is
+[public-links-contract.md](../api/public-links-contract.md).
+
+- **Server:** `functions/api/share/v1/links/` (`POST` stores, `GET` serves, `DELETE` removes with the deletion token,
+  `…/report` counts reports), with the logic and limits in `server/share.js`. The ciphertext goes to the R2 bucket
+  `bento-share` (binding `SHARE_BUCKET`, key `links/<id>`) and the rows to the D1 database `bento-share` (binding
+  `SHARE_DB`, migrations in `migrations-share/`). Neither ever holds a key, a file name or an IP address.
+- **Page:** `/s/` and `/en/s/` (`src/s/index.html`, `src/en/s/index.html`, `src/assets/share-view.js`). `_redirects`
+  serves every `/s/<id>` with that page, and `_headers` gives it the only `connect-src 'self'` and `img-src blob:` of the
+  site. The script reads the key from the fragment, fetches only `/api/share/v1/links/…`, decrypts with WebCrypto and
+  stores nothing.
+- **Cost:** everything stays inside the free tiers. Uploads refuse new links past 9 GiB live (R2 gives 10 GB free), each
+  IP address gets 50 links and 250 MiB a day, links live 1 or 7 days, and every upload deletes up to 50 expired links, so
+  no cron is needed. Downloads from R2 are free.
+- **Keys:** the daily budget and the reports hash IP addresses with HMAC-SHA-256 keyed by `SHARE_KEY`, or, when it is not
+  set, the existing `TELEMETRY_KEY` (with a distinct purpose prefix). Without either, a constant is used: still no raw
+  address, but weaker.
+
+Created once, with a token that may edit D1 and R2:
+
+```sh
+npx --yes wrangler@4.151.3 d1 create bento-share
+npx --yes wrangler@4.151.3 r2 bucket create bento-share
+npx --yes wrangler@4.151.3 d1 migrations apply bento-share --remote
+```
+
+**Reports.** Three distinct reporters hide a link (`hidden = 1`), and its page says it was taken down. To review:
+
+```sh
+npx --yes wrangler@4.151.3 d1 execute bento-share --remote --command \
+  "SELECT link_id, reason, COUNT(*) AS n, MIN(created_at) AS first FROM reports GROUP BY link_id, reason"
+```
+
+The photo can only be seen with its key, which the server never has; someone who sends the full link (for example to
+`security@bentocloud.app`) lets a maintainer open it. To delete a link for good, remove
+`links/<id>` from the bucket (`wrangler r2 object delete bento-share/links/<id> --remote`) and its row
+(`DELETE FROM links WHERE id = '<id>'`); to restore a hidden one, `UPDATE links SET hidden = 0 …`.
 
 ## Develop and test
 
