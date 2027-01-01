@@ -16,7 +16,7 @@ Videos arrive as videos that play in the chat. When a video has a lighter versio
 
 For someone who doesn’t use Telegram or Bento:
 
-1. On a photo, choose **Create public link…** (in the photo’s menu or at the top of the viewer).
+1. On a photo, choose **Create public link…** (on the computer, in the photo’s menu or at the top of the viewer; on Android, in the viewer’s ⋮ menu).
 2. Pick the size: **Standard** (up to 1600 px, loads instantly) or **Original** (the file as you saved it, when a browser can show its format).
 3. Pick how long it lasts: **1 day** or **7 days**.
 4. **Create link**. Bento copies it for you: paste it in any chat or email.

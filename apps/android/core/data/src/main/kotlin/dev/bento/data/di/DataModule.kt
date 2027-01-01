@@ -24,6 +24,7 @@ import dev.bento.data.Invalidations
 import dev.bento.data.PeopleRepository
 import dev.bento.data.PhoneFoldersRepository
 import dev.bento.data.PhoneMailboxApi
+import dev.bento.data.PublicLinksRepository
 import dev.bento.data.SearchRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.SettingsRepository
@@ -187,6 +188,10 @@ object DataModule {
     @Provides
     @Singleton
     fun phoneFolders(api: BentoEndpoints) = PhoneFoldersRepository(api)
+
+    @Provides
+    @Singleton
+    fun publicLinks(api: BentoEndpoints) = PublicLinksRepository(api)
 
     @Provides
     @Singleton

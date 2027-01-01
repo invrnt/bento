@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.bento.api.generated.AssetResponse
+import dev.bento.data.SpaceRef
 import dev.bento.designsystem.component.BentoFavoriteButton
 import dev.bento.designsystem.component.BentoIcon
 import dev.bento.designsystem.component.BentoIconButton
@@ -200,6 +201,12 @@ private fun OverflowMenu(
             )
             item(BentoIcons.Send, stringResource(StringsR.string.common_action_send_telegram)) {
                 handlers.onSheet(MediaSheet.Telegram(listOf(asset)))
+            }
+            // Links read the photo from this phone's own library, so shared spaces do not offer them.
+            if (!isVideo && asset.spaceId == SpaceRef.PERSONAL_ID) {
+                item(BentoIcons.Link, stringResource(StringsR.string.public_link_action)) {
+                    handlers.onSheet(MediaSheet.PublicLink(asset))
+                }
             }
             item(BentoIcons.Download, stringResource(StringsR.string.common_action_save_to_phone)) {
                 actions.export(Disclosure.SaveToPhone) { actions.saveToPhone(listOf(asset)) }

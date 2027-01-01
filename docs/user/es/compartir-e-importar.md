@@ -16,7 +16,7 @@ Los vídeos llegan como vídeos que se reproducen en el chat. Si un vídeo tiene
 
 Para alguien que no usa Telegram ni Bento:
 
-1. En una foto, elige **Crear enlace público…** (en el menú de la foto o arriba en el visor).
+1. En una foto, elige **Crear enlace público…** (en el ordenador, en el menú de la foto o arriba en el visor; en Android, en el menú ⋮ del visor).
 2. Elige el tamaño: **Estándar** (hasta 1600 px, carga al instante) u **Original** (el archivo tal como lo guardaste, si el navegador puede mostrar su formato).
 3. Elige cuánto dura: **1 día** o **7 días**.
 4. **Crear enlace**. Bento lo copia por ti: pégalo en cualquier chat o correo.

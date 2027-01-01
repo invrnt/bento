@@ -53,6 +53,7 @@ data class SettingsActions(
     val onLockTimeout: (LockTimeout) -> Unit = {},
     val onHideRecents: (Boolean) -> Unit = {},
     val onMemories: (Boolean) -> Unit = {},
+    val onDeletePublicLink: suspend (String) -> Boolean = { true },
     val onTelemetry: (Boolean) -> Unit = {},
     val onLanguage: (String) -> Unit = {},
     val onSystemLanguage: () -> Unit = {},
@@ -104,6 +105,7 @@ fun SettingsScreen(
         onLockTimeout = viewModel::setLockTimeout,
         onHideRecents = viewModel::setHideInRecents,
         onMemories = viewModel::setMemoriesEnabled,
+        onDeletePublicLink = viewModel::deletePublicLink,
         onTelemetry = viewModel::setTelemetry,
         onLanguage = { tag ->
             viewModel.setLanguage(tag)

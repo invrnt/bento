@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Enlaces públicos: the sheet from the viewer and the list in Ajustes. Keep parity with values-en. -->
+<resources>
+    <string name="public_link_action">Crear enlace público…</string>
+    <string name="public_link_title">Enlace público</string>
+    <string name="public_link_quality_label">Tamaño</string>
+    <string name="public_link_quality_standard">Estándar</string>
+    <string name="public_link_quality_original">Original</string>
+    <string name="public_link_quality_standard_hint">Hasta 1600 px, como en los chats. Carga al instante.</string>
+    <string name="public_link_quality_original_hint">El archivo tal como lo guardaste.</string>
+    <string name="public_link_quality_original_unsupported">Este formato no se ve en los navegadores; se comparte en tamaño estándar.</string>
+    <string name="public_link_ttl_label">Caduca en</string>
+    <string name="public_link_ttl_1">1 día</string>
+    <string name="public_link_ttl_7">7 días</string>
+    <string name="public_link_notice">Cualquiera con el enlace podrá ver esta foto, aunque no use Bento. Se cifra en este teléfono y la clave va en el enlace: ni siquiera Bento puede verla.</string>
+    <string name="public_link_create">Crear enlace</string>
+    <string name="public_link_creating">Cifrando y subiendo la foto…</string>
+    <string name="public_link_share">Compartir enlace</string>
+    <string name="public_link_share_title">Compartir enlace público</string>
+    <string name="public_link_copy">Copiar</string>
+    <string name="public_link_copied">Copiado</string>
+    <string name="public_link_delete">Borrar enlace</string>
+    <string name="public_link_delete_confirm">¿Borrar? Nadie podrá abrirlo</string>
+    <string name="public_link_deleted">Enlace borrado. Ya nadie puede abrirlo.</string>
+    <string name="public_link_ready_hint">Pégalo en cualquier chat o correo. Quien lo abra verá la foto en su navegador.</string>
+    <string name="public_link_expires_soon">Caduca en unos minutos</string>
+    <plurals name="public_link_expires_hours">
+        <item quantity="one">Caduca en %1$d h</item>
+        <item quantity="many">Caduca en %1$d de h</item>
+        <item quantity="other">Caduca en %1$d h</item>
+    </plurals>
+    <plurals name="public_link_expires_days">
+        <item quantity="one">Caduca en %1$d día</item>
+        <item quantity="many">Caduca en %1$d de días</item>
+        <item quantity="other">Caduca en %1$d días</item>
+    </plurals>
+    <string name="public_link_error_daily_limit">Creaste muchos enlaces hoy. Vuelve a intentarlo mañana.</string>
+    <string name="public_link_error_storage_full">El servicio de enlaces está lleno por ahora. Inténtalo más tarde.</string>
+    <string name="public_link_error_too_large">Esta foto es demasiado grande para un enlace. Prueba en tamaño estándar.</string>
+    <string name="public_link_error_unsupported">Este formato no se ve en los navegadores. Prueba en tamaño estándar.</string>
+    <string name="public_link_error_unavailable">No se pudo conectar con el servicio de enlaces. Revisa tu conexión.</string>
+    <string name="public_link_error_generic">No se pudo crear el enlace. Inténtalo otra vez.</string>
+    <string name="public_link_error_delete">No se pudo borrar el enlace. Revisa tu conexión e inténtalo otra vez.</string>
+    <string name="public_links_title">Enlaces públicos</string>
+    <string name="public_links_body">Fotos que compartiste con un enlace desde este teléfono. Cada una se ve hasta que caduca o la borras.</string>
+    <string name="public_links_empty">Aún no has compartido fotos con un enlace. Créalo desde el menú ⋮ de una foto.</string>
+    <string name="public_links_failed">No se pudo cargar la lista de enlaces.</string>
+</resources>

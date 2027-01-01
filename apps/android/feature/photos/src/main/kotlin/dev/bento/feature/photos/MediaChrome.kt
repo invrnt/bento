@@ -188,6 +188,9 @@ sealed interface MediaSheet {
 
     data class Telegram(val assets: List<AssetResponse>) : MediaSheet
 
+    /** "Crear enlace público…" for one photo of the personal library. */
+    data class PublicLink(val asset: AssetResponse) : MediaSheet
+
     data class Disclose(val kind: Disclosure) : MediaSheet
 
     /** Fotos selection (may include unloaded photos): add to album through the bulk endpoint. */
@@ -270,6 +273,12 @@ fun MediaSheetHost(sheet: MediaSheet?, actions: MediaActions, onClose: () -> Uni
             // Only when every video has a lighter copy: one switch then means the same for all of them.
             offerLightVersion = sheet.assets.any(MediaFormat::isVideo) &&
                 sheet.assets.all { !MediaFormat.isVideo(it) || it.playbackUrl != null }
+        )
+
+        is MediaSheet.PublicLink -> PublicLinkSheet(
+            asset = sheet.asset,
+            onDeleted = { actions.message(UiText(StringsR.string.public_link_deleted)) },
+            onDismiss = onClose
         )
 
         is MediaSheet.AddSelectionToAlbum -> AddToAlbumSheet(

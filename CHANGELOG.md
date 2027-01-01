@@ -32,6 +32,8 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **Android**: Public links from the photo viewer (⋮ › Create public link…): pick size and expiry, then share or
+  copy the link. Your links are in Settings › General, where you can copy or delete them.
 - **Desktop, Site**: Public links. Share a photo with anyone, even without Telegram or Bento: **Create public link…**
   encrypts it on your computer, uploads only the ciphertext and gives you a link that lasts 1 or 7 days, with the key
   after the `#` so nobody else, Bento included, can see the photo. The recipient opens it in any browser. Your links

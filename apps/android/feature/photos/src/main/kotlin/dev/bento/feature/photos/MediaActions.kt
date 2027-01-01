@@ -353,6 +353,9 @@ class MediaActions @Inject constructor(
         send(MediaEvent.Message(UiText(sent, listOf(chat.title))))
     }
 
+    /** A plain message in the screen's snackbar (e.g. a sheet that finished on its own). */
+    fun message(text: UiText) = send(MediaEvent.Message(text))
+
     private fun send(event: MediaEvent) {
         _events.trySend(event)
     }
