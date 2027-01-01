@@ -27,8 +27,9 @@ public fun publicLinkExpiry(expiresAt: String, now: Instant = Instant.now(), wit
         }
     }
     if (!withMoment) return relative
-    val moment = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withZone(ZoneId.systemDefault())
-        .format(expires)
+    // Date and time formatted apart: JDKs disagree on the separator of the combined localized style.
+    val zoned = expires.atZone(ZoneId.systemDefault())
+    val moment = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(zoned) + ", " +
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(zoned)
     return "$relative · $moment"
 }
