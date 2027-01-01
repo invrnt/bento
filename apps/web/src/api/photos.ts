@@ -20,13 +20,7 @@ export type PhotoProcessingState =
   | "failed";
 
 export type PhotoMediaSubtype =
-  | "photo"
-  | "video"
-  | "motion_photo"
-  | "screenshot"
-  | "screen_recording"
-  | "panorama"
-  | "burst";
+  "photo" | "video" | "motion_photo" | "screenshot" | "screen_recording" | "panorama" | "burst";
 
 export type PhotoCaptureSource =
   | "user"

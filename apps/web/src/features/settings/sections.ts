@@ -14,15 +14,7 @@ import {
 import type { MessageKey } from "../../i18n/dictionary";
 
 export type SettingsSection =
-  | "general"
-  | "account"
-  | "devices"
-  | "spaces"
-  | "backup"
-  | "smart-search"
-  | "people"
-  | "advanced"
-  | "about";
+  "general" | "account" | "devices" | "spaces" | "backup" | "smart-search" | "people" | "advanced" | "about";
 
 export const settingsSections: Array<{ icon: LucideIcon; id: SettingsSection; label: MessageKey }> = [
   { icon: Settings2, id: "general", label: "settingsNav.general" },

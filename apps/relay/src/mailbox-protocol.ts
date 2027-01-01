@@ -20,8 +20,7 @@ export const MAX_PUSH_TOKEN_CHARS = 4096;
 export const MAX_ENDPOINT_CHARS = 1024;
 
 export type PushTarget =
-  | { type: "fcm"; token: string }
-  | { type: "webpush"; endpoint: string; p256dh: string; auth: string };
+  { type: "fcm"; token: string } | { type: "webpush"; endpoint: string; p256dh: string; auth: string };
 
 export interface Registration {
   secret_hash: string;

@@ -23,13 +23,7 @@ export type TakeoutPreview = {
 };
 
 export type TakeoutImportStatus =
-  | "planning"
-  | "importing"
-  | "paused"
-  | "source_missing"
-  | "done"
-  | "cancelled"
-  | "failed";
+  "planning" | "importing" | "paused" | "source_missing" | "done" | "cancelled" | "failed";
 
 export type TakeoutImport = {
   albums: number;

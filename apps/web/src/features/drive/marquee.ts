@@ -4,8 +4,7 @@ import { gridMetrics } from "../../components/VirtualGrid";
 export type MarqueeRect = { bottom: number; left: number; right: number; top: number };
 
 export type MarqueeLayout =
-  | { gap: number; kind: "grid"; minColumnWidth: number; rowHeight: number }
-  | { kind: "list"; rowHeight: number };
+  { gap: number; kind: "grid"; minColumnWidth: number; rowHeight: number } | { kind: "list"; rowHeight: number };
 
 type Point = { x: number; y: number };
 

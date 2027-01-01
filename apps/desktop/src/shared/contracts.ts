@@ -47,13 +47,7 @@ export const IPC_CHANNELS = {
 } as const;
 
 export type ApplyPhase =
-  | "validating"
-  | "persisting"
-  | "secrets"
-  | "restarting"
-  | "verifying"
-  | "rolling-back"
-  | "complete";
+  "validating" | "persisting" | "secrets" | "restarting" | "verifying" | "rolling-back" | "complete";
 
 export interface ProgressEvent {
   phase: ApplyPhase;
@@ -73,17 +67,7 @@ export type SecureStorageMode = "os" | "file";
 
 /** Mirrors `NodeJS.Platform`, spelled out because the web app compiles this file without Node types. */
 export type DesktopPlatform =
-  | "aix"
-  | "android"
-  | "darwin"
-  | "freebsd"
-  | "haiku"
-  | "linux"
-  | "openbsd"
-  | "sunos"
-  | "win32"
-  | "cygwin"
-  | "netbsd";
+  "aix" | "android" | "darwin" | "freebsd" | "haiku" | "linux" | "openbsd" | "sunos" | "win32" | "cygwin" | "netbsd";
 
 export interface PlatformMetadata {
   desktop: true;
@@ -125,14 +109,7 @@ export type DeepLink = JoinDeepLink | InviteDeepLink;
 
 /** The `space-*` targets are pages of one shared space and always come with `spaceId`. */
 export type NavigationTarget =
-  | "activity"
-  | "drive"
-  | "settings"
-  | "recovery-kit"
-  | "space-photos"
-  | "space-people"
-  | "space-trash"
-  | "space-drive";
+  "activity" | "drive" | "settings" | "recovery-kit" | "space-photos" | "space-people" | "space-trash" | "space-drive";
 
 export interface NavigateRequest {
   target: NavigationTarget;
@@ -209,14 +186,7 @@ export interface ProbeResult {
 }
 
 export type UpdateStatus =
-  | "idle"
-  | "checking"
-  | "available"
-  | "not-available"
-  | "downloading"
-  | "downloaded"
-  | "installing"
-  | "error";
+  "idle" | "checking" | "available" | "not-available" | "downloading" | "downloaded" | "installing" | "error";
 
 export type UpdateInstallMode = "automatic" | "manual" | "unsupported";
 
