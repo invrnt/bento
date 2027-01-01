@@ -243,6 +243,14 @@ export type CodeRequest = {
   code: string;
 };
 
+export type CreatePublicLinkRequest = {
+  /** `en` points the link at the English page. */
+  lang?: string;
+  /** `standard`: the preview, at most 1600 px. `original`: the file as backed up, when a browser can show it. */
+  quality?: "standard" | "original";
+  ttl_days?: 1 | 7;
+};
+
 export type CreatedVaultResponse = {
   recovery_code: string;
   recovery_qr: QrMatrix;
@@ -727,6 +735,25 @@ export type PhotoTimelineMonthResponse = {
 export type PhotoTimelineResponse = {
   groups: PhotoTimelineGroupResponse[];
   next_cursor: string | null;
+};
+
+export type PublicLinkResponse = {
+  asset_id: string;
+  created_at: string;
+  expires_at: string;
+  /** The name the recipient sees. */
+  filename: string;
+  id: string;
+  quality: "standard" | "original";
+  size_bytes: number;
+  /** The full link, key included in the fragment: whoever has it sees the photo. */
+  url: string;
+};
+
+export type PublicLinksResponse = {
+  /** False when this engine cannot create links (no Telegram backend); clients hide the action. */
+  available: boolean;
+  items: PublicLinkResponse[];
 };
 
 /** Where the relay sends wake-up pushes: a Firebase Cloud Messaging token, or a Web Push (UnifiedPush) subscription with its RFC 8291 key and auth secret (base64url). */

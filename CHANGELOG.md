@@ -32,6 +32,10 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **Desktop, Site**: Public links. Share a photo with anyone, even without Telegram or Bento: **Create public link…**
+  encrypts it on your computer, uploads only the ciphertext and gives you a link that lasts 1 or 7 days, with the key
+  after the `#` so nobody else, Bento included, can see the photo. The recipient opens it in any browser. Your links
+  are listed in Settings › General, where you can copy or delete them.
 - **Desktop**: People. Bento finds the faces in your photos on your computer and groups them by person, so you can
   name them, merge two that are the same person, hide someone, and say "not this person" on a photo. On by default;
   Settings › People turns it off and deletes that data. It needs the new `faces` addon, which Bento installs by itself.

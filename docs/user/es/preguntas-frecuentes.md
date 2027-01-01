@@ -54,7 +54,7 @@ Todavía no hay app para iPhone. En cualquier móvil puedes usar Telegram para m
 
 ## ¿Puedo compartir con alguien que no usa Telegram?
 
-Todavía no. Por ahora puedes [enviar una copia por Telegram](compartir-e-importar.md) a cualquier chat. Los enlaces públicos aún no están disponibles.
+Sí, las fotos: [crea un enlace público](compartir-e-importar.md#compartir-una-foto-con-un-enlace) que se abre en cualquier navegador durante 1 o 7 días. La foto se cifra en tu dispositivo y solo el enlace lleva la clave. Para otros archivos, [envía una copia por Telegram](compartir-e-importar.md).
 
 ## ¿Puedo compartir una biblioteca con mi familia?
 

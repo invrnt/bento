@@ -33,6 +33,7 @@ pub mod photo_layout;
 pub mod photo_time;
 pub mod photos;
 pub mod playback;
+pub mod public_links;
 pub mod search;
 pub mod search_parser;
 pub mod search_scoring;

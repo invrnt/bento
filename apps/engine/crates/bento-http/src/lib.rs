@@ -25,6 +25,7 @@ pub mod routes_jobs;
 pub mod routes_pairing;
 pub mod routes_people;
 pub mod routes_photos;
+pub mod routes_public_links;
 pub mod routes_search;
 pub mod routes_settings;
 pub mod routes_smart_search;

@@ -22,6 +22,7 @@ pub mod pairing;
 pub mod people;
 pub mod playback;
 pub mod providers;
+pub mod public_links;
 pub mod repositories;
 pub mod search;
 pub mod security;

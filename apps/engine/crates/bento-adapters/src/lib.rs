@@ -19,6 +19,7 @@ pub mod ocr;
 pub mod pairing;
 pub mod people;
 pub mod process_secrets;
+pub mod public_links;
 pub mod repositories;
 pub mod runtime;
 pub mod search;

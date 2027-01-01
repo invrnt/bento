@@ -12,7 +12,18 @@ Bento tells you before sending: **“An unencrypted copy will be sent to that ch
 
 Videos arrive as videos that play in the chat. When a video has a lighter version (720p), you can send that instead of the original: it uploads much faster.
 
-There are no public links yet for sharing with someone who doesn’t use Telegram.
+## Share a photo with a link
+
+For someone who doesn’t use Telegram or Bento:
+
+1. On a photo, choose **Create public link…** (in the photo’s menu or at the top of the viewer).
+2. Pick the size: **Standard** (up to 1600 px, loads instantly) or **Original** (the file as you saved it, when a browser can show its format).
+3. Pick how long it lasts: **1 day** or **7 days**.
+4. **Create link**. Bento copies it for you: paste it in any chat or email.
+
+Whoever opens it sees the photo in their browser and can download it. The photo is encrypted on your device before it leaves, and the key is only in the link (after the `#`, which browsers never send to a server): not even Bento can see it. Anyone you pass the link to can open it, so share it only with whom you trust.
+
+Your links are in **Settings › General › Public links**, where you can copy one again or delete it before it expires. The link stops working once it expires or you delete it. Links are available when Bento is connected to Telegram; videos and documents can’t be shared this way yet.
 
 ## Import what you already have in Telegram
 

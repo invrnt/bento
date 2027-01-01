@@ -16,6 +16,7 @@ import {
   setDesktopPreferences,
 } from "../onboarding/desktopHost";
 import { memoriesEnabled, setMemoriesEnabled } from "../photos/timeline/MemoriesCard";
+import { PublicLinksCard } from "./PublicLinksCard";
 import { SettingsCard, ToggleRow } from "./SettingsCard";
 import { TelemetryCard } from "./TelemetryCard";
 import { UpdatePanel } from "./UpdatePanel";
@@ -58,6 +59,8 @@ export function GeneralSection({ desktop, onLocaleChange = (locale) => setLocale
       <MemoriesPreferenceCard />
 
       <DesktopPreferencesCard desktop={desktop} />
+
+      <PublicLinksCard />
 
       <TelemetryCard />
 
