@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -308,7 +307,7 @@ private fun ReadyBody(
             Text(
                 link.url,
                 color = c.ink,
-                style = BentoTheme.typography.caption.copy(fontFamily = FontFamily.Monospace),
+                style = BentoTheme.typography.mono.copy(fontSize = BentoTheme.typography.caption.fontSize),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

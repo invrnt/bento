@@ -26,12 +26,12 @@
     <string name="public_link_expires_soon">Caduca en unos minutos</string>
     <plurals name="public_link_expires_hours">
         <item quantity="one">Caduca en %1$d h</item>
-        <item quantity="many">Caduca en %1$d h</item>
+        <item quantity="many">Caduca en %1$d de h</item>
         <item quantity="other">Caduca en %1$d h</item>
     </plurals>
     <plurals name="public_link_expires_days">
         <item quantity="one">Caduca en %1$d día</item>
-        <item quantity="many">Caduca en %1$d días</item>
+        <item quantity="many">Caduca en %1$d de días</item>
         <item quantity="other">Caduca en %1$d días</item>
     </plurals>
     <string name="public_link_error_daily_limit">Creaste muchos enlaces hoy. Vuelve a intentarlo mañana.</string>
