@@ -13,11 +13,12 @@ Run times are not documented here: look at a recent run on the
 | Workflow | File | Trigger | Required on `main` |
 | --- | --- | --- | --- |
 | CI | `ci.yml` | every pull request, every push to `main`, manual | yes, through `CI result` |
-| Android | `android.yml` | pushes to `main` that touch Android or the engine (`apps/engine`), weekly, manual | no |
-| Android Journeys | `android-journeys.yml` | pushes to `main` that touch Android or the engine, manual | no |
+| Android | `android.yml` | pushes to `main` that touch Android or the engine (`apps/engine`), release pull requests (they change `VERSION`), weekly, manual | no |
+| Android Journeys | `android-journeys.yml` | pushes to `main` that touch Android or the engine, release pull requests, manual | no |
 | Web spaces screens | `web-spaces-screens.yml` | manual | no |
 | Desktop native | `desktop-native.yml` | pull requests and pushes that touch the desktop app, the CLI crate or the engine build scripts, weekly, manual | no |
 | Release build | `release-build.yml` | manual only, dispatched on a `v*` tag | no |
+| Release cache | `release-cache.yml` | pushes to `main` that touch the engine's dependencies or build scripts, daily, manual | no |
 | Site deploy | `site-deploy.yml` | every published release, pushes to `main` that touch `apps/site`, manual | no |
 | CodeQL | `codeql.yml` | pull requests (not Markdown-only), pushes to `main`, weekly | no |
 | Scorecard | `scorecard.yml` | weekly and on pushes to `main` | no |
@@ -167,9 +168,10 @@ Every desktop job in `release-build.yml` and `desktop-native.yml` (and the CLI-o
 `.github/actions/rust-engine-setup`, then the usual build; `build-sidecar.mjs` calls `scripts/build-engine.sh`:
 
 - Rust toolchain pinned to the same version as `Engine (Rust)` in `ci.yml` (keep both in step), with
-  `Swatinem/rust-cache` using `shared-key: desktop-<id>` so `desktop-native.yml` and `release-build.yml` share the
-  per-platform Rust, `libheif` and `vcpkg` caches (`desktop-native.yml` saves caches only on non-PR runs and compiles
-  with the fast `ci-release` Cargo profile, while `release-build.yml` uses `release` with thin LTO).
+  `Swatinem/rust-cache`. `desktop-native.yml` uses `shared-key: desktop-<id>` (saved only on non-PR runs; the fast
+  `ci-release` Cargo profile). `release-build.yml` restores `release-<id>`, the `release` profile with thin LTO,
+  which only `release-cache.yml` writes (see [Release caches](#release-caches)). The `libheif` and `vcpkg` caches are
+  shared per platform.
 - libheif >= 1.17 with libde265, bundled next to `bento-sidecar` through `BENTO_LIBHEIF_PREFIX`. Linux (Ubuntu 22.04
   ships 1.12) and macOS build it with `scripts/build-libheif.sh` from pinned, SHA-256-checked release tarballs, cached
   per target and script hash; macOS compiles for `MACOSX_DEPLOYMENT_TARGET=12.0`. Windows installs
@@ -220,16 +222,28 @@ push. The other workflows report status but do not block merging.
 - Rust: `Swatinem/rust-cache` caches `~/.cargo` and `apps/engine/target`, keyed by the toolchain and `Cargo.lock`.
   Only pushes to `main` and manual runs save it; pull requests restore it without writing their own. Desktop builds
   use their own per-target keys, plus caches for the libheif prefix (Linux, macOS) and vcpkg's binary cache
-  (Windows). `release-build.yml`'s `addons` job uses `addons-<id>`, the journeys host engine `journeys-host`. The
+  (Windows). `release-build.yml`'s `addons` job restores `release-addons-<id>`, the journeys host engine
+  `journeys-host`. The
   Android engine (`android-setup`) uses `shared-key: android` (saved by non-PR jobs with `ndk: "true"` so `ci.yml` PRs
   reuse `android.yml`'s cache), and caches `cargo-ndk` and `uniffi-bindgen` separately.
-- `llama-server`: `release-build.yml`'s `addons` job caches `dist/llama-server` per platform and mode, keyed strictly
-  by `scripts/build-llama-server.sh` and `scripts/build-llama-server.ps1` (no fallback restore key).
+- `llama-server`: `release-cache.yml` caches `dist/llama-server` per platform, keyed strictly by
+  `scripts/build-llama-server.sh` and `scripts/build-llama-server.ps1` (no fallback restore key), and
+  `release-build.yml`'s `addons` job restores it.
 
 The Android setup shared by `ci.yml`, `android.yml` and `android-journeys.yml` lives in
 `.github/actions/android-setup`.
 
 A cache miss only makes a run slower; no job depends on a cache being present.
+
+### Release caches
+
+`release-build.yml` builds what gets signed, so it never saves a cache (dry runs included) and restores only the
+`release-*` caches that `release-cache.yml` writes. That workflow mirrors the release jobs' toolchain and environment
+up to the Cargo and CMake builds (`scripts/build-engine.sh`, `scripts/build-addons.sh`), without secrets, and stops
+early when its cache is already current. GitHub scopes caches by ref: a run on a `v*` tag sees its own tag's caches
+and `main`'s, never those of a pull request or another branch, and pull requests cannot write `main`'s caches. So
+every cached object in a release was compiled from code merged into `main`. `scripts/ci/release-cache.test.ts`
+checks that no other workflow writes those keys and that `release-build.yml` saves none.
 
 ### Site deploy (`site-deploy.yml`)
 
