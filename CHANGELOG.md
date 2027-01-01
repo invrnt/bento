@@ -15,6 +15,17 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
+### Added
+
+- **Android**: Public links from the photo viewer (⋮ › Create public link…): pick size and expiry, then share or
+  copy the link. Your links are in Settings › General, where you can copy or delete them.
+- **Desktop, Site**: Public links. Share a photo with anyone, even without Telegram or Bento: **Create public link…**
+  encrypts it on your computer, uploads only the ciphertext and gives you a link that lasts 1 or 7 days, with the key
+  after the `#` so nobody else, Bento included, can see the photo. The recipient opens it in any browser. Your links
+  are listed in Settings › General, where you can copy or delete them.
+
 ### Fixed
 
 - **Android**: Account and activity shows failed uploads as one notice with "Retry all" instead of one identical
@@ -32,12 +43,6 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
-- **Android**: Public links from the photo viewer (⋮ › Create public link…): pick size and expiry, then share or
-  copy the link. Your links are in Settings › General, where you can copy or delete them.
-- **Desktop, Site**: Public links. Share a photo with anyone, even without Telegram or Bento: **Create public link…**
-  encrypts it on your computer, uploads only the ciphertext and gives you a link that lasts 1 or 7 days, with the key
-  after the `#` so nobody else, Bento included, can see the photo. The recipient opens it in any browser. Your links
-  are listed in Settings › General, where you can copy or delete them.
 - **Desktop**: People. Bento finds the faces in your photos on your computer and groups them by person, so you can
   name them, merge two that are the same person, hide someone, and say "not this person" on a photo. On by default;
   Settings › People turns it off and deletes that data. It needs the new `faces` addon, which Bento installs by itself.
@@ -565,7 +570,8 @@ Tagged but never published: its changes shipped in 0.4.9.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.9.0...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/invrnt/bento/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/invrnt/bento/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/invrnt/bento/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/invrnt/bento/compare/v0.6.0...v0.8.0
