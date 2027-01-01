@@ -17,6 +17,16 @@ inputs:
   save-cache:
     description: Save the cargo cache at the end of the job.
     default: "true"
+  cache-prefix:
+    description: >-
+      Cargo cache family. `desktop` (desktop-native.yml, debug and ci-release builds) or `release` (the release
+      profile: written only by release-cache.yml, read by release-build.yml; see that workflow for why).
+    default: desktop
+
+outputs:
+  cache-hit:
+    description: "`true` when the cargo cache was restored from an exact key match."
+    value: ${{ steps.cargo-cache.outputs.cache-hit }}
 
 runs:
   using: composite
@@ -37,11 +47,12 @@ runs:
       shell: bash
       # Electron 43's minimum; libheif, libde265 and the engine's C dependencies are compiled for it.
       run: echo "MACOSX_DEPLOYMENT_TARGET=12.0" >> "$GITHUB_ENV"
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+    - id: cargo-cache
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         workspaces: apps/engine -> target
-        # shared-key drops the job id so desktop-native.yml and release-build.yml share the per-platform cache.
-        shared-key: desktop-${{ inputs.cache-key }}
+        # shared-key drops the job id so every workflow of one family shares the per-platform cache.
+        shared-key: ${{ inputs.cache-prefix }}-${{ inputs.cache-key }}
         save-if: ${{ inputs.save-cache }}
 
     - name: libheif build tools (Linux)

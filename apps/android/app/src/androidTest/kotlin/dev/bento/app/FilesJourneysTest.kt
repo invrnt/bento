@@ -84,9 +84,15 @@ class FilesJourneysTest {
     fun j06_shareToBento() {
         joinHostCloud()
         val folder = runBlocking { journey.phone.createFolder(FolderCreateRequest(name = "Compartidos")) }
+        // A freshly booted emulator's MediaProvider is still scanning the volumes it just mounted. An item inserted
+        // during that scan can lose its owner, and the share intent below then fails with "UID … does not have
+        // permission to content://media/…" (seen on CI, Dec 2026 and Jan 2027). Wait for the scan to settle first.
+        waitForMediaIdle()
         val uris =
             (1..3).map { insertImage("Playa $it $run.jpg", Color.rgb(40 * it, 120, 200)) } +
                 insertDownload("BentoShare", "Contrato $run.pdf", "application/pdf", pdf("Contrato"))
+        waitForMediaIdle()
+        uris.forEach { uri -> resolver.openInputStream(uri)!!.close() } // fails here, clearly, if access was lost
         journey.scenario?.close()
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE)
             .setClass(journey.context, ShareActivity::class.java)
@@ -334,6 +340,10 @@ class FilesJourneysTest {
                     true
             (online != on).takeIf { it }
         }
+    }
+
+    private fun waitForMediaIdle() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) MediaStore.waitForIdle(resolver)
     }
 
     private fun insertImage(name: String, color: Int): Uri {

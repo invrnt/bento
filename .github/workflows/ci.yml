@@ -31,8 +31,12 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      # A release pull request (it changes VERSION) runs what a push to main runs: its runs are the release's CI
+      # evidence (docs/dev/releasing.md), so the merge is not tested again. Its Android checks run in android.yml.
       android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.android == 'true' }}
-      engine: ${{ github.event_name != 'pull_request' || steps.filter.outputs.engine == 'true' }}
+      engine: >-
+        ${{ github.event_name != 'pull_request' || steps.filter.outputs.engine == 'true'
+        || steps.filter.outputs.release == 'true' }}
       code: ${{ github.event_name != 'pull_request' || steps.code.outputs.code == 'true' }}
     steps:
       - if: github.event_name == 'pull_request'
@@ -71,6 +75,8 @@ jobs:
             engine:
               - 'apps/engine/**'
               - '.github/workflows/ci.yml'
+            release:
+              - 'VERSION'
       # Anything besides Markdown. A Markdown-only pull request skips Lint, Web, Desktop and Relay; Site and docs
       # (link checker) and Tooling (changelog, generated README) still run.
       - id: code

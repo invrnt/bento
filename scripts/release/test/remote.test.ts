@@ -234,6 +234,42 @@ describe.skipIf(!HAVE_SSH_KEYGEN)("Actions CI evidence", () => {
     expect(remote.actionsCiEvidenceProblems(f.root, git(f.root, "rev-parse", "HEAD")).length).toBe(3);
   });
 
+  test("accepts a release pull request's runs through the tree the API reports", () => {
+    f.setUp();
+    const tree = git(f.root, "rev-parse", `${f.commit}^{tree}`);
+    // The pull request's head commit is not in this clone (squash merge): only head_commit.tree_id ties it.
+    const prHead = "ab".repeat(20);
+    const state = f.readState();
+    for (const wf of remote.CI_WORKFLOWS) {
+      state.workflow_runs[wf] = [
+        {
+          id: 200,
+          event: "pull_request",
+          head_sha: prHead,
+          head_commit: { id: prHead, tree_id: tree },
+          head_repository: { full_name: "invrnt/bento" },
+          status: "completed",
+          conclusion: "success",
+        },
+      ];
+    }
+    f.writeState(state);
+    expect(remote.actionsCiEvidenceProblems(f.root, f.commit)).toEqual([]);
+    // Another tree does not count.
+    for (const wf of remote.CI_WORKFLOWS) state.workflow_runs[wf][0].head_commit.tree_id = "cd".repeat(20);
+    f.writeState(state);
+    expect(remote.actionsCiEvidenceProblems(f.root, f.commit).length).toBe(3);
+  });
+
+  test("ignores runs from a fork, even of the same commit", () => {
+    f.setUp();
+    f.setPassingCi();
+    const state = f.readState();
+    for (const wf of remote.CI_WORKFLOWS) state.workflow_runs[wf][0].head_repository = { full_name: "someone/bento" };
+    f.writeState(state);
+    expect(remote.actionsCiEvidenceProblems(f.root, f.commit).length).toBe(3);
+  });
+
   test("fails when android journeys failed or are missing", () => {
     f.setUp();
     f.setPassingCi();

@@ -16,6 +16,12 @@
 #   gh workflow run release-build.yml --ref vX.Y.Z                    # release build, on the signed tag
 #   gh workflow run release-build.yml --ref main -f release=false     # dry run on any branch, no secrets
 #
+# Caches: this workflow only READS build caches and never writes one. The release-profile cargo caches and the
+# llama-server builds it restores are written by release-cache.yml, from main only. GitHub scopes caches by ref: a
+# run on a tag sees its own tag's caches and main's, never those of pull requests or other branches. So what goes
+# into a signed build was compiled from code already merged into main, not from a pull request or a dry run.
+# scripts/ci/release-cache.test.ts keeps it that way.
+#
 # See docs/dev/releasing.md.
 name: Release build
 
@@ -107,6 +113,9 @@ jobs:
         uses: ./.github/actions/rust-engine-setup
         with:
           cache-key: ${{ matrix.id }}
+          # Read-only: the release-profile cache that release-cache.yml warms on main (see the header).
+          cache-prefix: release
+          save-cache: "false"
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: bento-release build --for-import
         shell: bash
@@ -186,7 +195,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/engine -> target
-          key: addons-${{ matrix.id }}
+          # Read-only, warmed on main by release-cache.yml (see the header).
+          shared-key: release-addons-${{ matrix.id }}
+          save-if: "false"
       - name: Linux build tools
         if: runner.os == 'Linux'
         env:
@@ -194,11 +205,12 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q cmake ninja-build build-essential ${LLAMA_CC:+"$LLAMA_CC"}
-      - name: Cache llama-server build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Read-only, warmed on main by release-cache.yml (see the header). A miss compiles llama-server here.
+      - name: Restore the llama-server build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist/llama-server
-          key: release-llama-${{ inputs.release && 'prod' || 'dry' }}-${{ matrix.id }}-${{ hashFiles('scripts/build-llama-server.sh', 'scripts/build-llama-server.ps1') }}
+          key: release-llama-${{ matrix.id }}-${{ hashFiles('scripts/build-llama-server.sh', 'scripts/build-llama-server.ps1') }}
       - name: bento-release build --for-import --only addons
         shell: bash
         env:

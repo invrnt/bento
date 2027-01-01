@@ -132,7 +132,15 @@ function failWith(heading: string, problems: string[]): never {
 
 // ---------------------------------------------------------------------------------------------- CI evidence
 
-/** Verifies each required GitHub Actions workflow has a completed success run for `commit` or its tree. */
+/**
+ * Verifies each required GitHub Actions workflow has a completed success run for `commit` or its tree.
+ *
+ * A run matches when its head commit is `commit` or has the same git tree. That is how the runs of a release pull
+ * request count for the squash-merged commit on main: an up-to-date branch squashes to the very same tree, so the
+ * code is byte for byte what was tested. The tree comes from the run's `head_commit.tree_id` (a pull request's head
+ * commit is not in a clone of main), or from the local repository when the API leaves it out. Only runs of this
+ * repository count: a fork's run of the same tree would have had its workflow files under the fork's control.
+ */
 export function actionsCiEvidenceProblems(
   root: string,
   commit: string,
@@ -141,25 +149,32 @@ export function actionsCiEvidenceProblems(
 ): string[] {
   const tree = git(root, ["rev-parse", `${commit}^{tree}`]);
   const treeCache = new Map<string, string>([[commit, tree]]);
-  const matchesCommitOrTree = (sha: string): boolean => {
-    if (!sha || !HEX_SHA.test(sha)) return false;
-    if (sha === commit) return true;
+  const localTree = (sha: string): string => {
     if (!treeCache.has(sha)) treeCache.set(sha, git(root, ["rev-parse", "-q", "--verify", `${sha}^{tree}`], false));
-    const candidate = treeCache.get(sha);
+    return treeCache.get(sha) ?? "";
+  };
+  const matchesCommitOrTree = (run: Record<string, Json>): boolean => {
+    const sha = String(run.head_sha ?? "");
+    if (!sha || !HEX_SHA.test(sha)) return false;
+    const headRepository = isObject(run.head_repository) ? String(run.head_repository.full_name ?? "") : "";
+    if (headRepository && headRepository.toLowerCase() !== repository.toLowerCase()) return false;
+    if (sha === commit) return true;
+    const reported = isObject(run.head_commit) ? String(run.head_commit.tree_id ?? "") : "";
+    const candidate = HEX_SHA.test(reported) ? reported : localTree(sha);
     return Boolean(candidate) && candidate === tree;
   };
   const problems: string[] = [];
   for (const workflow of workflows) {
     let data: Json;
     try {
-      data = ghApi(`repos/${repository}/actions/workflows/${workflow}/runs?per_page=20`);
+      data = ghApi(`repos/${repository}/actions/workflows/${workflow}/runs?per_page=50`);
     } catch (error) {
       if (!(error instanceof ReleaseError)) throw error;
       problems.push(`GitHub Actions ${workflow}: ${error.message}`);
       continue;
     }
     const runs: Json[] = isObject(data) && Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
-    const matching = runs.filter((run) => isObject(run) && matchesCommitOrTree(String(run.head_sha ?? "")));
+    const matching = runs.filter((run) => isObject(run) && matchesCommitOrTree(run));
     if (matching.some((run) => run.status === "completed" && run.conclusion === "success")) continue;
     if (matching.length) {
       const latest = matching[0];
