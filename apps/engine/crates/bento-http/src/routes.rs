@@ -15,6 +15,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::routes_account::router())
         .merge(crate::routes_vault::router())
         .merge(crate::routes_telegram::router())
+        .merge(crate::routes_public_links::router())
         .merge(crate::routes_pairing::router())
         .merge(crate::routes_devices::router())
         .merge(crate::routes_content::router())

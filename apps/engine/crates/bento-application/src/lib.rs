@@ -24,6 +24,7 @@ pub mod photo_placement;
 pub mod photo_selection;
 pub mod photo_versions;
 pub mod photos;
+pub mod public_links;
 pub mod search;
 pub mod settings;
 pub mod sharing;

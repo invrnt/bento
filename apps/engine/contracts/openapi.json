@@ -1409,6 +1409,36 @@
         "title": "CodeRequest",
         "type": "object"
       },
+      "CreatePublicLinkRequest": {
+        "properties": {
+          "lang": {
+            "description": "`en` points the link at the English page.",
+            "title": "Lang",
+            "type": "string"
+          },
+          "quality": {
+            "default": "standard",
+            "description": "`standard`: the preview, at most 1600 px. `original`: the file as backed up, when a browser can show it.",
+            "enum": [
+              "standard",
+              "original"
+            ],
+            "title": "Quality",
+            "type": "string"
+          },
+          "ttl_days": {
+            "default": 7,
+            "enum": [
+              1,
+              7
+            ],
+            "title": "Ttl Days",
+            "type": "integer"
+          }
+        },
+        "title": "CreatePublicLinkRequest",
+        "type": "object"
+      },
       "CreatedVaultResponse": {
         "properties": {
           "recovery_code": {
@@ -3802,6 +3832,84 @@
           "next_cursor"
         ],
         "title": "PhotoTimelineResponse",
+        "type": "object"
+      },
+      "PublicLinkResponse": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "filename": {
+            "description": "The name the recipient sees.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "quality": {
+            "enum": [
+              "standard",
+              "original"
+            ],
+            "title": "Quality",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "url": {
+            "description": "The full link, key included in the fragment: whoever has it sees the photo.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "asset_id",
+          "filename",
+          "quality",
+          "url",
+          "size_bytes",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "PublicLinkResponse",
+        "type": "object"
+      },
+      "PublicLinksResponse": {
+        "properties": {
+          "available": {
+            "description": "False when this engine cannot create links (no Telegram backend); clients hide the action.",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicLinkResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "items"
+        ],
+        "title": "PublicLinksResponse",
         "type": "object"
       },
       "PushTarget": {
@@ -9293,6 +9401,56 @@
         "summary": "Asset Preview"
       }
     },
+    "/api/assets/{asset_id}/public-links": {
+      "post": {
+        "description": "Encrypts the photo on this device with a new key, uploads only the ciphertext to the public links service and answers with the link (key in its fragment). Photos only. Errors: `public_link_photos_only`, `public_link_original_unsupported` (400), `public_link_too_large` (413), `public_link_daily_limit` (429), `public_link_unavailable` (503), `public_link_storage_full` (507).",
+        "operationId": "create_public_link_api_assets__asset_id__public_links_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePublicLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Public Link"
+      }
+    },
     "/api/assets/{asset_id}/share/telegram": {
       "post": {
         "description": "Sends a plaintext copy of the file to a chat the person picked. The first send of a file decrypts and uploads it once; Telegram then holds that copy, and later sends of the same file (to any chat) reuse it without uploading (`reused: true`). Files imported from a Telegram chat reuse the message they came from. Videos Telegram plays inline (MP4, MOV) go as streamable videos. The send keeps running if the client stops waiting.",
@@ -13426,6 +13584,79 @@
           }
         },
         "summary": "Rotate Photo"
+      }
+    },
+    "/api/public-links": {
+      "get": {
+        "description": "Live public links this device created, newest first (device-local, not synced). See docs/api/public-links-contract.md.",
+        "operationId": "list_public_links_api_public_links_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asset_id",
+            "required": false,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicLinksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Public Links"
+      }
+    },
+    "/api/public-links/{link_id}": {
+      "delete": {
+        "description": "Deletes the link on the public links service and forgets it on this device. Nobody can open it afterwards.",
+        "operationId": "delete_public_link_api_public_links__link_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "title": "Link Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Public Link"
       }
     },
     "/api/search": {

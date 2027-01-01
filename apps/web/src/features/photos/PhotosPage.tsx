@@ -15,7 +15,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlbumsApi } from "../../api/albums";
 import type { PhotoAsset, PhotosApi, TimelineFilter } from "../../api/photos";
-import { assetDownloadUrl } from "../../api/photos";
+import { assetDownloadUrl, assetThumbnailUrl } from "../../api/photos";
 import type { TakeoutApi } from "../../api/takeout";
 import { restoreTrash } from "../../api/trash";
 import { Button } from "../../components/Button";
@@ -29,8 +29,11 @@ import { formatMessage, formatPlural } from "../../lib/format";
 import { downloadAssets } from "../downloads/assetDownloads";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
+import type { PublicLinkApi, PublicLinkTarget } from "../share/PublicLinkDialog";
+import { PublicLinkDialog } from "../share/PublicLinkDialog";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
+import { usePublicLinksAvailable } from "../share/usePublicLinks";
 import { AllSpacesChip } from "../spaces/AllSpacesChip";
 import { SpaceNewsStrip } from "../spaces/news/SpaceNewsStrip";
 import { useCurrentSpace, useDestinationText, useSpaceApis } from "../spaces/SpaceContext";
@@ -95,6 +98,7 @@ export type PhotosPageProps = {
   query?: string;
   restoreFromTrash?: (ids: string[]) => Promise<unknown>;
   shareApi?: ShareApi;
+  publicLinkApi?: PublicLinkApi;
   /** Google Takeout import API (tests pass a fake). */
   takeoutApi?: TakeoutApi;
   /** Replaces the page title (an album shows its name). */
@@ -119,6 +123,7 @@ export function PhotosPage({
   query = "",
   restoreFromTrash = restoreTrash,
   shareApi,
+  publicLinkApi,
   takeoutApi,
   title,
 }: PhotosPageProps) {
@@ -154,6 +159,21 @@ export function PhotosPage({
 
   const [scrollToDate, setScrollToDate] = useState<string | null>(null);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
+  const [publicLinkTarget, setPublicLinkTarget] = useState<PublicLinkTarget | null>(null);
+  const publicLinksAvailable = usePublicLinksAvailable(publicLinkApi?.list);
+  // Public links read the photo from this device's own library, so shared spaces do not offer them.
+  const publicLinkFor = (
+    asset: Pick<PhotoAsset, "filename" | "id" | "kind" | "mime_type" | "thumbnail_etag" | "thumbnail_url">,
+  ) =>
+    publicLinksAvailable && !space.shared && asset.kind === "image"
+      ? () =>
+          setPublicLinkTarget({
+            id: asset.id,
+            mimeType: asset.mime_type,
+            name: asset.filename,
+            thumbnailUrl: asset.thumbnail_etag === null ? null : assetThumbnailUrl(asset, 256),
+          })
+      : undefined;
   const [importOpen, setImportOpen] = useState(false);
   const [takeoutOpen, setTakeoutOpen] = useState(false);
   const [slideshow, setSlideshow] = useState<SlideshowSource | null>(null);
@@ -302,6 +322,7 @@ export function PhotosPage({
           onOpen: () => setSelectedAsset(asset),
           onRemoveFromAlbum: () => void actions.removeFromAlbum(asset),
           onSelect: inSelection ? undefined : () => selection.toggle(asset.id),
+          onPublicLink: publicLinkFor(asset),
           onShare: () =>
             setShareTarget({ hasPlayback: Boolean(asset.playback_url), id: asset.id, name: asset.filename }),
           onToggleFavorite: () => void actions.toggleFavoriteFromMenu(asset),
@@ -550,6 +571,7 @@ export function PhotosPage({
         }}
         onNext={nextAsset ? () => setSelectedAsset(nextAsset) : undefined}
         onPrevious={previousAsset ? () => setSelectedAsset(previousAsset) : undefined}
+        onPublicLink={publicLinksAvailable && !space.shared ? (asset) => publicLinkFor(asset)?.() : undefined}
         onShare={(asset) =>
           setShareTarget({ hasPlayback: Boolean(asset.playback_url), id: asset.id, name: asset.filename })
         }
@@ -568,6 +590,7 @@ export function PhotosPage({
       {slideshow ? <Slideshow api={api} onClose={closeSlideshow} source={slideshow} /> : null}
       {transfers.dialogs}
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
+      <PublicLinkDialog api={publicLinkApi} onClose={() => setPublicLinkTarget(null)} target={publicLinkTarget} />
       <ImportFromTelegramDialog api={importApi} onClose={() => setImportOpen(false)} open={importOpen} />
       <TakeoutImportDialog api={takeoutApi} onClose={() => setTakeoutOpen(false)} open={takeoutOpen} />
     </div>

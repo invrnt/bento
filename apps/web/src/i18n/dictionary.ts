@@ -19,6 +19,7 @@ import { enOnboarding } from "./en/onboarding";
 import { enPeople } from "./en/people";
 import { enPhotoEditor } from "./en/photoEditor";
 import { enPhotos } from "./en/photos";
+import { enPublicLinks } from "./en/publicLinks";
 import { enShortcuts } from "./en/shortcuts";
 import { enSlideshow } from "./en/slideshow";
 import { enSpacesBackup } from "./en/spacesBackup";
@@ -52,6 +53,7 @@ import { esOnboarding } from "./es/onboarding";
 import { esPeople } from "./es/people";
 import { esPhotoEditor } from "./es/photoEditor";
 import { esPhotos } from "./es/photos";
+import { esPublicLinks } from "./es/publicLinks";
 import { esShortcuts } from "./es/shortcuts";
 import { esSlideshow } from "./es/slideshow";
 import { esSpacesBackup } from "./es/spacesBackup";
@@ -692,6 +694,7 @@ export const es = {
   ...esWork,
   ...esUpdatePrompt,
   ...esTelemetry,
+  ...esPublicLinks,
   ...esDownloads,
   ...esTakeout,
   ...esBackup,
@@ -733,6 +736,7 @@ export const en: Record<MessageKey, string> = {
   ...enWork,
   ...enUpdatePrompt,
   ...enTelemetry,
+  ...enPublicLinks,
   ...enDownloads,
   ...enTakeout,
   ...enBackup,

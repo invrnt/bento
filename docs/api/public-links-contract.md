@@ -72,3 +72,18 @@ reviews it.
 
 Links expire 1 or 7 days after creation. Each upload deletes up to 50 expired links (ciphertext and rows), so storage
 is cleaned without a scheduled job; `GET` answers `410 expired` in the meantime.
+
+## Engine API
+
+The engine makes and keeps the links; clients never see the key material except inside the returned `url`.
+
+- `GET /api/public-links[?asset_id=]`: `{available, items}`. `available` is false when this engine cannot make
+  links (no Telegram backend), and clients then hide the action. Items are the live links this device created, newest
+  first; the delete token never leaves the engine.
+- `POST /api/assets/{asset_id}/public-links` with `{quality: "standard"|"original", ttl_days: 1|7, lang: "es"|"en"}`:
+  `201` and the link. `standard` sends the preview (at most 1600 px); `original` sends the file as backed up when its
+  real type (sniffed from the bytes) is one a browser shows. Errors: `400 public_link_photos_only` /
+  `public_link_original_unsupported`, `413 public_link_too_large`, `429 public_link_daily_limit`,
+  `507 public_link_storage_full`, `503 public_link_unavailable`.
+- `DELETE /api/public-links/{link_id}`: `204`; deletes the ciphertext on the server, then forgets the link.
+

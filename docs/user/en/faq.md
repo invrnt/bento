@@ -54,7 +54,7 @@ There is no iPhone app yet. On any phone you can use Telegram to send things to 
 
 ## Can I share with someone who doesn’t use Telegram?
 
-Not yet. For now you can [send a copy through Telegram](share-and-import.md) to any chat. Public links are not available yet.
+Yes, photos: [create a public link](share-and-import.md#share-a-photo-with-a-link) that opens in any browser for 1 or 7 days. The photo is encrypted on your device and only the link carries the key. For other files, [send a copy through Telegram](share-and-import.md).
 
 ## Can I share a library with my family?
 

@@ -5,6 +5,7 @@ import {
   Download,
   Heart,
   Info,
+  Link2,
   MonitorPlay,
   PenLine,
   RotateCw,
@@ -53,6 +54,8 @@ export type PhotoLightboxProps = {
   onNext?: () => void;
   onPrevious?: () => void;
   onShare?: (asset: Asset) => void;
+  /** Set when this engine can make public links; shown for photos only. */
+  onPublicLink?: (asset: Asset) => void;
   /** Starts a slideshow at this asset over the list the viewer pages through. */
   onSlideshow?: (asset: Asset) => void;
   onToggleFavorite: (asset: Asset) => void;
@@ -101,6 +104,7 @@ function PhotoViewer({
   onNext,
   onPrevious,
   onShare,
+  onPublicLink,
   onSlideshow,
   onToggleFavorite,
   position,
@@ -328,6 +332,16 @@ function PhotoViewer({
                   icon={<Send />}
                   label={t("share.action")}
                   onClick={() => onShare(asset)}
+                  size="lg"
+                  tooltipSide="bottom"
+                  variant="overlay"
+                />
+              ) : null}
+              {onPublicLink && asset.kind === "image" ? (
+                <IconButton
+                  icon={<Link2 />}
+                  label={t("publicLink.action")}
+                  onClick={() => onPublicLink(asset)}
                   size="lg"
                   tooltipSide="bottom"
                   variant="overlay"

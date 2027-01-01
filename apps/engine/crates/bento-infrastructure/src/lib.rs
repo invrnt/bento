@@ -9,6 +9,7 @@ pub mod models;
 pub mod mtproto;
 pub mod parent_watch;
 pub mod people;
+pub mod public_links;
 pub mod runtime;
 pub mod services;
 pub mod settings;

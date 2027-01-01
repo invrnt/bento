@@ -12,7 +12,18 @@ Bento te lo dice antes de enviar: **«Se enviará una copia sin cifrar a ese cha
 
 Los vídeos llegan como vídeos que se reproducen en el chat. Si un vídeo tiene versión ligera (720p), puedes enviarla en lugar del original: se sube mucho más rápido.
 
-Todavía no hay enlaces públicos para compartir con alguien que no usa Telegram.
+## Compartir una foto con un enlace
+
+Para alguien que no usa Telegram ni Bento:
+
+1. En una foto, elige **Crear enlace público…** (en el menú de la foto o arriba en el visor).
+2. Elige el tamaño: **Estándar** (hasta 1600 px, carga al instante) u **Original** (el archivo tal como lo guardaste, si el navegador puede mostrar su formato).
+3. Elige cuánto dura: **1 día** o **7 días**.
+4. **Crear enlace**. Bento lo copia por ti: pégalo en cualquier chat o correo.
+
+Quien lo abra ve la foto en su navegador y puede descargarla. La foto se cifra en tu dispositivo antes de salir y la clave solo está en el enlace (después del `#`, que los navegadores nunca envían a un servidor): ni siquiera Bento puede verla. Cualquiera a quien le pases el enlace podrá abrirlo, así que compártelo solo con quien confíes.
+
+Tus enlaces están en **Ajustes › General › Enlaces públicos**, donde puedes copiarlos otra vez o borrarlos antes de que caduquen. El enlace deja de funcionar cuando caduca o lo borras. Los enlaces están disponibles cuando Bento está conectado a Telegram; los vídeos y documentos todavía no se pueden compartir así.
 
 ## Importar lo que ya tienes en Telegram
 

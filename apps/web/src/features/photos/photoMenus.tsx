@@ -1,4 +1,16 @@
-import { Download, Eye, Heart, HeartOff, Send, SquareCheck, SquareLibrary, SquareMinus, Trash2, X } from "lucide-react";
+import {
+  Download,
+  Eye,
+  Heart,
+  HeartOff,
+  Link2,
+  Send,
+  SquareCheck,
+  SquareLibrary,
+  SquareMinus,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import type { Album } from "../../api/albums";
 import type { PhotoAsset } from "../../api/photos";
@@ -89,6 +101,8 @@ export type PhotoMenuHandlers = {
   /** Starts a selection with this photo; omitted when it is already selected. */
   onSelect?: () => void;
   onShare: () => void;
+  /** "Crear enlace público…"; omitted when this engine cannot make links or the file is not a photo. */
+  onPublicLink?: () => void;
   onToggleFavorite: () => void;
   onTrash: () => void;
   /** "Copiar a…" and "Mover a…" another space. */
@@ -100,6 +114,9 @@ export function photoMenuItems(asset: PhotoAsset, handlers: PhotoMenuHandlers): 
   const items: MenuItem[] = [
     { icon: <Eye />, id: "open", label: t("menus.photos.open"), onSelect: handlers.onOpen },
     { icon: <Send />, id: "share", label: t("share.action"), onSelect: handlers.onShare },
+    ...(handlers.onPublicLink
+      ? [{ icon: <Link2 />, id: "public-link", label: t("publicLink.action"), onSelect: handlers.onPublicLink }]
+      : []),
     { icon: <Download />, id: "download", label: t("quicklook.download"), onSelect: handlers.onDownload },
     {
       icon: asset.favorite ? <HeartOff /> : <Heart />,
