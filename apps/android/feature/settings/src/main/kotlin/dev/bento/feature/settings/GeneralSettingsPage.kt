@@ -49,6 +49,7 @@ fun GeneralPage(state: SettingsUiState, actions: SettingsActions, onBack: (() ->
                 icon = BentoIcons.History
             )
         }
+        state.publicLinks?.let { links -> PublicLinksGroup(links, actions.onDeletePublicLink) }
         LockGroup(state, actions)
         SettingsNote(stringResource(StringsR.string.settings_lock_background_note))
     }

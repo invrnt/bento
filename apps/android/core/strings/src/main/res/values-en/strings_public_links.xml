@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Public links: the sheet from the viewer and the list in Settings. Keep parity with values. -->
+<resources>
+    <string name="public_link_action">Create public link…</string>
+    <string name="public_link_title">Public link</string>
+    <string name="public_link_quality_label">Size</string>
+    <string name="public_link_quality_standard">Standard</string>
+    <string name="public_link_quality_original">Original</string>
+    <string name="public_link_quality_standard_hint">Up to 1600 px, like in chats. Loads instantly.</string>
+    <string name="public_link_quality_original_hint">The file exactly as you saved it.</string>
+    <string name="public_link_quality_original_unsupported">Browsers cannot show this format, so it is shared in standard size.</string>
+    <string name="public_link_ttl_label">Expires in</string>
+    <string name="public_link_ttl_1">1 day</string>
+    <string name="public_link_ttl_7">7 days</string>
+    <string name="public_link_notice">Anyone with the link can see this photo, even without Bento. It is encrypted on this phone and the key is in the link: not even Bento can see it.</string>
+    <string name="public_link_create">Create link</string>
+    <string name="public_link_creating">Encrypting and uploading the photo…</string>
+    <string name="public_link_share">Share link</string>
+    <string name="public_link_share_title">Share public link</string>
+    <string name="public_link_copy">Copy</string>
+    <string name="public_link_copied">Copied</string>
+    <string name="public_link_delete">Delete link</string>
+    <string name="public_link_delete_confirm">Delete? Nobody will open it</string>
+    <string name="public_link_deleted">Link deleted. Nobody can open it anymore.</string>
+    <string name="public_link_ready_hint">Paste it in any chat or email. Whoever opens it sees the photo in their browser.</string>
+    <string name="public_link_expires_soon">Expires in a few minutes</string>
+    <plurals name="public_link_expires_hours">
+        <item quantity="one">Expires in %1$d h</item>
+        <item quantity="other">Expires in %1$d h</item>
+    </plurals>
+    <plurals name="public_link_expires_days">
+        <item quantity="one">Expires in %1$d day</item>
+        <item quantity="other">Expires in %1$d days</item>
+    </plurals>
+    <string name="public_link_error_daily_limit">You created many links today. Try again tomorrow.</string>
+    <string name="public_link_error_storage_full">The links service is full for now. Try again later.</string>
+    <string name="public_link_error_too_large">This photo is too large for a link. Try the standard size.</string>
+    <string name="public_link_error_unsupported">Browsers cannot show this format. Try the standard size.</string>
+    <string name="public_link_error_unavailable">Could not reach the links service. Check your connection.</string>
+    <string name="public_link_error_generic">The link could not be created. Try again.</string>
+    <string name="public_link_error_delete">The link could not be deleted. Check your connection and try again.</string>
+    <string name="public_links_title">Public links</string>
+    <string name="public_links_body">Photos you shared with a link from this phone. Each one can be seen until it expires or you delete it.</string>
+    <string name="public_links_empty">You have not shared photos with a link yet. Create one from a photo’s ⋮ menu.</string>
+    <string name="public_links_failed">The list of links could not be loaded.</string>
+</resources>

@@ -6,11 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.bento.api.generated.PublicLinkResponse
 import dev.bento.api.generated.TelegramAccountResponse
 import dev.bento.api.generated.VaultStatusResponse
 import dev.bento.data.ActivityRepository
 import dev.bento.data.MemoriesPreferences
 import dev.bento.data.Outcome
+import dev.bento.data.PublicLinksRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.SettingsRepository
 import dev.bento.data.attempt
@@ -59,7 +61,9 @@ data class SettingsUiState(
     /** Acerca de › Estadísticas de uso; null until the engine answers. */
     val telemetryOn: Boolean? = null,
     /** Fixed by the build or the environment: the switch shows the level but cannot change it. */
-    val telemetryLocked: Boolean = false
+    val telemetryLocked: Boolean = false,
+    /** General › Enlaces públicos: this phone's live links; null hides the group (unknown or not available). */
+    val publicLinks: List<PublicLinkResponse>? = null
 )
 
 /** Ajustes home and the small sections (General, Cuenta y nube, Búsqueda, Telegram, Avanzado, Acerca de). */
@@ -76,6 +80,7 @@ class SettingsViewModel @Inject constructor(
     private val engine: BentoEngine,
     private val memories: MemoriesPreferences,
     private val ocr: Ocr,
+    private val publicLinks: PublicLinksRepository,
     buildInfo: EngineBuildInfo
 ) : ViewModel() {
     private val _state =
@@ -94,8 +99,19 @@ class SettingsViewModel @Inject constructor(
         refresh()
     }
 
+    /** Deletes the ciphertext on the server, then drops the row; answers false when the server was not reached. */
+    suspend fun deletePublicLink(id: String): Boolean {
+        val deleted = attempt { publicLinks.delete(id) } is Outcome.Ok
+        if (deleted) _state.update { state -> state.copy(publicLinks = state.publicLinks?.filterNot { it.id == id }) }
+        return deleted
+    }
+
     fun refresh() {
         _state.update { it.copy(lockAvailable = DeviceAuth.available(context)) }
+        viewModelScope.launch {
+            val links = (attempt { publicLinks.list() } as? Outcome.Ok)?.value
+            _state.update { it.copy(publicLinks = links?.takeIf { list -> list.available }?.items) }
+        }
         viewModelScope.launch {
             val available = withContext(Dispatchers.IO) { ocr.available() }
             _state.update { it.copy(ocrAvailable = available) }

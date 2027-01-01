@@ -24,6 +24,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.bento.api.generated.DriveItemResponse
 import dev.bento.api.generated.FolderResponse
+import dev.bento.api.generated.PublicLinkResponse
 import dev.bento.api.generated.TelegramChatResponse
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.designsystem.component.BentoSnackbarHostState
@@ -217,6 +218,35 @@ class PhotosSheetsScreenshotTest {
             TelegramChatResponse(3, "group", "Familia Restrepo")
         )
         TelegramChatSheetContent(SheetData.Ready(chats), rememberTextFieldState(), {}, {})
+    }
+
+    private val photo = MediaSamples.asset("p1", "2026-12-24", filename = "Atardecer en Cartagena.jpg")
+    private val link = PublicLinkResponse(
+        assetId = "p1",
+        createdAt = "2027-01-01T10:00:00Z",
+        expiresAt = "2027-01-08T10:00:00Z",
+        filename = "Atardecer en Cartagena.jpg",
+        id = "AbCdEfGhIjKlMnOp",
+        quality = "standard",
+        sizeBytes = 412_000,
+        url = "https://bentocloud.app/s/AbCdEfGhIjKlMnOp#q3Jx7Vd0yA2mKcPz8tWbN5rLhE1sGfU4oYiTnXvQeRk"
+    )
+    private val now = java.time.Instant.parse("2027-01-01T10:10:00Z")
+
+    @Test
+    fun publicLinkSheet() = sheet("sheet-public-link") {
+        PublicLinkSheetContent(photo, PublicLinkUi(loading = false), { _, _ -> }, {}, { true }, {}, {}, now)
+    }
+
+    @Test
+    fun publicLinkSheetDark() = sheet("sheet-public-link", dark = true) {
+        PublicLinkSheetContent(photo, PublicLinkUi(loading = false), { _, _ -> }, {}, { true }, {}, {}, now)
+    }
+
+    @Test
+    fun publicLinkReadySheet() = sheet("sheet-public-link-ready") {
+        PublicLinkSheetContent(photo, PublicLinkUi(loading = false, link = link), { _, _ ->
+        }, {}, { true }, {}, {}, now)
     }
 
     @Test
