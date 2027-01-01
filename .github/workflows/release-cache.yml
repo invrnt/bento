@@ -14,7 +14,7 @@ name: Release cache
 
 on:
   push:
-    branches: [main, claude/project-thread-7t03w9] # TEMPORARY: measurement on the PR branch, removed before merge
+    branches: [main]
     paths:
       - apps/engine/Cargo.lock
       - apps/engine/Cargo.toml
