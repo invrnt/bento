@@ -104,9 +104,11 @@ The phone only understands what you type: Bento on your computer describes your 
 
 It needs a phone with 6 GB of memory or more and a processor from 2018 or later; if yours can’t run it, Settings says so. To remove it, turn the switch off: Bento deletes the model and frees the space.
 
-## People
+## People and pets
 
-Collections › People shows the people your computer found in your photos. Tap a person to see their photos. On a group without a name, tap **Add a name**. From a person's menu you can rename, merge them with someone else or hide them. If a photo is not of that person, select it and choose **Not {name}** in the bar's menu. The phone does not look for faces itself: new people show up once your computer has gone through the photos.
+Collections › People and pets shows the people, cats and dogs your computer found in your photos. Tap a person to see their photos. On a group without a name, tap **Add a name**. From a person's menu you can rename, merge them with someone else or hide them. If a photo is not of that person, select it and choose **Not {name}** in the bar's menu. The phone does not look for them itself: new people and pets show up once your computer has gone through the photos.
+
+A pet shows up once it is in at least 4 photos from 3 different days, so stray dogs do not fill the list. Once it has a name and Bento is unsure about other photos, it asks “Is this Luna?”. Two pets that look very much alike can get mixed: correct it as you would with people, and Bento will remember.
 
 ## App lock
 

@@ -102,9 +102,11 @@ El teléfono solo entiende lo que escribes: tus fotos y documentos los describe 
 
 Necesita un teléfono con 6 GB de memoria o más y un procesador de 2018 en adelante; si el tuyo no sirve, Ajustes lo dice. Para quitarla, apaga el interruptor: Bento borra el modelo y libera el espacio.
 
-## Personas
+## Personas y mascotas
 
-Colecciones › Personas muestra las personas que tu computador encontró en tus fotos. Toca una persona para ver sus fotos. En un grupo sin nombre, toca **Añadir nombre**. Desde el menú de una persona puedes cambiarle el nombre, unirla con otra u ocultarla. Si una foto no es de esa persona, selecciónala y elige **No es {nombre}** en el menú de la barra. El teléfono no busca caras por su cuenta: las personas nuevas aparecen cuando tu computador ha revisado las fotos.
+Colecciones › Personas y mascotas muestra las personas, los gatos y los perros que tu computador encontró en tus fotos. Toca una persona para ver sus fotos. En un grupo sin nombre, toca **Añadir nombre**. Desde el menú de una persona puedes cambiarle el nombre, unirla con otra u ocultarla. Si una foto no es de esa persona, selecciónala y elige **No es {nombre}** en el menú de la barra. El teléfono no busca por su cuenta: las personas y mascotas nuevas aparecen cuando tu computador ha revisado las fotos.
+
+Una mascota aparece cuando sale en al menos 4 fotos de 3 días distintos, para no llenar la lista con perros de la calle. Cuando ya tiene nombre y Bento duda con otras fotos, te pregunta «¿Es Luna?». Dos mascotas muy parecidas pueden mezclarse: corrígelo igual que con las personas, y Bento lo recordará.
 
 ## Bloqueo de la app
 

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Personas (feature/collections, docs/design/people.md): faces found by the desktop, named and corrected here. -->
 <resources>
-    <string name="people_title">Personas</string>
-    <string name="people_summary">Las caras que encontró tu escritorio</string>
+    <string name="people_title">Personas y mascotas</string>
+    <string name="people_summary">Quienes aparecen en tus fotos</string>
     <string name="people_add_name">Añadir nombre</string>
     <string name="people_unnamed">Persona sin nombre</string>
     <plurals name="people_photos">
@@ -12,10 +12,10 @@
     </plurals>
     <string name="people_open_named">Ver las fotos de %1$s</string>
     <string name="people_open_unnamed">Persona sin nombre, %1$s</string>
-    <string name="people_empty_title">Todavía no hay personas</string>
-    <string name="people_empty_body">Las personas las encuentra Bento en el escritorio. Aparecerán aquí cuando tu computador revise tus fotos.</string>
+    <string name="people_empty_title">Todavía no hay personas ni mascotas</string>
+    <string name="people_empty_body">Las encuentra Bento en el escritorio. Aparecerán aquí cuando tu computador revise tus fotos.</string>
     <string name="people_analyzing">Revisando tus fotos · %1$s de %2$s</string>
-    <string name="people_error">No se pudieron cargar las personas.</string>
+    <string name="people_error">No se pudieron cargar las personas y mascotas.</string>
     <string name="people_name">Nombre</string>
     <string name="people_name_required">Escribe un nombre.</string>
     <string name="people_rename">Cambiar nombre</string>
@@ -30,7 +30,7 @@
     <string name="people_hide">Ocultar</string>
     <string name="people_show">Mostrar</string>
     <string name="people_hidden">%1$s ya no se muestra</string>
-    <string name="people_show_hidden">Mostrar personas ocultas</string>
+    <string name="people_show_hidden">Mostrar personas y mascotas ocultas</string>
     <string name="people_not_this_person">No es %1$s</string>
     <string name="people_not_this_person_unnamed">No es esta persona</string>
     <plurals name="people_removed">
@@ -48,6 +48,49 @@
         <item quantity="many">Quitadas %1$s de fotos de esta persona</item>
         <item quantity="other">Quitadas %1$s fotos de esta persona</item>
     </plurals>
-    <string name="people_off_title">Personas está apagado</string>
+    <string name="people_off_title">Personas y mascotas está apagado</string>
     <string name="people_off_body">Puedes encenderlo en Ajustes de Bento en tu computador.</string>
+    <!-- Secciones, filtro y mascotas (docs/design/pets.md). -->
+    <string name="people_section_people">Personas</string>
+    <string name="people_section_pets">Mascotas</string>
+    <string name="people_section_unnamed">Personas sin nombre</string>
+    <string name="people_filter_all">Todo</string>
+    <string name="people_analyzing_pets">Buscando mascotas en tus fotos · %1$s de %2$s</string>
+    <string name="people_in_photo_unnamed">+%1$s sin nombre</string>
+    <string name="people_pet_unnamed">Mascota sin nombre</string>
+    <string name="people_pet_ask_name">¿Cómo se llama?</string>
+    <string name="people_pet_open_unnamed">Mascota sin nombre, %1$s</string>
+    <string name="people_pet_name_title">Ponle nombre a tu mascota</string>
+    <string name="people_pet_merge_title">Unir con otra mascota</string>
+    <string name="people_pet_merge_none">No hay otras mascotas.</string>
+    <!-- Dentro de «¿Unir a … con …?» cuando no tienen nombre. -->
+    <string name="people_pet_this">esta mascota</string>
+    <string name="people_pet_other">otra sin nombre</string>
+    <string name="people_pet_hide">No es una mascota</string>
+    <string name="people_pet_hidden">Ya no aparece entre tus mascotas</string>
+    <string name="people_pet_not_this">No es esta mascota</string>
+    <string name="people_pet_remove_none">Esta mascota no aparece en esas fotos.</string>
+    <plurals name="people_pet_removed_unnamed">
+        <item quantity="one">Quitada %1$s foto de esta mascota</item>
+        <item quantity="many">Quitadas %1$s de fotos de esta mascota</item>
+        <item quantity="other">Quitadas %1$s fotos de esta mascota</item>
+    </plurals>
+    <string name="people_pet_gone_title">No encontramos esta mascota</string>
+    <!-- Ya hay otra con ese nombre. -->
+    <string name="people_same_title">Ya tienes a %1$s. ¿Es la misma?</string>
+    <string name="people_same_yes">Sí, unirlas</string>
+    <string name="people_same_no">No, es otra</string>
+    <!-- Preguntas. -->
+    <string name="people_question_is">¿Es %1$s?</string>
+    <string name="people_question_who">¿Quién es?</string>
+    <string name="people_question_yes">Sí, es %1$s</string>
+    <string name="people_question_no">No</string>
+    <string name="people_question_no_label">No, no es %1$s</string>
+    <string name="people_question_none">Ninguna</string>
+    <string name="people_question_later">Ahora no</string>
+    <string name="people_question_progress">%1$s de %2$s</string>
+    <string name="people_question_progress_label">Pregunta %1$s de %2$s</string>
+    <string name="people_question_done_is">Listo, es %1$s</string>
+    <string name="people_question_done_not">Listo, no es %1$s</string>
+    <string name="people_question_done_none">Listo, no es %1$s ni %2$s</string>
 </resources>

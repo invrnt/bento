@@ -60,6 +60,10 @@ Bento se construye con componentes de código abierto. Esta lista resume los pri
 | JNA (enlaces de Android) | Apache-2.0 OR LGPL-2.1 |
 | RapidOCR (adaptación de su proceso de OCR y sus conversiones ONNX de los modelos de PaddleOCR) | Apache-2.0 |
 | Modelos de PaddleOCR (PP-OCRv6, clasificador PP-OCR mobile v2.0) | Apache-2.0 |
+| YuNet (modelo de detección de caras) | MIT |
+| SFace (modelo de reconocimiento de caras) | Apache-2.0 |
+| RF-DETR nano de Roboflow (modelo de detección de gatos y perros, conversión ONNX cuantizada de onnx-community) | Apache-2.0 |
+| DINO-v2-small for animal identification de AvitoTech, basado en DINOv2 de Meta (convertido a ONNX y cuantizado por Bento) | Apache-2.0 |
 | `ort` (enlaces de ONNX Runtime para Rust) | MIT OR Apache-2.0 |
 | ONNX Runtime | MIT |
 

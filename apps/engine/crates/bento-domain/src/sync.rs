@@ -117,7 +117,16 @@ pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
     ),
     (
         SyncEntity::AssetIndex,
-        &["ocr_text", "pdf_pages", "language", "embedding", "faces", "face_labels"],
+        &[
+            "ocr_text",
+            "pdf_pages",
+            "language",
+            "embedding",
+            "faces",
+            "face_labels",
+            "pets",
+            "pet_labels",
+        ],
     ),
     (
         SyncEntity::Device,
@@ -185,6 +194,9 @@ pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
 /// Entities that releases before 0.9 reject (a batch holding one fails whole there): they travel in batches of
 /// their own.
 pub const NEW_IN_0_9: &[SyncEntity] = &[SyncEntity::Person];
+
+/// Fields of `asset_index` that releases before 0.11 drop: a device that updates reads them again in what it passed.
+pub const LATER_INDEX_FIELDS: &[&str] = &["pets", "pet_labels"];
 
 /// The synced fields of `entity`.
 pub fn synced_fields(entity: SyncEntity) -> &'static [&'static str] {

@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
-use bento_domain::people::{FaceLabel, FacesRecord, labels_to_field};
+use bento_domain::people::{FaceLabel, FacesRecord, PetsRecord, labels_to_field, pet_labels_to_field};
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
 use bento_domain::sync_index::{MAX_INDEX_OP_BYTES, embedding_fields, fit_index_fields, ocr_fields};
 use bento_domain::sync_state::CAPTURE;
@@ -107,10 +107,17 @@ impl AssetIndexRecorderPort for AssetIndexRecorder {
             .await
     }
 
+    async fn record_pets(&self, asset_id: &str, pets: &PetsRecord) -> Result<(), DomainError> {
+        self.record(asset_id, Map::from_iter([("pets".to_string(), pets.to_field())]))
+            .await
+    }
+
     async fn clear_faces(&self, asset_id: &str) -> Result<(), DomainError> {
         let fields = Map::from_iter([
             ("faces".to_string(), Value::Null),
             ("face_labels".to_string(), Value::Array(Vec::new())),
+            ("pets".to_string(), Value::Null),
+            ("pet_labels".to_string(), Value::Array(Vec::new())),
         ]);
         self.record(asset_id, fields).await
     }
@@ -119,6 +126,14 @@ impl AssetIndexRecorderPort for AssetIndexRecorder {
         self.record(
             asset_id,
             Map::from_iter([("face_labels".to_string(), labels_to_field(labels))]),
+        )
+        .await
+    }
+
+    async fn record_pet_labels(&self, asset_id: &str, labels: &[FaceLabel]) -> Result<(), DomainError> {
+        self.record(
+            asset_id,
+            Map::from_iter([("pet_labels".to_string(), pet_labels_to_field(labels))]),
         )
         .await
     }

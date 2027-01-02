@@ -10,7 +10,10 @@ use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
 use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
-use bento_domain::people::{FaceLabel, FacesRecord, labels_from_field, labels_to_field};
+use bento_domain::people::{
+    FaceLabel, FacesRecord, PET_INDEX_BASE, PetsRecord, is_pet_index, labels_from_field, labels_to_field,
+    pet_labels_from_field, pet_labels_to_field,
+};
 use bento_domain::smart_search::{PeerVectorDecision, legacy_space_id, parse_space_id, peer_vector_decision};
 use bento_domain::sync_codec::{b64url_encode, coerce_int, decode_vector, display_str};
 use bento_domain::sync_index::ocr_fields;
@@ -114,6 +117,7 @@ impl AssetIndexData {
             "SELECT DISTINCT asset_id FROM pdf_pages".to_owned(),
             format!("SELECT DISTINCT asset_id FROM {CHUNKS_TABLE}"),
             "SELECT asset_id FROM asset_faces".to_owned(),
+            "SELECT asset_id FROM asset_pets".to_owned(),
             "SELECT DISTINCT asset_id FROM face_labels".to_owned(),
         ] {
             let params: Vec<SqlValue> = if sql.contains('?') {
@@ -179,7 +183,10 @@ impl AssetIndexData {
         if let Some(embedding) = fields.get("embedding") {
             self.write_embedding(asset_id, embedding).await?;
         }
-        if fields.contains_key("faces") || fields.contains_key("face_labels") {
+        if ["faces", "face_labels", "pets", "pet_labels"]
+            .iter()
+            .any(|field| fields.contains_key(*field))
+        {
             let (owned, fields) = (asset_id.to_owned(), fields.clone());
             run_blocking(&self.db, move |db| {
                 session_scope(db, |conn| write_faces(conn, &owned, &fields))
@@ -197,6 +204,8 @@ impl AssetIndexData {
                 conn.execute("DELETE FROM pdf_pages WHERE asset_id = ?", [&owned])
                     .map_err(sql_error)?;
                 conn.execute("DELETE FROM asset_faces WHERE asset_id = ?", [&owned])
+                    .map_err(sql_error)?;
+                conn.execute("DELETE FROM asset_pets WHERE asset_id = ?", [&owned])
                     .map_err(sql_error)?;
                 conn.execute("DELETE FROM face_labels WHERE asset_id = ?", [&owned])
                     .map(|_| ())
@@ -322,8 +331,8 @@ impl AssetIndexData {
     }
 }
 
-/// Stores the synced `faces` and `face_labels` fields of one asset (`null` removes them). A malformed `faces` value
-/// is skipped, the stored one kept.
+/// Stores the synced `faces`, `face_labels`, `pets` and `pet_labels` fields of one asset (`null` removes them). A
+/// malformed `faces` or `pets` value is skipped, the stored one kept.
 pub(crate) fn write_faces(conn: &Connection, asset_id: &str, fields: &Map<String, Value>) -> Result<(), DomainError> {
     match fields.get("faces") {
         None => {}
@@ -337,9 +346,49 @@ pub(crate) fn write_faces(conn: &Connection, asset_id: &str, fields: &Map<String
         },
     }
     if let Some(value) = fields.get("face_labels") {
-        store_labels(conn, asset_id, &labels_from_field(asset_id, value))?;
+        store_labels(conn, asset_id, LabelsOf::Faces, &labels_from_field(asset_id, value))?;
+    }
+    match fields.get("pets") {
+        None => {}
+        Some(Value::Null) => {
+            conn.execute("DELETE FROM asset_pets WHERE asset_id = ?", [asset_id])
+                .map_err(sql_error)?;
+        }
+        Some(value) => match PetsRecord::from_field(value) {
+            Ok(record) => store_pets(conn, asset_id, &record)?,
+            Err(err) => tracing::info!(target: LOGGER, "Skipped synced pets for an asset: {}", err.message),
+        },
+    }
+    if let Some(value) = fields.get("pet_labels") {
+        store_labels(conn, asset_id, LabelsOf::Pets, &pet_labels_from_field(asset_id, value))?;
     }
     Ok(())
+}
+
+/// Which corrections of a photo to replace: they share a table and travel in two fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LabelsOf {
+    Faces,
+    Pets,
+}
+
+/// The pets of one asset as analysis (here or on a peer) left them.
+pub(crate) fn store_pets(conn: &Connection, asset_id: &str, record: &PetsRecord) -> Result<(), DomainError> {
+    let now = crate::db::models::format_datetime(&chrono::Utc::now());
+    conn.execute(
+        "INSERT INTO asset_pets (asset_id, model, record, pet_count, updated_at) VALUES (?, ?, ?, ?, ?) \
+         ON CONFLICT (asset_id) DO UPDATE SET model = excluded.model, record = excluded.record, \
+         pet_count = excluded.pet_count, updated_at = excluded.updated_at",
+        rusqlite::params![
+            asset_id,
+            record.model,
+            record.to_field().to_string(),
+            record.items.len() as i64,
+            now
+        ],
+    )
+    .map(|_| ())
+    .map_err(sql_error)
 }
 
 /// The faces of one asset as analysis (here or on a peer) left them.
@@ -361,11 +410,23 @@ pub(crate) fn store_faces(conn: &Connection, asset_id: &str, record: &FacesRecor
     .map_err(sql_error)
 }
 
-/// Replaces the corrections of one asset's faces.
-pub(crate) fn store_labels(conn: &Connection, asset_id: &str, labels: &[FaceLabel]) -> Result<(), DomainError> {
-    conn.execute("DELETE FROM face_labels WHERE asset_id = ?", [asset_id])
+/// Replaces the corrections of one asset's faces or pets.
+pub(crate) fn store_labels(
+    conn: &Connection,
+    asset_id: &str,
+    which: LabelsOf,
+    labels: &[FaceLabel],
+) -> Result<(), DomainError> {
+    let sql = match which {
+        LabelsOf::Faces => "DELETE FROM face_labels WHERE asset_id = ? AND idx < ?",
+        LabelsOf::Pets => "DELETE FROM face_labels WHERE asset_id = ? AND idx >= ?",
+    };
+    conn.execute(sql, rusqlite::params![asset_id, PET_INDEX_BASE])
         .map_err(sql_error)?;
-    for label in labels {
+    for label in labels
+        .iter()
+        .filter(|label| is_pet_index(label.idx) == (which == LabelsOf::Pets))
+    {
         conn.execute(
             "INSERT OR REPLACE INTO face_labels (asset_id, idx, person_id, verdict) VALUES (?, ?, ?, ?)",
             rusqlite::params![asset_id, label.idx, label.person_id, label.verdict.as_str()],
@@ -375,7 +436,7 @@ pub(crate) fn store_labels(conn: &Connection, asset_id: &str, labels: &[FaceLabe
     Ok(())
 }
 
-/// The corrections of one asset's faces, as stored.
+/// The corrections of one asset's faces and pets, as stored.
 pub(crate) fn read_labels(conn: &Connection, asset_id: &str) -> Result<Vec<FaceLabel>, DomainError> {
     let mut statement = conn
         .prepare("SELECT idx, person_id, verdict FROM face_labels WHERE asset_id = ? ORDER BY idx, person_id")
@@ -408,10 +469,10 @@ fn read_faces(conn: &Connection, asset_ids: &[String]) -> Result<BTreeMap<String
     let marks = vec!["?"; asset_ids.len()].join(", ");
     let ids: Vec<SqlValue> = asset_ids.iter().map(|id| SqlValue::Text(id.clone())).collect();
     let mut data: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
-    {
+    for (table, field) in [("asset_faces", "faces"), ("asset_pets", "pets")] {
         let mut statement = conn
             .prepare(&format!(
-                "SELECT asset_id, record FROM asset_faces WHERE asset_id IN ({marks})"
+                "SELECT asset_id, record FROM {table} WHERE asset_id IN ({marks})"
             ))
             .map_err(sql_error)?;
         let rows = statement
@@ -422,7 +483,7 @@ fn read_faces(conn: &Connection, asset_ids: &[String]) -> Result<BTreeMap<String
         for row in rows {
             let (asset_id, record) = row.map_err(sql_error)?;
             if let Ok(value) = serde_json::from_str::<Value>(&record) {
-                data.entry(asset_id).or_default().insert("faces".into(), value);
+                data.entry(asset_id).or_default().insert(field.into(), value);
             }
         }
     }
@@ -437,10 +498,16 @@ fn read_faces(conn: &Connection, asset_ids: &[String]) -> Result<BTreeMap<String
         .collect::<Result<_, _>>()
         .map_err(sql_error)?;
     for asset_id in labelled {
-        let labels = read_labels(conn, &asset_id)?;
-        data.entry(asset_id)
-            .or_default()
-            .insert("face_labels".into(), labels_to_field(&labels));
+        let (pets, faces): (Vec<FaceLabel>, Vec<FaceLabel>) = read_labels(conn, &asset_id)?
+            .into_iter()
+            .partition(|label| is_pet_index(label.idx));
+        let fields = data.entry(asset_id).or_default();
+        if !faces.is_empty() {
+            fields.insert("face_labels".into(), labels_to_field(&faces));
+        }
+        if !pets.is_empty() {
+            fields.insert("pet_labels".into(), pet_labels_to_field(&pets));
+        }
     }
     Ok(data)
 }

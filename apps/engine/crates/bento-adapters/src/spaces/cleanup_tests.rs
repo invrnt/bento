@@ -66,6 +66,7 @@ INSERT INTO asset_sources (asset_id, device_id, kind, label, added_at)
 INSERT INTO playback_copies (asset_id, state, attempts, updated_at) VALUES ('asset_{tag}', 'skipped', 0, '{at}');
 INSERT INTO asset_dhashes (asset_id, dhash, computed_at) VALUES ('asset_{tag}', {n}, '{at}');
 INSERT INTO asset_faces (asset_id, model, record, face_count, updated_at) VALUES ('asset_{tag}', 'm', '{}', 0, '{at}');
+INSERT INTO asset_pets (asset_id, model, record, pet_count, updated_at) VALUES ('asset_{tag}', 'm', '{}', 0, '{at}');
 INSERT INTO face_labels (asset_id, idx, person_id, verdict) VALUES ('asset_{tag}', 0, 'person_{tag}', 'is');
 INSERT INTO face_groups (asset_id, idx, group_id, quality, box) VALUES ('asset_{tag}', 0, 'grp_{tag}', 1.0, '[0,0,1,1]');
 INSERT INTO asset_fts (asset_id, title, text, metadata) VALUES ('asset_{tag}', '{tag}', 'Text {tag}', '');

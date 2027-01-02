@@ -601,7 +601,47 @@ export type PeopleStatusResponse = {
   analyzer_available: boolean;
   enabled: boolean;
   faces: number;
+  /** Cats and dogs found. */
+  pets: number;
+  /** Photos where pets were looked for. */
+  pets_analyzed: number;
+  /** The pets addon is installed on this device. */
+  pets_available: boolean;
   photos: number;
+};
+
+export type PeopleSuggestionAnswerRequest = {
+  /** People the faces are not. */
+  different?: string[];
+  /** `asset_id:idx` keys. */
+  faces: string[];
+  /** The person the faces are. */
+  same?: string | null;
+};
+
+export type PeopleSuggestionResponse = {
+  /** One or two, the closest first. */
+  candidates: PersonResponse[];
+  /** `asset_id:idx` keys to answer with. */
+  faces: string[];
+  /** The `grp_…` id of the group that is asked about. */
+  id: string;
+  /** `person`, `cat` or `dog`. */
+  kind: string;
+  photo_count: number;
+  /** Up to four crops to show. */
+  samples: FaceBoxResponse[];
+};
+
+export type PeopleSuggestionUndoRequest = {
+  /** `asset_id:idx` keys. */
+  faces: string[];
+  /** The people named in the answer. */
+  people: string[];
+};
+
+export type PeopleSuggestionsResponse = {
+  items: PeopleSuggestionResponse[];
 };
 
 export type PersonFacesRequest = {
@@ -629,6 +669,8 @@ export type PersonResponse = {
   hidden: boolean;
   /** A person id, or the `grp_…` id of a group nobody named yet. */
   id: string;
+  /** `person`, `cat` or `dog`. */
+  kind: string;
   name: string | null;
   named: boolean;
   photo_count: number;
@@ -691,6 +733,8 @@ export type PhotoFaceResponse = {
   /** [x, y, w, h], fractions of the photo's preview. */
   box: number[];
   idx: number;
+  /** `person`, `cat` or `dog`. */
+  kind: string;
   name: string | null;
   person_id: string | null;
   small: boolean;

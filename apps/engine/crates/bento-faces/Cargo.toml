@@ -5,11 +5,16 @@ edition.workspace = true
 license.workspace = true
 publish = false
 autobins = false
-description = "Prototype face addon: YuNet detection, SFace embeddings and average-linkage grouping through ONNX Runtime"
+default-run = "bento-faces"
+description = "The `faces` and `pets` addons: face and cat/dog detection and embeddings through ONNX Runtime"
 
 [[bin]]
 name = "bento-faces"
 path = "src/main.rs"
+
+[[bin]]
+name = "bento-pets"
+path = "src/bin/bento-pets.rs"
 
 [dependencies]
 # Reuses the OCR addon's BGR image type and the engine's image allowlist (EXIF orientation applied, no libheif).
@@ -17,6 +22,7 @@ bento-adapters = { path = "../bento-adapters", default-features = false }
 bento-domain = { path = "../bento-domain" }
 bento-ocr = { path = "../bento-ocr" }
 anyhow = { workspace = true }
+image = { workspace = true }
 ort = { workspace = true }
 serde_json = { workspace = true }
 

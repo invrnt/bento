@@ -104,6 +104,7 @@ export const TARGETS: readonly Target[] = [
       new Target(`addons-${hostId}`, PRODUCT, builtOn, [
         `bento-ocr-${node}\\.${ext}`,
         `bento-faces-${node}\\.${ext}`,
+        `bento-pets-${node}\\.${ext}`,
         `bento-llama-server-${node}\\.${ext}`,
       ]),
   ),

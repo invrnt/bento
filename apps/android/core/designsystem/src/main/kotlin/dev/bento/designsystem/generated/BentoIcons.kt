@@ -168,6 +168,8 @@ public object BentoIcons {
     public val Music: ImageVector by lazy { musicIcon(2f, filled = false) }
     /** `pause` — Pausado */
     public val Pause: ImageVector by lazy { pauseIcon(2f, filled = false) }
+    /** `paw-print` — Mascotas */
+    public val PawPrint: ImageVector by lazy { pawPrintIcon(2f, filled = false) }
     /** `pencil-line` — Renombrar */
     public val PencilLine: ImageVector by lazy { pencilLineIcon(2f, filled = false) }
     /** `pen-line` — Editor de fotos: trazo libre; visor: Editar */
@@ -198,7 +200,7 @@ public object BentoIcons {
     public val RotateCw: ImageVector by lazy { rotateCwIcon(2f, filled = false) }
     /** `scale` — Licencias de código abierto */
     public val Scale: ImageVector by lazy { scaleIcon(2f, filled = false) }
-    /** `scan-face` — Personas */
+    /** `scan-face` — Personas y mascotas */
     public val ScanFace: ImageVector by lazy { scanFaceIcon(2f, filled = false) }
     /** `scan-line` — Escanear */
     public val ScanLine: ImageVector by lazy { scanLineIcon(2f, filled = false) }
@@ -359,6 +361,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "MousePointer2" to BentoIcons.MousePointer2,
         "Music" to BentoIcons.Music,
         "Pause" to BentoIcons.Pause,
+        "PawPrint" to BentoIcons.PawPrint,
         "PencilLine" to BentoIcons.PencilLine,
         "PenLine" to BentoIcons.PenLine,
         "PictureInPicture2" to BentoIcons.PictureInPicture2,
@@ -962,6 +965,14 @@ private fun pauseIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "Pause", stroke, filled,
     "M15 3H18A1 1 0 0 1 19 4V20A1 1 0 0 1 18 21H15A1 1 0 0 1 14 20V4A1 1 0 0 1 15 3Z",
     "M6 3H9A1 1 0 0 1 10 4V20A1 1 0 0 1 9 21H6A1 1 0 0 1 5 20V4A1 1 0 0 1 6 3Z",
+)
+
+private fun pawPrintIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "PawPrint", stroke, filled,
+    "M9 4A2 2 0 1 0 13 4A2 2 0 1 0 9 4Z",
+    "M16 8A2 2 0 1 0 20 8A2 2 0 1 0 16 8Z",
+    "M18 16A2 2 0 1 0 22 16A2 2 0 1 0 18 16Z",
+    "M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045q-.64-2.065-2.7-2.705A3.5 3.5 0 0 1 5.5 10Z",
 )
 
 private fun pencilLineIcon(stroke: Float, filled: Boolean): ImageVector = lucide(

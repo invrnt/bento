@@ -2890,6 +2890,16 @@
         }
       }
     },
+    "Buscando mascotas en tus fotos · %@ de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for pets in your photos · %@ of %@"
+          }
+        }
+      }
+    },
     "Buscando tus otros dispositivos…" : {
       "localizations" : {
         "en" : {
@@ -6810,6 +6820,16 @@
         }
       }
     },
+    "Esta mascota no aparece en esas fotos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This pet isn’t in those photos."
+          }
+        }
+      }
+    },
     "Esta opción la controla la configuración de este teléfono." : {
       "localizations" : {
         "en" : {
@@ -8580,16 +8600,6 @@
         }
       }
     },
-    "Las caras que encontró tu escritorio" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The faces your desktop found"
-          }
-        }
-      }
-    },
     "Las claves de tu nube cambiaron (por ejemplo, al quitar un dispositivo) y el código que guardaste ya no la abre." : {
       "localizations" : {
         "en" : {
@@ -8616,6 +8626,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cached copies download again when you open them."
+          }
+        }
+      }
+    },
+    "Las encuentra Bento en el escritorio. Aparecerán aquí cuando tu computador revise tus fotos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento finds them on the desktop. They’ll show up here once your computer goes through your photos."
           }
         }
       }
@@ -8656,16 +8676,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photos travel encrypted to your Telegram; nobody else can see them."
-          }
-        }
-      }
-    },
-    "Las personas las encuentra Bento en el escritorio. Aparecerán aquí cuando tu computador revise tus fotos." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bento finds people on the desktop. They’ll show up here once your computer goes through your photos."
           }
         }
       }
@@ -8786,6 +8796,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ready · port %lld"
+          }
+        }
+      }
+    },
+    "Listo, es %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it, it’s %@"
+          }
+        }
+      }
+    },
+    "Listo, no es %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it, it’s not %@"
+          }
+        }
+      }
+    },
+    "Listo, no es %@ ni %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it, it’s neither %@ nor %@"
           }
         }
       }
@@ -9180,6 +9220,66 @@
         }
       }
     },
+    "Mascota sin nombre" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unnamed pet"
+          }
+        }
+      }
+    },
+    "Mascota sin nombre, %lld fotos" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unnamed pet, %lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unnamed pet, %lld photos"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Mascota sin nombre, %lld foto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Mascota sin nombre, %lld fotos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Mascotas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pets"
+          }
+        }
+      }
+    },
     "Maíz" : {
       "localizations" : {
         "en" : {
@@ -9320,12 +9420,12 @@
         }
       }
     },
-    "Mostrar personas ocultas" : {
+    "Mostrar personas y mascotas ocultas" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show hidden people"
+            "value" : "Show hidden people and pets"
           }
         }
       }
@@ -9530,6 +9630,16 @@
         }
       }
     },
+    "Ninguna" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neither"
+          }
+        }
+      }
+    },
     "Ninguna carpeta se respalda" : {
       "localizations" : {
         "en" : {
@@ -9566,6 +9676,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No device is showing that code. Check that it’s still open on the other screen."
+          }
+        }
+      }
+    },
+    "No" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No"
           }
         }
       }
@@ -9640,6 +9760,16 @@
         }
       }
     },
+    "No encontramos esta mascota" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn’t find this pet"
+          }
+        }
+      }
+    },
     "No encontramos «%@»" : {
       "localizations" : {
         "en" : {
@@ -9660,12 +9790,32 @@
         }
       }
     },
+    "No es esta mascota" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not this pet"
+          }
+        }
+      }
+    },
     "No es esta persona" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not this person"
+          }
+        }
+      }
+    },
+    "No es una mascota" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a pet"
           }
         }
       }
@@ -9766,6 +9916,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing to free up yet: what’s left on the phone isn’t in your cloud yet."
+          }
+        }
+      }
+    },
+    "No hay otras mascotas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no other pets."
           }
         }
       }
@@ -9980,12 +10140,12 @@
         }
       }
     },
-    "No se pudieron cargar las personas." : {
+    "No se pudieron cargar las personas y mascotas." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t load people."
+            "value" : "Couldn’t load people and pets."
           }
         }
       }
@@ -10616,6 +10776,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Don’t show again"
+          }
+        }
+      }
+    },
+    "No, es otra" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No, a different one"
+          }
+        }
+      }
+    },
+    "No, no es %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No, it’s not %@"
           }
         }
       }
@@ -11410,12 +11590,12 @@
         }
       }
     },
-    "Personas está apagado" : {
+    "Personas sin nombre" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "People is off"
+            "value" : "Unnamed people"
           }
         }
       }
@@ -11426,6 +11606,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "People and settings"
+          }
+        }
+      }
+    },
+    "Personas y mascotas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People and pets"
+          }
+        }
+      }
+    },
+    "Personas y mascotas está apagado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People and pets is off"
           }
         }
       }
@@ -11510,6 +11710,16 @@
         }
       }
     },
+    "Ponle nombre a tu mascota" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name your pet"
+          }
+        }
+      }
+    },
     "Por ahora solo estás tú. Invita a alguien para empezar a compartir." : {
       "localizations" : {
         "en" : {
@@ -11576,6 +11786,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Default"
+          }
+        }
+      }
+    },
+    "Pregunta %lld de %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Question %lld of %lld"
           }
         }
       }
@@ -12010,6 +12230,16 @@
         }
       }
     },
+    "Quienes aparecen en tus fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who is in your photos"
+          }
+        }
+      }
+    },
     "Quitadas %lld fotos de %@" : {
       "localizations" : {
         "en" : {
@@ -12043,6 +12273,46 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Quitadas %lld fotos de %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Quitadas %lld fotos de esta mascota" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Removed %lld photo from this pet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Removed %lld photos from this pet"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quitada %lld foto de esta mascota"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quitadas %lld fotos de esta mascota"
                 }
               }
             }
@@ -14670,12 +14940,32 @@
         }
       }
     },
+    "Sí, es %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, it’s %@"
+          }
+        }
+      }
+    },
     "Sí, fui yo" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yes, it was me"
+          }
+        }
+      }
+    },
+    "Sí, unirlas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, merge them"
           }
         }
       }
@@ -15110,12 +15400,12 @@
         }
       }
     },
-    "Todavía no hay personas" : {
+    "Todavía no hay personas ni mascotas" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No people yet"
+            "value" : "No people or pets yet"
           }
         }
       }
@@ -15856,6 +16146,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Merge"
+          }
+        }
+      }
+    },
+    "Unir con otra mascota" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge with another pet"
           }
         }
       }
@@ -16620,12 +16920,32 @@
         }
       }
     },
+    "Ya no aparece entre tus mascotas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It no longer shows with your pets"
+          }
+        }
+      }
+    },
     "Ya no formas parte de %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "You’re no longer in %@"
+          }
+        }
+      }
+    },
+    "Ya no hay fotos de esta mascota." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no photos of this pet anymore."
           }
         }
       }
@@ -16746,6 +17066,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You were already let in: %@ is about to appear. If you don’t want it, you can leave from People."
+          }
+        }
+      }
+    },
+    "Ya tienes a %@. ¿Es la misma?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You already have %@. Is it the same one?"
           }
         }
       }
@@ -17213,6 +17543,16 @@
         }
       }
     },
+    "¿Cómo se llama?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s their name?"
+          }
+        }
+      }
+    },
     "¿Dejar de respaldar %@?" : {
       "localizations" : {
         "en" : {
@@ -17249,6 +17589,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Is it you signing in on “%@”?"
+          }
+        }
+      }
+    },
+    "¿Es %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is this %@?"
           }
         }
       }
@@ -17299,6 +17649,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove “%@”?"
+          }
+        }
+      }
+    },
+    "¿Quién es?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who is this?"
           }
         }
       }
@@ -17369,6 +17729,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Merge with %@?"
+          }
+        }
+      }
+    },
+    "¿Unir con esta mascota?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge with this pet?"
           }
         }
       }

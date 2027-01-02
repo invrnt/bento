@@ -308,6 +308,7 @@ fun CollectionTopBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    titleMaxLines: Int = 1,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val c = BentoTheme.colors
@@ -324,7 +325,7 @@ fun CollectionTopBar(
             title,
             color = c.ink,
             style = BentoTheme.typography.sectionTitle,
-            maxLines = 1,
+            maxLines = titleMaxLines,
             modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }
         )
         actions()

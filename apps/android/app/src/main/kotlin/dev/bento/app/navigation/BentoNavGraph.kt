@@ -154,7 +154,8 @@ private fun photosNavigation(navigator: Navigator) = PhotosNavigation(
 private fun viewerNavigation(navigator: Navigator) = ViewerNavigation(
     back = { navigator.back() },
     openFolder = { navigator.navigate(Route.Files(it)) },
-    openActivity = { navigator.navigate(Route.Activity) }
+    openActivity = { navigator.navigate(Route.Activity) },
+    openPerson = { navigator.navigate(Route.Person(it)) }
 )
 
 private fun collectionsNavigation(navigator: Navigator) = CollectionsNavigation(

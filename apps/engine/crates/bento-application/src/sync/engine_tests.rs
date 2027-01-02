@@ -17,7 +17,7 @@ use bento_domain::sync::{MAX_CLOCK_SKEW_MS, SyncBatch, SyncEntity, SyncMessageKi
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
     BOOTSTRAP, CAPTURE, CLOCK_SKEW, CURSOR, DEVICE_REMOVED, EPOCH_FLOOR, INITIAL_PUBLISH, LAST_PULL_AT, LAST_PUSH_AT,
-    LAST_SKIPPED, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SKIPPED_MESSAGES, SKIPPED_OPS,
+    LAST_SKIPPED, LAST_SNAPSHOT_AT, LATER_FIELDS_READ, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SKIPPED_MESSAGES, SKIPPED_OPS,
     SNAPSHOT_REQUESTED_AT,
 };
 use bento_domain::vault::SnapshotPointer;
@@ -1404,7 +1404,7 @@ async fn s35_r5_personal_snapshots_carry_the_space_entities_apart() {
 
 /// This device of `world` starts again with shared spaces turned on.
 fn with_spaces_on(world: &EngineWorld, secrets: &Arc<MemorySecrets>) -> SyncEngine {
-    with_spaces_and_budget(world, secrets, SyncPolicy::default().passed_entities_budget_seconds)
+    with_spaces_and_budget(world, secrets, SyncPolicy::default().passed_budget_seconds)
 }
 
 fn with_spaces_and_budget(world: &EngineWorld, secrets: &Arc<MemorySecrets>, budget_seconds: f64) -> SyncEngine {
@@ -1428,7 +1428,8 @@ fn with_spaces_and_budget(world: &EngineWorld, secrets: &Arc<MemorySecrets>, bud
             policy: SyncPolicy {
                 list_page_size: 2,
                 secret_entities_since: start(),
-                passed_entities_budget_seconds: budget_seconds,
+                later_fields_since: start(),
+                passed_budget_seconds: budget_seconds,
                 ..SyncPolicy::default()
             },
             sleep: world.monotonic.sleep_fn(),
@@ -1488,6 +1489,91 @@ async fn entities_passed_over_with_spaces_off_are_read_once_they_are_on() {
     assert_eq!(world.transport.downloads().len(), downloads + 1);
 }
 
+/// What one analysis says about a photo, with the fields an older release drops.
+fn index_op(asset_id: &str, counter: i64, fields: Value) -> SyncOperation {
+    upsert_of(SyncEntity::AssetIndex, asset_id, &hlc(counter), fields, PEER)
+}
+
+#[tokio::test]
+async fn fields_an_older_release_dropped_are_read_once_after_the_update() {
+    let world = world();
+    let secrets = Arc::new(MemorySecrets::default());
+    let context = world.engine.prepare(world.context().await).await.unwrap();
+    let pets = json!({"model": "m", "items": []});
+    world.post_peer_batch(
+        vec![
+            index_op("asset_1", 1, json!({"ocr_text": "x", "pets": pets})),
+            upsert("fld_1", &hlc(2)),
+        ],
+        PeerBatch::default(),
+    );
+    world.post_peer_batch(
+        vec![index_op("asset_2", 3, json!({"ocr_text": "y"}))],
+        PeerBatch::default(),
+    );
+    world.post_peer_batch(
+        vec![index_op("asset_1", 4, json!({"pet_labels": []}))],
+        PeerBatch::default(),
+    );
+    world.engine.pull(context.clone()).await.unwrap();
+    let applied = world.applier.batches().len();
+
+    // As the older release left it: the cursor moved and nobody wrote down who read what.
+    world.state.remove(LATER_FIELDS_READ);
+    let updated = with_spaces_on(&world, &secrets);
+    updated.pull(context.clone()).await.unwrap();
+    let batches = world.applier.batches();
+    let again: Vec<(String, Value)> = batches[applied..]
+        .iter()
+        .flat_map(|batch| batch.operations.iter())
+        .map(|operation| (operation.entity_id.clone(), Value::Object(operation.fields.clone())))
+        .collect();
+    assert_eq!(
+        again,
+        [
+            ("asset_1".to_string(), json!({"pets": pets})),
+            ("asset_1".to_string(), json!({"pet_labels": []})),
+        ],
+        "only those fields"
+    );
+
+    let downloads = world.transport.downloads().len();
+    updated.pull(context).await.unwrap();
+    assert_eq!(world.transport.downloads().len(), downloads, "once");
+}
+
+#[tokio::test]
+async fn a_snapshot_says_whether_it_has_the_later_fields() {
+    let world = world();
+    let context = world.engine.prepare(world.context().await).await.unwrap();
+    world.post_peer_batch(vec![upsert("fld_1", &hlc(1))], PeerBatch::default());
+    world.engine.pull(context.clone()).await.unwrap();
+    assert!(world.engine.maybe_snapshot(&context, true).await.unwrap());
+    world.state.remove(CURSOR);
+    world.state.remove(LATER_FIELDS_READ);
+    world.engine.prepare(context).await.unwrap();
+    assert!(world.value(LATER_FIELDS_READ).is_some(), "nothing is left to read");
+
+    // Made by an older release.
+    let world = without_header();
+    let document = snapshot_document(&world.keyring, VAULT_ID, 7);
+    let message_id = world
+        .transport
+        .add_document(SyncMessageKind::Snapshot, document.clone(), AddOptions::default());
+    world.publish_header(&make_header(
+        &world.keyring,
+        Some(SnapshotPointer {
+            message_id,
+            covers_through_message_id: 7,
+            created_at: start(),
+            sha256: Some(digest(&document)),
+        }),
+    ));
+    world.engine.prepare(world.context().await).await.unwrap();
+    assert_eq!(world.value(CURSOR).as_deref(), Some("7"));
+    assert!(world.value(LATER_FIELDS_READ).is_none());
+}
+
 #[tokio::test]
 async fn reading_passed_entities_goes_on_after_a_failure_and_refuses_what_the_pull_refused() {
     let old = crypto().generate_keyring(VAULT_ID).unwrap();
@@ -1526,7 +1612,7 @@ async fn reading_passed_entities_goes_on_after_a_failure_and_refuses_what_the_pu
     assert_eq!(world.applier.batches().len(), applied + 1);
     on.pull(context.clone()).await.unwrap();
     assert!(secrets.take().is_empty(), "left alone for a while");
-    world.monotonic.add(on.policy().passed_entities_retry_seconds);
+    world.monotonic.add(on.policy().passed_retry_seconds);
     on.pull(context).await.unwrap();
     assert_eq!(secrets.take(), ["spc_2"], "from where it stopped");
     assert_eq!(world.value(SKIPPED_OPS), skipped_ops, "counted the first time");

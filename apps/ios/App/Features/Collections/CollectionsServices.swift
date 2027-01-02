@@ -234,6 +234,7 @@ enum CollectionsSymbol: String {
     case send = "paperplane.fill"
     case faces = "person.crop.square"
     case person = "person.fill"
+    case paw = "pawprint.fill"
     case personOff = "person.crop.circle.badge.xmark"
     case merge = "arrow.triangle.merge"
     case cover = "rectangle.portrait.on.rectangle.portrait"

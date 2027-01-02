@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
 
+import { foldText } from "../../lib/format";
 import { hasModifier, isOverlayOpen, matchesShortcut, shouldIgnoreShortcut } from "../../lib/shortcuts";
 import type { ShortcutDefinition } from "../shortcuts/catalog";
 import { driveShortcuts } from "../shortcuts/catalog";
@@ -179,20 +180,16 @@ function typeAhead(c: DriveKeyboardCommands, state: { at: number; text: string }
   const typed = now - state.at > typeAheadResetMs ? key : state.text + key;
   state.at = now;
   state.text = typed;
-  const needle = normalizeName(typed);
+  const needle = foldText(typed);
   const cycling = [...needle].every((character) => character === needle[0]);
   const prefix = cycling ? needle[0] : needle;
   const start = cycling ? focused + 1 : Math.max(focused, 0);
   for (let step = 0; step < c.count; step += 1) {
     const index = (start + step) % c.count;
-    if (normalizeName(c.nameAt(index)).startsWith(prefix)) {
+    if (foldText(c.nameAt(index)).startsWith(prefix)) {
       c.anchorRef.current = index;
       c.focusIndex(index);
       return;
     }
   }
-}
-
-function normalizeName(value: string): string {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 }

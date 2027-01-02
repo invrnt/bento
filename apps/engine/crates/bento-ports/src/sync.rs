@@ -321,7 +321,13 @@ pub trait AssetIndexRecorderPort: Send + Sync {
         Ok(())
     }
 
-    /// Clears both face fields of one photo on peers, in one op. Default: nothing is published.
+    /// The `pets` field (`asset_index.pets`). Default: nothing is published.
+    async fn record_pets(&self, asset_id: &str, pets: &bento_domain::people::PetsRecord) -> Result<(), DomainError> {
+        let _ = (asset_id, pets);
+        Ok(())
+    }
+
+    /// Clears the face and pet fields of one photo on peers, in one op. Default: nothing is published.
     async fn clear_faces(&self, asset_id: &str) -> Result<(), DomainError> {
         let _ = asset_id;
         Ok(())
@@ -329,6 +335,16 @@ pub trait AssetIndexRecorderPort: Send + Sync {
 
     /// The `face_labels` field: every correction of one photo's faces. Default: nothing is published.
     async fn record_face_labels(
+        &self,
+        asset_id: &str,
+        labels: &[bento_domain::people::FaceLabel],
+    ) -> Result<(), DomainError> {
+        let _ = (asset_id, labels);
+        Ok(())
+    }
+
+    /// The `pet_labels` field: every correction of one photo's pets. Default: nothing is published.
+    async fn record_pet_labels(
         &self,
         asset_id: &str,
         labels: &[bento_domain::people::FaceLabel],

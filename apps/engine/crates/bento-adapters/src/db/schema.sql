@@ -1,4 +1,4 @@
--- SQLite schema of the Bento catalog at Alembic head `0023_space_social` (apps/api/migrations), generated
+-- SQLite schema of the Bento catalog at Alembic head `0024_pets` (apps/api/migrations), generated
 -- from a database upgraded by `alembic upgrade head`. New databases are created from this file;
 -- `bento_adapters::db::engine` then stamps `alembic_version`. Older catalogs are upgraded by
 -- `bento_adapters::db::migrations`. FTS5 shadow tables and `sqlite_sequence` are created by SQLite itself.
@@ -743,7 +743,7 @@ CREATE TABLE face_groups (
 	idx INTEGER NOT NULL, 
 	group_id VARCHAR(64) NOT NULL, 
 	quality FLOAT DEFAULT 0 NOT NULL, 
-	box VARCHAR(64), 
+	box VARCHAR(64), kind VARCHAR(8) DEFAULT 'person' NOT NULL, 
 	PRIMARY KEY (asset_id, idx), 
 	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
 );
@@ -764,6 +764,18 @@ CREATE TRIGGER tr_asset_faces_delete AFTER DELETE ON asset_faces BEGIN UPDATE pe
 CREATE TRIGGER tr_face_labels_insert AFTER INSERT ON face_labels BEGIN UPDATE people_meta SET revision = revision + 1; END;
 CREATE TRIGGER tr_face_labels_update AFTER UPDATE ON face_labels BEGIN UPDATE people_meta SET revision = revision + 1; END;
 CREATE TRIGGER tr_face_labels_delete AFTER DELETE ON face_labels BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TABLE asset_pets (
+	asset_id VARCHAR(64) NOT NULL, 
+	model VARCHAR(64) NOT NULL, 
+	record TEXT NOT NULL, 
+	pet_count INTEGER NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (asset_id), 
+	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
+);
+CREATE TRIGGER tr_asset_pets_insert AFTER INSERT ON asset_pets BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_asset_pets_update AFTER UPDATE ON asset_pets BEGIN UPDATE people_meta SET revision = revision + 1; END;
+CREATE TRIGGER tr_asset_pets_delete AFTER DELETE ON asset_pets BEGIN UPDATE people_meta SET revision = revision + 1; END;
 -- Seed rows written by the migrations (0003, 0009, 0015, 0022). Python stores `spaces` timestamps with microseconds.
 INSERT INTO settings_meta (id, revision, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP);
 INSERT INTO smart_search_status (id, state, updated_at) VALUES (1, 'off', CURRENT_TIMESTAMP);

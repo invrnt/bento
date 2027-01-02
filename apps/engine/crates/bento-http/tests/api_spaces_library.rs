@@ -169,6 +169,7 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
     ("/jobs", "work of this device"),
     ("/people", "people come from the personal space's photos"),
     ("/people/status", "this device"),
+    ("/people/suggestions", "questions about the people and pets above"),
     (
         "/pairing/phone/registration",
         "this device's phone mailbox registration",

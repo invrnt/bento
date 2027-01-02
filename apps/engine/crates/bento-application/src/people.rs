@@ -1,16 +1,20 @@
-//! People found in photos (`docs/design/people.md`): background analysis, grouping, and the corrections people
-//! make (name, merge, "not this person", hide), which travel to their other devices.
+//! People and pets found in photos (`docs/design/people.md`, `docs/design/pets.md`): background analysis, grouping,
+//! and the corrections people make (name, merge, "not this person", hide, "yes, that is Luna"), which travel to their
+//! other devices.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 
 use bento_domain::errors::DomainError;
 use bento_domain::people::{
-    FaceLabel, FacesRecord, MIN_LISTED_GROUP_FACES, Verdict, clean_name, group_faces, unnamed_group_id,
+    FaceLabel, FacesRecord, MIN_LISTED_GROUP_FACES, MIN_LISTED_PET_DAYS, MIN_LISTED_PET_PHOTOS, PetsRecord,
+    SubjectKind, Verdict, clean_name, group_faces, is_pet_index, suggest_pets, unnamed_group_id,
 };
 use bento_domain::storage::BlobKind;
-use bento_ports::people::{AssetFace, FaceAnalyzerPort, GroupSummary, PeopleCounts, PeopleStorePort, PersonRow};
+use bento_ports::people::{
+    AssetFace, CoverFace, FaceAnalyzerPort, GroupSummary, PeopleCounts, PeopleStorePort, PersonRow, PetAnalyzerPort,
+};
 use bento_ports::repositories::ClockPort;
 use tokio::sync::Mutex;
 
@@ -20,6 +24,10 @@ use crate::sync::ports::AssetIndexRecorderPort;
 const LOGGER: &str = "bento.people";
 /// Photos analyzed by one `faces` job.
 pub const FACES_BATCH: i64 = 16;
+/// Crops shown with a question.
+const SUGGESTION_SAMPLES: i64 = 4;
+/// Faces one question, and its answer, names at most.
+pub const MAX_SUGGESTION_FACES: usize = 500;
 
 /// Analysis progress, as the People screen and Settings show it.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -27,6 +35,8 @@ pub struct PeopleStatus {
     pub enabled: bool,
     /// The face addon is installed on this device (desktop only).
     pub analyzer_available: bool,
+    /// The pets addon is installed on this device (desktop only).
+    pub pets_available: bool,
     pub counts: PeopleCounts,
 }
 
@@ -38,9 +48,21 @@ pub struct BatchOutcome {
     pub more: bool,
 }
 
+/// "¿Es Luna?": an unnamed group that may be one of `candidates`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PeopleSuggestion {
+    pub id: String,
+    pub kind: SubjectKind,
+    pub photo_count: i64,
+    pub samples: Vec<CoverFace>,
+    pub faces: Vec<(String, u32)>,
+    pub candidates: Vec<GroupSummary>,
+}
+
 pub struct PeopleService {
     store: Arc<dyn PeopleStorePort>,
     analyzer: Option<Arc<dyn FaceAnalyzerPort>>,
+    pet_analyzer: Option<Arc<dyn PetAnalyzerPort>>,
     blob_refs: Arc<dyn BlobRefCatalogPort>,
     materializer: Arc<dyn BlobSourceMaterializerPort>,
     recorder: Option<Arc<dyn AssetIndexRecorderPort>>,
@@ -60,6 +82,7 @@ impl PeopleService {
     pub fn new(
         store: Arc<dyn PeopleStorePort>,
         analyzer: Option<Arc<dyn FaceAnalyzerPort>>,
+        pet_analyzer: Option<Arc<dyn PetAnalyzerPort>>,
         blob_refs: Arc<dyn BlobRefCatalogPort>,
         materializer: Arc<dyn BlobSourceMaterializerPort>,
         recorder: Option<Arc<dyn AssetIndexRecorderPort>>,
@@ -68,6 +91,7 @@ impl PeopleService {
         Self {
             store,
             analyzer,
+            pet_analyzer,
             blob_refs,
             materializer,
             recorder,
@@ -80,54 +104,55 @@ impl PeopleService {
         self.analyzer.as_ref().filter(|analyzer| analyzer.is_available())
     }
 
+    fn pet_analyzer(&self) -> Option<&Arc<dyn PetAnalyzerPort>> {
+        self.pet_analyzer.as_ref().filter(|analyzer| analyzer.is_available())
+    }
+
     pub async fn status(&self) -> Result<PeopleStatus, DomainError> {
         Ok(PeopleStatus {
             enabled: self.store.enabled().await?,
             analyzer_available: self.analyzer().is_some(),
+            pets_available: self.pet_analyzer().is_some(),
             counts: self.store.counts().await?,
         })
     }
 
-    /// Whether a `faces` job has work: on, the addon is here, and some photo waits.
+    /// Whether a `faces` job has work: on, and some photo waits for an addon that is here.
     pub async fn has_pending(&self) -> Result<bool, DomainError> {
-        if self.analyzer().is_none() || !self.store.enabled().await? {
+        if !self.store.enabled().await? {
             return Ok(false);
         }
-        Ok(!self.store.pending_assets(1).await?.is_empty())
+        if self.analyzer().is_some() && !self.store.pending_assets(1).await?.is_empty() {
+            return Ok(true);
+        }
+        Ok(self.pet_analyzer().is_some() && !self.store.pending_pet_assets(1).await?.is_empty())
     }
 
-    /// Analyzes up to `limit` photos that wait, stores and publishes their faces, then groups again.
+    /// Looks for faces in up to `limit` photos that wait or, once none does, for pets; stores and publishes what it
+    /// finds, then groups again.
     pub async fn analyze_batch(&self, limit: i64) -> Result<BatchOutcome, DomainError> {
-        let Some(analyzer) = self.analyzer().cloned() else {
-            return Ok(BatchOutcome::default());
-        };
         if !self.store.enabled().await? {
             return Ok(BatchOutcome::default());
         }
-        let ids = self.store.pending_assets(limit).await?;
-        let mut sources: Vec<(String, MaterializedPath)> = Vec::with_capacity(ids.len());
-        for asset_id in &ids {
-            let Some(preview) = self.blob_refs.latest_for_asset(asset_id, BlobKind::Preview).await? else {
-                continue;
-            };
-            match self.materializer.materialize(&preview).await {
-                Ok(path) => sources.push((asset_id.clone(), path)),
-                // Not reachable now (offline, a download that failed): the next batch tries again.
-                Err(error) => {
-                    tracing::info!(target: LOGGER, "Could not read the preview of a photo to analyze: {}", error.code);
-                    if sources.is_empty() {
-                        return Err(error);
-                    }
-                    break;
-                }
-            }
+        let mut analyzed = self.analyze_faces(limit).await?;
+        if analyzed == 0 {
+            analyzed = self.analyze_pets(limit).await?;
+        }
+        self.regroup().await?;
+        let more = analyzed > 0 && self.has_pending().await?;
+        Ok(BatchOutcome { analyzed, more })
+    }
+
+    async fn analyze_faces(&self, limit: i64) -> Result<i64, DomainError> {
+        let Some(analyzer) = self.analyzer().cloned() else {
+            return Ok(0);
+        };
+        let sources = self.previews(self.store.pending_assets(limit).await?).await?;
+        if sources.is_empty() {
+            return Ok(0);
         }
         let paths: Vec<&Path> = sources.iter().map(|(_, source)| source.path()).collect();
-        let results = if paths.is_empty() {
-            Vec::new()
-        } else {
-            analyzer.analyze(&paths).await?
-        };
+        let results = analyzer.analyze(&paths).await?;
         let mut analyzed = 0;
         for ((asset_id, _), result) in sources.iter().zip(results) {
             // An unreadable image is stored with no faces, so it is not tried again.
@@ -143,10 +168,53 @@ impl PeopleService {
             }
             analyzed += 1;
         }
-        drop(sources);
-        self.regroup().await?;
-        let more = analyzed > 0 && !self.store.pending_assets(1).await?.is_empty();
-        Ok(BatchOutcome { analyzed, more })
+        Ok(analyzed)
+    }
+
+    async fn analyze_pets(&self, limit: i64) -> Result<i64, DomainError> {
+        let Some(analyzer) = self.pet_analyzer().cloned() else {
+            return Ok(0);
+        };
+        let sources = self.previews(self.store.pending_pet_assets(limit).await?).await?;
+        if sources.is_empty() {
+            return Ok(0);
+        }
+        let paths: Vec<&Path> = sources.iter().map(|(_, source)| source.path()).collect();
+        let results = analyzer.analyze(&paths).await?;
+        let mut analyzed = 0;
+        for ((asset_id, _), result) in sources.iter().zip(results) {
+            let record = result.unwrap_or_else(PetsRecord::empty);
+            self.store.save_pets(asset_id, &record).await?;
+            if let Some(recorder) = &self.recorder
+                && let Err(error) = recorder.record_pets(asset_id, &record).await
+            {
+                tracing::warn!(target: LOGGER, "Could not publish the pets of a photo: {}", error.code);
+            }
+            analyzed += 1;
+        }
+        Ok(analyzed)
+    }
+
+    /// The previews of `ids` that can be read now.
+    async fn previews(&self, ids: Vec<String>) -> Result<Vec<(String, MaterializedPath)>, DomainError> {
+        let mut sources: Vec<(String, MaterializedPath)> = Vec::with_capacity(ids.len());
+        for asset_id in ids {
+            let Some(preview) = self.blob_refs.latest_for_asset(&asset_id, BlobKind::Preview).await? else {
+                continue;
+            };
+            match self.materializer.materialize(&preview).await {
+                Ok(path) => sources.push((asset_id, path)),
+                // Not reachable now (offline, a download that failed): the next batch tries again.
+                Err(error) => {
+                    tracing::info!(target: LOGGER, "Could not read the preview of a photo to analyze: {}", error.code);
+                    if sources.is_empty() {
+                        return Err(error);
+                    }
+                    break;
+                }
+            }
+        }
+        Ok(sources)
     }
 
     /// Groups the faces again when anything changed since the last grouping (here or from a peer).
@@ -170,7 +238,7 @@ impl PeopleService {
         self.store.save_groups(&groups, revision).await
     }
 
-    /// The people and groups to show: named people (alphabetical), then unnamed groups with enough faces (largest
+    /// The people and pets to show: named ones (alphabetical), then unnamed groups that matter ([`is_listed`], largest
     /// first). Hidden ones only with `include_hidden`.
     pub async fn list(&self, include_hidden: bool) -> Result<Vec<GroupSummary>, DomainError> {
         self.regroup().await?;
@@ -180,7 +248,7 @@ impl PeopleService {
             .await?
             .into_iter()
             .filter(|group| include_hidden || !group.hidden)
-            .filter(|group| group.name.is_some() || group.hidden || group.face_count >= MIN_LISTED_GROUP_FACES as i64)
+            .filter(is_listed)
             .collect();
         groups.sort_by(|a, b| match (&a.name, &b.name) {
             (Some(x), Some(y)) => x.to_lowercase().cmp(&y.to_lowercase()).then(a.id.cmp(&b.id)),
@@ -226,6 +294,8 @@ impl PeopleService {
                 hidden: person.hidden,
                 face_count: 0,
                 photo_count: 0,
+                day_count: 0,
+                kind: SubjectKind::Person,
                 cover: None,
                 newest: None,
             }),
@@ -238,9 +308,27 @@ impl PeopleService {
         self.store.group_photos(&id, offset, limit).await
     }
 
+    /// The faces and pets of one photo. A pet that is not worth showing yet (a stray dog) comes without its group.
     pub async fn asset_faces(&self, asset_id: &str) -> Result<Vec<AssetFace>, DomainError> {
         self.regroup().await?;
-        self.store.asset_faces(asset_id).await
+        let mut faces = self.store.asset_faces(asset_id).await?;
+        let unnamed = |face: &AssetFace| face.kind.is_pet() && face.person_id.is_none() && face.group_id.is_some();
+        if faces.iter().any(unnamed) {
+            let listed: BTreeSet<String> = self
+                .store
+                .groups()
+                .await?
+                .into_iter()
+                .filter(is_listed)
+                .map(|group| group.id)
+                .collect();
+            for face in faces.iter_mut().filter(|face| unnamed(face)) {
+                if face.group_id.as_ref().is_some_and(|group| !listed.contains(group)) {
+                    face.group_id = None;
+                }
+            }
+        }
+        Ok(faces)
     }
 
     /// Names a group (which becomes a person) or renames a person. Returns the person id.
@@ -298,6 +386,7 @@ impl PeopleService {
         if source == target {
             return Ok(target);
         }
+        self.check_same_side(&source, &target).await?;
         let source_person = self.store.person(&source).await?;
         let target_person = self.store.person(&target).await?;
         let result = match (source_person, target_person) {
@@ -322,6 +411,156 @@ impl PeopleService {
         };
         self.regroup().await?;
         Ok(result)
+    }
+
+    /// A person and a pet are never one.
+    async fn check_same_side(&self, a: &str, b: &str) -> Result<(), DomainError> {
+        let groups = self.store.groups().await?;
+        let side = |id: &str| {
+            groups
+                .iter()
+                .find(|group| group.id == id)
+                .map(|group| group.kind.is_pet())
+        };
+        match (side(a), side(b)) {
+            (Some(a), Some(b)) if a != b => Err(DomainError::validation_failed(
+                "A person and a pet cannot be put together",
+                None,
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Unnamed groups that may be a named pet, to ask about ("¿Es Luna?"): most photos first.
+    pub async fn suggestions(&self) -> Result<Vec<PeopleSuggestion>, DomainError> {
+        self.regroup().await?;
+        let groups: HashMap<String, GroupSummary> = self
+            .store
+            .groups()
+            .await?
+            .into_iter()
+            .map(|group| (group.id.clone(), group))
+            .collect();
+        let named: BTreeSet<String> = groups
+            .values()
+            .filter(|group| group.name.is_some() && !group.hidden && group.kind.is_pet())
+            .map(|group| group.id.clone())
+            .collect();
+        if named.is_empty() {
+            return Ok(Vec::new());
+        }
+        let input = self.store.pets_input().await?;
+        let found = tokio::task::spawn_blocking(move || {
+            suggest_pets(&input.faces, &input.people, &input.labels, &input.assigned, &named)
+        })
+        .await
+        .map_err(|error| {
+            DomainError::new(
+                "internal_error",
+                format!("Suggestions failed: {error}"),
+                Default::default(),
+            )
+        })?;
+        let mut suggestions = Vec::with_capacity(found.len());
+        for suggestion in found {
+            let Some(group) = groups.get(&suggestion.group_id) else {
+                continue;
+            };
+            let mut faces = suggestion.faces;
+            faces.truncate(MAX_SUGGESTION_FACES);
+            suggestions.push(PeopleSuggestion {
+                samples: self
+                    .store
+                    .group_samples(&suggestion.group_id, SUGGESTION_SAMPLES)
+                    .await?,
+                id: suggestion.group_id,
+                kind: group.kind,
+                photo_count: group.photo_count,
+                faces,
+                candidates: suggestion
+                    .candidates
+                    .iter()
+                    .filter_map(|id| groups.get(id).cloned())
+                    .collect(),
+            });
+        }
+        Ok(suggestions)
+    }
+
+    /// The answer to a question: `faces` are person `same`, or are none of `different`.
+    pub async fn answer_suggestion(
+        &self,
+        faces: &[(String, u32)],
+        same: Option<&str>,
+        different: &[String],
+    ) -> Result<(), DomainError> {
+        if same.is_none() && different.is_empty() {
+            return Err(DomainError::validation_failed("An answer is required", None));
+        }
+        let mut rejected = Vec::with_capacity(different.len());
+        for id in different {
+            rejected.push(self.known_person(id).await?);
+        }
+        if let Some(same) = same {
+            let same = self.known_person(same).await?;
+            let pet = self
+                .store
+                .groups()
+                .await?
+                .iter()
+                .find(|group| group.id == same)
+                .map(|group| group.kind.is_pet());
+            if pet.is_some_and(|pet| faces.iter().any(|(_, idx)| is_pet_index(*idx) != pet)) {
+                return Err(DomainError::validation_failed(
+                    "A person and a pet cannot be put together",
+                    None,
+                ));
+            }
+            self.label(faces, &same, Verdict::Is).await?;
+            self.store.assign_faces(faces, &same).await?;
+        }
+        for person in &rejected {
+            self.label(faces, person, Verdict::IsNot).await?;
+        }
+        self.regroup().await
+    }
+
+    /// Forgets what `faces` were said to be about `people`. The ones that are in one of them leave it together.
+    pub async fn undo_suggestion(&self, faces: &[(String, u32)], people: &[String]) -> Result<(), DomainError> {
+        let mut ids: BTreeSet<String> = people.iter().cloned().collect();
+        for id in people {
+            ids.insert(self.known_person(id).await?);
+        }
+        for (asset_id, indexes) in by_asset(faces) {
+            let mut labels = self.store.labels(asset_id).await?;
+            let before = labels.len();
+            labels.retain(|label| !(indexes.contains(&label.idx) && ids.contains(&label.person_id)));
+            if labels.len() != before {
+                self.save_labels(asset_id, &labels, &indexes).await?;
+            }
+        }
+        let asked: BTreeSet<&(String, u32)> = faces.iter().collect();
+        let mut leaving: Vec<(String, u32)> = Vec::new();
+        for id in &ids {
+            let members = self.store.group_faces(id).await?;
+            leaving.extend(members.into_iter().filter(|face| asked.contains(face)));
+        }
+        leaving.sort();
+        leaving.dedup();
+        if let Some((asset_id, idx)) = leaving.first() {
+            let group = unnamed_group_id(asset_id, *idx);
+            self.store.assign_faces(&leaving, &group).await?;
+        }
+        self.regroup().await
+    }
+
+    /// The live person `id` resolves to; unnamed groups are not people yet.
+    async fn known_person(&self, id: &str) -> Result<String, DomainError> {
+        let id = self.resolve(id).await?;
+        match self.store.person(&id).await? {
+            Some(_) => Ok(id),
+            None => Err(not_found(&id)),
+        }
     }
 
     /// Faces of unnamed group `group` become person `person`'s.
@@ -371,11 +610,7 @@ impl PeopleService {
     /// Labels `faces` as (`Is`) or not (`IsNot`) `person_id`, replacing what they said about that person (and, for
     /// `Is`, any other person), and publishes each changed photo's corrections.
     async fn label(&self, faces: &[(String, u32)], person_id: &str, verdict: Verdict) -> Result<(), DomainError> {
-        let mut by_asset: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
-        for (asset_id, idx) in faces {
-            by_asset.entry(asset_id.as_str()).or_default().push(*idx);
-        }
-        for (asset_id, indexes) in by_asset {
+        for (asset_id, indexes) in by_asset(faces) {
             let mut labels = self.store.labels(asset_id).await?;
             labels.retain(|label| {
                 !indexes.contains(&label.idx)
@@ -387,12 +622,26 @@ impl PeopleService {
                 person_id: person_id.to_string(),
                 verdict,
             }));
-            self.store.set_labels(asset_id, &labels).await?;
-            if let Some(recorder) = &self.recorder
-                && let Err(error) = recorder.record_face_labels(asset_id, &labels).await
-            {
-                tracing::warn!(target: LOGGER, "Could not publish the corrections of a photo: {}", error.code);
-            }
+            self.save_labels(asset_id, &labels, &indexes).await?;
+        }
+        Ok(())
+    }
+
+    /// Stores every correction of one photo and publishes the kinds that `changed` indexes are of.
+    async fn save_labels(&self, asset_id: &str, labels: &[FaceLabel], changed: &[u32]) -> Result<(), DomainError> {
+        self.store.set_labels(asset_id, labels).await?;
+        let Some(recorder) = &self.recorder else {
+            return Ok(());
+        };
+        let mut published = Ok(());
+        if changed.iter().any(|idx| !is_pet_index(*idx)) {
+            published = recorder.record_face_labels(asset_id, labels).await;
+        }
+        if changed.iter().any(|idx| is_pet_index(*idx)) {
+            published = published.and(recorder.record_pet_labels(asset_id, labels).await);
+        }
+        if let Err(error) = published {
+            tracing::warn!(target: LOGGER, "Could not publish the corrections of a photo: {}", error.code);
         }
         Ok(())
     }
@@ -415,6 +664,25 @@ impl PeopleService {
         }
         Ok(assets.len() as i64)
     }
+}
+
+/// Whether a group is worth showing: somebody named it, or it is more than a stranger or a stray dog passing by.
+fn is_listed(group: &GroupSummary) -> bool {
+    group.name.is_some()
+        || group.hidden
+        || if group.kind.is_pet() {
+            group.photo_count >= MIN_LISTED_PET_PHOTOS && group.day_count >= MIN_LISTED_PET_DAYS
+        } else {
+            group.face_count >= MIN_LISTED_GROUP_FACES as i64
+        }
+}
+
+fn by_asset(faces: &[(String, u32)]) -> BTreeMap<&str, Vec<u32>> {
+    let mut found: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+    for (asset_id, idx) in faces {
+        found.entry(asset_id.as_str()).or_default().push(*idx);
+    }
+    found
 }
 
 /// `asset_id:idx` keys as pairs; malformed keys are left out.

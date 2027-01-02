@@ -21,7 +21,7 @@ Before uploading anything, Bento encrypts on your computer:
 - the dates, camera details and location stored in your photos;
 - your favorites and how you organize your library;
 - the text Bento recognizes in images and PDFs, and smart search data;
-- the faces Bento finds in your photos and the names you give people (People: found on your computer, never on a server; you can turn it off and delete that data in Settings);
+- the faces, cats and dogs Bento finds in your photos and the names you give them (People and pets: found on your computer, never on a server; you can turn it off and delete that data in Settings);
 - the list of changes your devices use to stay in sync.
 
 ### How it is encrypted

@@ -1,4 +1,4 @@
-import { ArrowLeft, UserMinus, UserRound } from "lucide-react";
+import { ArrowLeft, CircleMinus, UserMinus, UserRound } from "lucide-react";
 
 import type { PeopleApi, Person } from "../../api/people";
 import { faceKey, peopleApi } from "../../api/people";
@@ -12,8 +12,8 @@ import { navigateTo, replaceWith } from "../../lib/navigation";
 import { currentSpaceHref } from "../../lib/spacePath";
 import type { PhotoPageAction, PhotosPageProps } from "../photos/PhotosPage";
 import { PhotosPage } from "../photos/PhotosPage";
-import { FaceCrop } from "./FaceCrop";
-import { displayName, PersonActionsMenu, personMenuLabel, usePersonActions } from "./PersonActions";
+import { isPet } from "./kind";
+import { displayName, PersonActionsMenu, PersonCrop, personMenuLabel, usePersonActions } from "./PersonActions";
 import { usePerson } from "./usePeople";
 
 export type PersonPageProps = {
@@ -25,7 +25,7 @@ export type PersonPageProps = {
     peopleApi?: PeopleApi;
   };
 
-/** The faces of `person` in `assetIds`, as `asset_id:idx` keys. */
+/** The faces (or pets) of `person` in `assetIds`, as `asset_id:idx` keys. */
 export async function facesOf(api: Pick<PeopleApi, "photoFaces">, person: string, assetIds: string[]) {
   const all = await Promise.all(assetIds.map(async (id) => ({ faces: await api.photoFaces(id), id })));
   return all.flatMap(({ faces, id }) =>
@@ -55,22 +55,25 @@ export function PersonPage({
     },
   });
 
-  if (loadState === "loading") return <LoadingState label={t("people.loading")} />;
+  if (loadState === "loading") return <LoadingState label={t("people.page.loading")} />;
   if (loadState === "error") return <ErrorState body={t("people.loadError")} onRetry={reload} />;
   if (!person) {
     return <EmptyState body={t("people.notFoundBody")} icon={<UserRound />} title={t("people.notFound")} />;
   }
 
   const name = displayName(person);
+  const pet = isPet(person.kind);
   const items = actions.actionsFor(person);
   const notThem: PhotoPageAction = {
-    icon: <UserMinus />,
+    icon: pet ? <CircleMinus /> : <UserMinus />,
     id: "not-this-person",
-    label: person.named ? formatMessage("people.notThisPerson", { name }) : t("people.notThisPersonUnnamed"),
+    label: person.named
+      ? formatMessage("people.notThisPerson", { name })
+      : t(pet ? "people.notThisPetUnnamed" : "people.notThisPersonUnnamed"),
     run: async (assetIds) => {
       const keys = await facesOf(people, person.id, assetIds);
       if (keys.length === 0) {
-        showToast({ message: t("people.removeNone") });
+        showToast({ message: t(pet ? "people.removeNonePet" : "people.removeNone") });
         return;
       }
       try {
@@ -148,12 +151,12 @@ function PersonTitle({
   return (
     <ActionContextMenu items={items} label={personMenuLabel(person)}>
       <span className="inline-flex items-center gap-3">
-        <FaceCrop assetId={person.cover?.asset_id} box={person.cover?.box} size={44} />
+        <PersonCrop key={person.id} person={person} size={44} />
         {person.named ? (
           <span>{person.name}</span>
         ) : (
           <button className="focus-ring rounded-xs text-ink-muted hover:text-ink" onClick={onName} type="button">
-            {t("people.addName")}
+            {t(isPet(person.kind) ? "people.askName" : "people.addName")}
           </button>
         )}
       </span>

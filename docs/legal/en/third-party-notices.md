@@ -60,6 +60,10 @@ Bento is built with open-source components. This list summarizes the main ones; 
 | JNA (Android bindings) | Apache-2.0 OR LGPL-2.1 |
 | RapidOCR (OCR pipeline port and its ONNX conversions of the PaddleOCR models) | Apache-2.0 |
 | PaddleOCR models (PP-OCRv6, PP-OCR mobile v2.0 classifier) | Apache-2.0 |
+| YuNet (face detection model) | MIT |
+| SFace (face recognition model) | Apache-2.0 |
+| RF-DETR nano by Roboflow (cat and dog detection model, quantized ONNX conversion by onnx-community) | Apache-2.0 |
+| DINO-v2-small for animal identification by AvitoTech, based on Meta's DINOv2 (converted to ONNX and quantized by Bento) | Apache-2.0 |
 | `ort` (ONNX Runtime bindings for Rust) | MIT OR Apache-2.0 |
 | ONNX Runtime | MIT |
 

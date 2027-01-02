@@ -630,7 +630,12 @@
     {
       "name": "ScanFace",
       "lucide": "scan-face",
-      "use": "Personas"
+      "use": "Personas y mascotas"
+    },
+    {
+      "name": "PawPrint",
+      "lucide": "paw-print",
+      "use": "Mascotas"
     },
     {
       "name": "UserX",

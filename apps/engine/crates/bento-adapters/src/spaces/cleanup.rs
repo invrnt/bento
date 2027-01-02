@@ -55,6 +55,7 @@ const ASSET_TABLES: &[&str] = &[
     "playback_copies",
     "asset_dhashes",
     "asset_faces",
+    "asset_pets",
     "face_labels",
     "face_groups",
     "thumbnails",

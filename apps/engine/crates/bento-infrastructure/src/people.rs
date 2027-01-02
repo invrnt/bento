@@ -6,7 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use bento_adapters::db::Database;
-use bento_adapters::people::{FaceAddonAnalyzer, SQLitePeopleStore};
+use bento_adapters::people::{FaceAddonAnalyzer, PetAddonAnalyzer, SQLitePeopleStore};
 use bento_adapters::storage::cache::CachedBlobSourceMaterializer;
 use bento_adapters::sync::{SQLiteHlcSource, SQLiteSyncOutbox, SQLiteSyncStateStore};
 use bento_application::media::service::{BlobSourceMaterializerPort, MaterializedPath};
@@ -47,11 +47,14 @@ pub fn people_service(
             Arc::new(SQLiteSyncStateStore::new(database.clone())),
         )) as Arc<dyn AssetIndexRecorderPort>
     });
-    let analyzer = (!cfg!(any(target_os = "android", target_os = "ios")))
-        .then(|| Arc::new(FaceAddonAnalyzer::new(Some(PathBuf::from(&settings.data_dir)), None)) as _);
+    let analyzes = !cfg!(any(target_os = "android", target_os = "ios"));
+    let data_dir = || Some(PathBuf::from(&settings.data_dir));
+    let analyzer = analyzes.then(|| Arc::new(FaceAddonAnalyzer::new(data_dir(), None)) as _);
+    let pet_analyzer = analyzes.then(|| Arc::new(PetAddonAnalyzer::new(data_dir(), None)) as _);
     Arc::new(PeopleService::new(
         Arc::new(SQLitePeopleStore::new(database.clone())),
         analyzer,
+        pet_analyzer,
         pipeline.blob_refs.clone(),
         Arc::new(PreviewMaterializer(pipeline.materializer.clone())),
         recorder,

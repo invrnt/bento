@@ -8,6 +8,12 @@ use sha2::{Digest, Sha256};
 
 use crate::errors::DomainError;
 use crate::ids::is_entity_id;
+use crate::pets::together;
+pub use crate::pets::{
+    DetectedPet, MAX_PETS_PER_ASSET, MIN_LISTED_PET_DAYS, MIN_LISTED_PET_PHOTOS, MIN_PET_PX, MIN_PET_SCORE, PET_DIMS,
+    PET_INDEX_BASE, PETS_MODEL, PetKind, PetsRecord, SubjectKind, Suggestion, is_pet_index, pet_labels_from_field,
+    pet_labels_to_field, suggest_pets,
+};
 use crate::sync_codec::{decode_vector, encode_vector};
 
 /// The detector and embedding pair that produced a face. Faces of another model are never grouped together.
@@ -20,6 +26,12 @@ pub const MAX_FACES_PER_ASSET: usize = 64;
 pub const JOIN_DISTANCE: f32 = 0.45;
 /// Two groups merge when their average-linkage distance is at most this.
 pub const MERGE_DISTANCE: f32 = 0.50;
+/// A pet joins a group, and two groups of pets merge, at these distances: stricter, as look-alike dogs are closer than
+/// look-alike people (`docs/design/pets.md` § Grouping).
+pub const PET_JOIN_DISTANCE: f32 = 0.35;
+pub const PET_MERGE_DISTANCE: f32 = 0.40;
+/// A pet goes to the closest of two named ones only when it wins by more than this.
+pub const PET_MARGIN: f32 = 0.03;
 /// Faces whose shorter side is under this many pixels of the analyzed image are kept but never grouped.
 pub const MIN_GROUPED_FACE_PX: f32 = 48.0;
 /// Faces whose detector score is under this are kept but never grouped.
@@ -64,7 +76,7 @@ pub struct FacesRecord {
     pub items: Vec<DetectedFace>,
 }
 
-fn round4(value: f32) -> f64 {
+pub(crate) fn round4(value: f32) -> f64 {
     (f64::from(value) * 10_000.0).round() / 10_000.0
 }
 
@@ -206,9 +218,17 @@ pub struct GroupingFace {
 /// The corrections of one photo's faces: the `asset_index.face_labels` field
 /// (`[{"face": idx, "person": id, "verdict": "is" | "is_not"}]`, sorted).
 pub fn labels_to_field(labels: &[FaceLabel]) -> Value {
+    label_items(
+        labels
+            .iter()
+            .filter(|label| !is_pet_index(label.idx))
+            .map(|label| (label.idx, label)),
+    )
+}
+
+pub(crate) fn label_items<'a>(labels: impl Iterator<Item = (u32, &'a FaceLabel)>) -> Value {
     let mut items: Vec<(u32, &str, &str)> = labels
-        .iter()
-        .map(|label| (label.idx, label.person_id.as_str(), label.verdict.as_str()))
+        .map(|(position, label)| (position, label.person_id.as_str(), label.verdict.as_str()))
         .collect();
     items.sort_unstable();
     items.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
@@ -222,21 +242,26 @@ pub fn labels_to_field(labels: &[FaceLabel]) -> Value {
 
 /// Inverse of [`labels_to_field`] for `asset_id`; malformed items are left out (`null` is no labels).
 pub fn labels_from_field(asset_id: &str, value: &Value) -> Vec<FaceLabel> {
+    labels_from_items(asset_id, value, MAX_FACES_PER_ASSET, 0)
+}
+
+/// The labels of a field whose positions are under `limit`, as indexes from `base`.
+pub(crate) fn labels_from_items(asset_id: &str, value: &Value, limit: usize, base: u32) -> Vec<FaceLabel> {
     let Some(items) = value.as_array() else {
         return Vec::new();
     };
     items
         .iter()
         .filter_map(|item| {
-            let idx = u32::try_from(item.get("face")?.as_u64()?).ok()?;
+            let position = u32::try_from(item.get("face")?.as_u64()?).ok()?;
             let person = item.get("person")?.as_str()?.trim();
             let verdict: Verdict = item.get("verdict")?.as_str()?.parse().ok()?;
-            if person.is_empty() || person.len() > 64 || idx as usize >= MAX_FACES_PER_ASSET {
+            if person.is_empty() || person.len() > 64 || position as usize >= limit {
                 return None;
             }
             Some(FaceLabel {
                 asset_id: asset_id.to_string(),
-                idx,
+                idx: base + position,
                 person_id: person.to_string(),
                 verdict,
             })
@@ -295,12 +320,45 @@ pub fn unnamed_group_id(asset_id: &str, idx: u32) -> String {
     format!("{UNNAMED_GROUP_PREFIX}{}", &hex::encode(digest)[..16])
 }
 
+/// How one kind of subject is grouped.
+#[derive(Debug, Clone, Copy)]
+struct Rules {
+    pets: bool,
+    dims: usize,
+    join: f32,
+    merge: f32,
+    /// Two of the same photo are never one (pets only: a face can be in a collage or a mirror).
+    apart_in_photo: bool,
+    /// Between two people this close, nobody is chosen.
+    margin: Option<f32>,
+}
+
+const FACE_RULES: Rules = Rules {
+    pets: false,
+    dims: FACE_DIMS,
+    join: JOIN_DISTANCE,
+    merge: MERGE_DISTANCE,
+    apart_in_photo: false,
+    margin: None,
+};
+
+const PET_RULES: Rules = Rules {
+    pets: true,
+    dims: PET_DIMS,
+    join: PET_JOIN_DISTANCE,
+    merge: PET_MERGE_DISTANCE,
+    apart_in_photo: true,
+    margin: Some(PET_MARGIN),
+};
+
 struct Acc {
     /// The stored id of an unnamed group that existed before this round.
     known_id: Option<String>,
     person: Option<String>,
     sum: Vec<f32>,
     faces: Vec<usize>,
+    /// The photos of its faces (only under `apart_in_photo`).
+    photos: HashSet<String>,
     /// People some face of this group is labelled `is_not`.
     rejects: BTreeSet<String>,
     /// Gained faces this round (only changed groups are checked for merges).
@@ -308,25 +366,29 @@ struct Acc {
 }
 
 impl Acc {
-    fn new(known_id: Option<String>, person: Option<String>, dirty: bool) -> Self {
+    fn new(dims: usize, known_id: Option<String>, person: Option<String>, dirty: bool) -> Self {
         Self {
             known_id,
             person,
-            sum: vec![0.0; FACE_DIMS],
+            sum: vec![0.0; dims],
             faces: Vec::new(),
+            photos: HashSet::new(),
             rejects: BTreeSet::new(),
             dirty,
         }
     }
 
-    fn push(&mut self, i: usize, vector: &[f32], rejects: BTreeSet<String>) {
-        add(&mut self.sum, vector);
+    fn push(&mut self, rules: &Rules, i: usize, face: &GroupingFace, rejects: BTreeSet<String>) {
+        add(&mut self.sum, &face.vector);
         self.faces.push(i);
+        if rules.apart_in_photo {
+            self.photos.insert(face.asset_id.clone());
+        }
         self.rejects.extend(rejects);
     }
 }
 
-fn dot(a: &[f32], b: &[f32]) -> f32 {
+pub(crate) fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
@@ -342,7 +404,22 @@ fn add(sum: &mut [f32], vector: &[f32]) {
 /// then groups that changed merge closest pair first within `MERGE_DISTANCE` (never two people).
 ///
 /// With an empty `assigned` this is a full regrouping, deterministic for the same inputs whatever their order.
+///
+/// Pets ([`is_pet_index`]) are grouped the same way among themselves, with their own distances, never two of one photo
+/// together, and never decided between two named ones that are equally close (`docs/design/pets.md`).
 pub fn group_faces(
+    faces: &[GroupingFace],
+    people: &[PersonRef],
+    labels: &[FaceLabel],
+    assigned: &HashMap<String, String>,
+) -> Vec<Group> {
+    let mut groups = group_with(&FACE_RULES, faces, people, labels, assigned);
+    groups.extend(group_with(&PET_RULES, faces, people, labels, assigned));
+    groups
+}
+
+fn group_with(
+    rules: &Rules,
     faces: &[GroupingFace],
     people: &[PersonRef],
     labels: &[FaceLabel],
@@ -350,7 +427,7 @@ pub fn group_faces(
 ) -> Vec<Group> {
     let people: HashMap<String, PersonRef> = people.iter().map(|p| (p.id.clone(), p.clone())).collect();
     let mut order: Vec<usize> = (0..faces.len())
-        .filter(|&i| faces[i].vector.len() == FACE_DIMS)
+        .filter(|&i| is_pet_index(faces[i].idx) == rules.pets && faces[i].vector.len() == rules.dims)
         .collect();
     order.sort_by(|&a, &b| {
         let (fa, fb) = (&faces[a], &faces[b]);
@@ -406,42 +483,49 @@ pub fn group_faces(
         let moved = previous != Some(&id);
         let g = *by_id.entry(id.clone()).or_insert_with(|| {
             groups.push(if is_person {
-                Acc::new(None, Some(id.clone()), full)
+                Acc::new(rules.dims, None, Some(id.clone()), full)
             } else {
-                Acc::new(Some(id.clone()), None, full)
+                Acc::new(rules.dims, Some(id.clone()), None, full)
             });
             groups.len() - 1
         });
         groups[g].dirty |= moved;
-        groups[g].push(i, &face.vector, rejects);
+        groups[g].push(rules, i, face, rejects);
     }
 
     for (i, rejects) in pending {
         let face = &faces[i];
         let mut best: Option<(usize, f32)> = None;
+        // The closest two people, to tell whether the choice between them is clear.
+        let mut people_near = Near::default();
         for (g, group) in groups.iter().enumerate() {
-            if group.person.as_ref().is_some_and(|p| rejects.contains(p)) {
+            if group.person.as_ref().is_some_and(|p| rejects.contains(p)) || group.photos.contains(&face.asset_id) {
                 continue;
             }
             let similarity = dot(&group.sum, &face.vector) / group.faces.len() as f32;
+            if group.person.is_some() {
+                people_near.meet(similarity);
+            }
             if best.is_none_or(|(_, s)| similarity > s) {
                 best = Some((g, similarity));
             }
         }
         match best {
-            Some((g, similarity)) if 1.0 - similarity <= JOIN_DISTANCE => {
+            Some((g, similarity))
+                if 1.0 - similarity <= rules.join && !(groups[g].person.is_some() && people_near.torn(rules)) =>
+            {
                 groups[g].dirty = true;
-                groups[g].push(i, &face.vector, rejects);
+                groups[g].push(rules, i, face, rejects);
             }
             _ => {
-                let mut group = Acc::new(None, None, true);
-                group.push(i, &face.vector, rejects);
+                let mut group = Acc::new(rules.dims, None, None, true);
+                group.push(rules, i, face, rejects);
                 groups.push(group);
             }
         }
     }
 
-    merge_pass(&mut groups);
+    merge_pass(rules, &mut groups);
 
     let rank: HashMap<usize, usize> = order.iter().enumerate().map(|(r, &i)| (i, r)).collect();
     groups
@@ -467,7 +551,49 @@ pub fn group_faces(
         .collect()
 }
 
+/// The two highest similarities to people.
+#[derive(Debug, Default)]
+struct Near {
+    first: Option<f32>,
+    second: Option<f32>,
+}
+
+impl Near {
+    fn meet(&mut self, similarity: f32) {
+        if self.first.is_none_or(|first| similarity > first) {
+            self.second = self.first.replace(similarity);
+        } else if self.second.is_none_or(|second| similarity > second) {
+            self.second = Some(similarity);
+        }
+    }
+
+    /// Two people are so close to each other here that neither is chosen.
+    fn torn(&self, rules: &Rules) -> bool {
+        match (rules.margin, self.first, self.second) {
+            (Some(margin), Some(first), Some(second)) => first - second <= margin,
+            _ => false,
+        }
+    }
+}
+
+/// Whether unnamed group `g` is between two people.
+fn is_torn(rules: &Rules, groups: &[Acc], g: usize) -> bool {
+    if rules.margin.is_none() {
+        return false;
+    }
+    let mut near = Near::default();
+    for person in groups.iter().filter(|other| other.person.is_some()) {
+        if can_merge(person, &groups[g]) {
+            near.meet(linkage(person, &groups[g]));
+        }
+    }
+    near.torn(rules)
+}
+
 fn can_merge(a: &Acc, b: &Acc) -> bool {
+    if !a.photos.is_empty() && together(&a.photos, &b.photos) {
+        return false;
+    }
     match (&a.person, &b.person) {
         (Some(_), Some(_)) => false,
         (Some(p), None) => !b.rejects.contains(p),
@@ -482,7 +608,7 @@ fn linkage(a: &Acc, b: &Acc) -> f32 {
 
 /// Closest pair first, among pairs where at least one group changed; a pair is checked again with the current sums
 /// before it merges.
-fn merge_pass(groups: &mut [Acc]) {
+fn merge_pass(rules: &Rules, groups: &mut [Acc]) {
     let mut candidates: Vec<(f32, usize, usize)> = Vec::new();
     for a in 0..groups.len() {
         for b in a + 1..groups.len() {
@@ -490,7 +616,7 @@ fn merge_pass(groups: &mut [Acc]) {
                 continue;
             }
             let similarity = linkage(&groups[a], &groups[b]);
-            if 1.0 - similarity <= MERGE_DISTANCE {
+            if 1.0 - similarity <= rules.merge {
                 candidates.push((similarity, a, b));
             }
         }
@@ -509,7 +635,15 @@ fn merge_pass(groups: &mut [Acc]) {
         if ra == rb || !can_merge(&groups[ra], &groups[rb]) {
             continue;
         }
-        if 1.0 - linkage(&groups[ra], &groups[rb]) > MERGE_DISTANCE {
+        if 1.0 - linkage(&groups[ra], &groups[rb]) > rules.merge {
+            continue;
+        }
+        let asks = match (&groups[ra].person, &groups[rb].person) {
+            (Some(_), None) => is_torn(rules, groups, rb),
+            (None, Some(_)) => is_torn(rules, groups, ra),
+            _ => false,
+        };
+        if asks {
             continue;
         }
         // The named group absorbs the other; else the larger one (then the lower index), which keeps its id.
@@ -519,9 +653,11 @@ fn merge_pass(groups: &mut [Acc]) {
         let moved = std::mem::take(&mut groups[gone].faces);
         let rejects = std::mem::take(&mut groups[gone].rejects);
         let sum = std::mem::take(&mut groups[gone].sum);
+        let photos = std::mem::take(&mut groups[gone].photos);
         add(&mut groups[keep].sum, &sum);
         groups[keep].faces.extend(moved);
         groups[keep].rejects.extend(rejects);
+        groups[keep].photos.extend(photos);
         if groups[keep].known_id.is_none() {
             groups[keep].known_id = groups[gone].known_id.take();
         }

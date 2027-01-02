@@ -608,6 +608,7 @@ dependencies = [
  "bento-adapters",
  "bento-domain",
  "bento-ocr",
+ "image",
  "ort",
  "serde_json",
 ]

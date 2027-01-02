@@ -1,46 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PeopleApi, PeopleStatus, Person } from "../../api/people";
 import { clearToasts, ToastViewport } from "../../components/Toast";
 import { cropSourceSize, cropStyle } from "../../features/people/FaceCrop";
 import { analysisProgress, PeoplePage } from "../../features/people/PeoplePage";
 import { facesOf } from "../../features/people/PersonPage";
 import { PhotoPeople } from "../../features/people/PhotoPeople";
 import { PeopleSection } from "../../features/settings/PeopleSection";
+import { makeApi, person, photoFace, ready } from "./fixtures";
 
 afterEach(() => clearToasts());
-
-const ready: PeopleStatus = { analyzed: 40, analyzer_available: true, enabled: true, faces: 61, photos: 40 };
-
-function person(id: string, name: string | null, photos = 5, extra: Partial<Person> = {}): Person {
-  return {
-    cover: { asset_id: `asset_${id}`, box: [0.4, 0.2, 0.2, 0.3], idx: 0 },
-    face_count: photos,
-    hidden: false,
-    id,
-    name,
-    named: name !== null,
-    photo_count: photos,
-    ...extra,
-  };
-}
-
-function makeApi(overrides: Partial<PeopleApi> = {}): PeopleApi {
-  return {
-    deleteAll: vi.fn().mockResolvedValue(40),
-    getPerson: vi.fn(),
-    listPeople: vi.fn().mockResolvedValue({ items: [], status: ready }),
-    merge: vi.fn(),
-    photoFaces: vi.fn().mockResolvedValue([]),
-    removeFaces: vi.fn(),
-    restoreFaces: vi.fn(),
-    setEnabled: vi.fn(async (enabled: boolean) => ({ ...ready, enabled })),
-    status: vi.fn().mockResolvedValue(ready),
-    unmerge: vi.fn(),
-    update: vi.fn(),
-    ...overrides,
-  };
-}
 
 describe("face crops", () => {
   it("frames the face in a square and keeps it inside the photo", () => {
@@ -54,7 +22,7 @@ describe("face crops", () => {
 
   it("reports progress only while photos are left", () => {
     expect(analysisProgress(ready)).toBeNull();
-    expect(analysisProgress({ ...ready, analyzed: 10 })).toEqual({ done: 10, total: 40 });
+    expect(analysisProgress({ ...ready, analyzed: 10 })).toEqual({ done: 10, stage: "faces", total: 40 });
     expect(analysisProgress({ ...ready, analyzed: 10, enabled: false })).toBeNull();
   });
 });
@@ -75,14 +43,15 @@ describe("PeoplePage", () => {
       </>,
     );
 
-    const list = await screen.findByRole("region", { name: "Personas encontradas" });
+    const list = await screen.findByRole("region", { name: "Personas" });
+    const unnamed = screen.getByRole("region", { name: "Personas sin nombre" });
     expect(within(list).getByText("Ana")).toBeInTheDocument();
     expect(within(list).getByText("12 fotos")).toBeInTheDocument();
-    expect(screen.getByText("Revisando tus fotos · 30 de 40")).toBeInTheDocument();
+    expect(screen.getByText("Buscando caras · 30 de 40")).toBeInTheDocument();
     fireEvent.click(within(list).getByRole("button", { name: "Ver las fotos de Ana" }));
     expect(onOpenPerson).toHaveBeenCalledWith("person_ana");
 
-    fireEvent.click(within(list).getByRole("button", { name: "Añadir nombre" }));
+    fireEvent.click(within(unnamed).getByRole("button", { name: "Añadir nombre" }));
     const dialog = await screen.findByRole("dialog", { name: "Añadir nombre" });
     fireEvent.change(within(dialog).getByLabelText("Nombre"), { target: { value: "  Luis " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
@@ -93,7 +62,7 @@ describe("PeoplePage", () => {
   it("says why the grid is empty", async () => {
     const off = makeApi({ listPeople: vi.fn().mockResolvedValue({ items: [], status: { ...ready, enabled: false } }) });
     const { unmount } = render(<PeoplePage api={off} onOpenSettings={vi.fn()} />);
-    expect(await screen.findByText("Personas está apagado")).toBeInTheDocument();
+    expect(await screen.findByText("Personas y mascotas está apagado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Abrir Ajustes" })).toBeInTheDocument();
     unmount();
 
@@ -140,11 +109,8 @@ describe("a person's photos and the viewer", () => {
     const api = makeApi({
       photoFaces: vi.fn(async (assetId: string) =>
         assetId === "a1"
-          ? [
-              { box: [0, 0, 0.1, 0.1], idx: 0, name: "Ana", person_id: "person_ana", small: false },
-              { box: [0.5, 0, 0.1, 0.1], idx: 1, name: null, person_id: "grp_x", small: false },
-            ]
-          : [{ box: [0, 0, 0.1, 0.1], idx: 2, name: "Ana", person_id: "person_ana", small: false }],
+          ? [photoFace(0, "person_ana", "Ana"), photoFace(1, "grp_x", null)]
+          : [photoFace(2, "person_ana", "Ana")],
       ),
     });
     expect(await facesOf(api, "person_ana", ["a1", "a2"])).toEqual(["a1:0", "a2:2"]);
@@ -152,11 +118,9 @@ describe("a person's photos and the viewer", () => {
 
   it("names the people in a photo and counts the unnamed ones", async () => {
     const api = makeApi({
-      photoFaces: vi.fn().mockResolvedValue([
-        { box: [0, 0, 0.1, 0.1], idx: 0, name: "Ana", person_id: "person_ana", small: false },
-        { box: [0.5, 0, 0.1, 0.1], idx: 1, name: null, person_id: "grp_x", small: false },
-        { box: [0.7, 0, 0.01, 0.01], idx: 2, name: null, person_id: null, small: true },
-      ]),
+      photoFaces: vi
+        .fn()
+        .mockResolvedValue([photoFace(0, "person_ana", "Ana"), photoFace(1, "grp_x", null), photoFace(2, null, null)]),
     });
     const onOpenPerson = vi.fn();
     render(
@@ -170,7 +134,7 @@ describe("a person's photos and the viewer", () => {
   });
 });
 
-describe("Ajustes › Personas", () => {
+describe("Ajustes › Personas y mascotas", () => {
   it("turns People off and deletes the face data after a confirmation", async () => {
     const api = makeApi();
     render(
@@ -179,16 +143,16 @@ describe("Ajustes › Personas", () => {
         <ToastViewport />
       </>,
     );
-    const toggle = await screen.findByRole("checkbox", { name: /Encontrar personas en mis fotos/ });
+    const toggle = await screen.findByRole("checkbox", { name: /Encontrar personas y mascotas en mis fotos/ });
     await waitFor(() => expect(toggle).toBeChecked());
     expect(screen.getByText("Listo · 61 caras en 40 fotos")).toBeInTheDocument();
     fireEvent.click(toggle);
     await waitFor(() => expect(api.setEnabled).toHaveBeenCalledWith(false));
 
-    fireEvent.click(screen.getByRole("button", { name: "Borrar los datos de caras" }));
-    const dialog = await screen.findByRole("dialog", { name: "¿Borrar los datos de caras?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Borrar los datos de caras" }));
+    fireEvent.click(screen.getByRole("button", { name: "Borrar los datos de caras y mascotas" }));
+    const dialog = await screen.findByRole("dialog", { name: "¿Borrar los datos de caras y mascotas?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Borrar los datos de caras y mascotas" }));
     await waitFor(() => expect(api.deleteAll).toHaveBeenCalled());
-    expect(await screen.findByText("Datos de caras borrados")).toBeInTheDocument();
+    expect(await screen.findByText("Datos de caras y mascotas borrados")).toBeInTheDocument();
   });
 });

@@ -195,7 +195,7 @@ class CollectionsUiTest {
             }
         }
         compose.onNodeWithText("Favoritos").performClick()
-        compose.onNodeWithText("Personas").performClick()
+        compose.onNodeWithText("Personas y mascotas").performClick()
         compose.onNodeWithText("Capturas").performClick()
         compose.onNodeWithText("Papelera").performClick()
         compose.onNodeWithText("Importado de Telegram").performClick()
@@ -429,6 +429,9 @@ class CollectionsScreenshotTest(private val state: ScreenState) {
             ScreenState("collections-documents-error") { DocumentsContent(Loadable.Failed, {}, {}, {}) },
             ScreenState("collections-telegram") { TelegramImportsContent({}, {}) },
             ScreenState("collections-people") { PeopleSample(PeopleSamples.list) },
+            ScreenState("collections-people-question") {
+                PeopleSample(PeopleSamples.list, question = PeopleSamples.question)
+            },
             ScreenState("collections-people-empty") { PeopleSample(PeopleSamples.empty) },
             ScreenState("collections-telegram-media") {
                 TelegramMediaContent("Mensajes guardados", Loadable.Ready(sampleTelegram), "all", setOf(11L), {
