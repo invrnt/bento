@@ -104,6 +104,36 @@ fn rejection(status: u16, code: Option<&str>) -> DomainError {
     }
 }
 
+/// Attempts per part: a dropped connection on a phone should not cost the whole link.
+const PART_ATTEMPTS: usize = 3;
+
+impl HttpPublicLinkHost {
+    async fn put_part(&self, id: &str, token: &str, part: usize, envelope: Vec<u8>) -> Result<(), DomainError> {
+        let mut last = unavailable();
+        for attempt in 0..PART_ATTEMPTS {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
+            }
+            let sent = self
+                .client
+                .put(format!("{}/links/{id}/parts/{part}", self.endpoint))
+                .bearer_auth(token)
+                .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+                .body(envelope.clone())
+                .send()
+                .await;
+            match sent {
+                Ok(response) if response.status().as_u16() == 204 => return Ok(()),
+                // Retry what may pass the next time; a refusal will not.
+                Ok(response) if response.status().is_server_error() => last = unavailable(),
+                Ok(response) => return Err(rejection(response.status().as_u16(), None)),
+                Err(_) => last = unavailable(),
+            }
+        }
+        Err(last)
+    }
+}
+
 fn valid_id(id: &str) -> bool {
     id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
@@ -135,6 +165,49 @@ impl PublicLinkHostPort for HttpPublicLinkHost {
         let created: CreatedLink = response.json().await.map_err(|_| unavailable())?;
         if !valid_id(&created.id) {
             return Err(unavailable());
+        }
+        Ok(PublishedLink {
+            id: created.id,
+            key: key_text,
+            delete_token: created.delete_token,
+            size_bytes: created.size,
+            expires_at: created.expires_at,
+        })
+    }
+
+    async fn publish_parts(&self, payloads: Vec<Vec<u8>>, ttl_days: u32) -> Result<PublishedLink, DomainError> {
+        let key = (self.random)(KEY_BYTES);
+        let key_text = b64url_encode(&key);
+        // One key, a fresh nonce per part: each part is an envelope of its own.
+        let mut envelopes = Vec::with_capacity(payloads.len());
+        for payload in payloads {
+            let nonce = (self.random)(NONCE_BYTES);
+            let key = key.clone();
+            envelopes.push(run_blocking(move || seal(&key, &nonce, &payload)).await?);
+        }
+        let sizes: Vec<usize> = envelopes.iter().map(Vec::len).collect();
+        let response = self
+            .client
+            .post(format!("{}/links?ttl_days={ttl_days}", self.endpoint))
+            .json(&serde_json::json!({ "parts": sizes }))
+            .send()
+            .await
+            .map_err(|_| unavailable())?;
+        let status = response.status().as_u16();
+        if status != 201 {
+            let code = response.json::<ErrorCode>().await.ok().map(|body| body.code);
+            return Err(rejection(status, code.as_deref()));
+        }
+        let created: CreatedLink = response.json().await.map_err(|_| unavailable())?;
+        if !valid_id(&created.id) {
+            return Err(unavailable());
+        }
+        for (part, envelope) in envelopes.into_iter().enumerate() {
+            if let Err(error) = self.put_part(&created.id, &created.delete_token, part, envelope).await {
+                // Half a link is useless and holds the quota: take it down.
+                let _ = self.revoke(&created.id, &created.delete_token).await;
+                return Err(error);
+            }
         }
         Ok(PublishedLink {
             id: created.id,

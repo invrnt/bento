@@ -6,11 +6,14 @@ import { clearToasts, ToastViewport } from "../../components/Toast";
 import { PublicLinksCard } from "../../features/settings/PublicLinksCard";
 
 const link: PublicLink = {
+  album_id: null,
   asset_id: "asset_1",
+  asset_ids: [],
   created_at: "2027-01-01T10:00:00Z",
   expires_at: "2099-01-08T10:00:00Z",
   filename: "playa.jpg",
   id: "AbCdEfGhIjKlMnOp",
+  kind: "photo",
   quality: "original",
   size_bytes: 412_000,
   url: "https://bento.example/s/AbCdEfGhIjKlMnOp#key",
@@ -28,7 +31,7 @@ describe("PublicLinksCard", () => {
 
   it("shows an empty state", async () => {
     render(<PublicLinksCard api={{ list: async () => ({ available: true, items: [] }) }} />);
-    expect(await screen.findByText(/Aún no has compartido fotos con un enlace/)).toBeInTheDocument();
+    expect(await screen.findByText(/Aún no has compartido nada con un enlace/)).toBeInTheDocument();
   });
 
   it("lists links, copies one and deletes it after confirming", async () => {
@@ -52,6 +55,6 @@ describe("PublicLinksCard", () => {
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith(link.id));
     await waitFor(() => expect(screen.queryByText("playa.jpg")).not.toBeInTheDocument());
-    expect(screen.getByText(/Aún no has compartido fotos/)).toBeInTheDocument();
+    expect(screen.getByText(/Aún no has compartido nada/)).toBeInTheDocument();
   });
 });

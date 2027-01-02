@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import type { ApiClient } from "../../api/client";
 import type { PublicLinks } from "../../api/publicLinks";
 import { listPublicLinks } from "../../api/publicLinks";
 
-export type ListPublicLinks = (assetId?: string) => Promise<PublicLinks>;
+export type ListPublicLinks = (assetId?: string, client?: ApiClient, albumId?: string) => Promise<PublicLinks>;
 
 let availability: Promise<boolean> | null = null;
 

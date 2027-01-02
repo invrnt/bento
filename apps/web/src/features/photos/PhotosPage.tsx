@@ -5,6 +5,7 @@ import {
   ImageDown,
   Images,
   Import,
+  Link2,
   Play,
   Search,
   Send,
@@ -165,10 +166,11 @@ export function PhotosPage({
   const publicLinkFor = (
     asset: Pick<PhotoAsset, "filename" | "id" | "kind" | "mime_type" | "thumbnail_etag" | "thumbnail_url">,
   ) =>
-    publicLinksAvailable && !space.shared && asset.kind === "image"
+    publicLinksAvailable && !space.shared && (asset.kind === "image" || asset.kind === "video")
       ? () =>
           setPublicLinkTarget({
             id: asset.id,
+            kind: asset.kind === "video" ? "video" : "photo",
             mimeType: asset.mime_type,
             name: asset.filename,
             thumbnailUrl: asset.thumbnail_etag === null ? null : assetThumbnailUrl(asset, 256),
@@ -212,13 +214,43 @@ export function PhotosPage({
     timeline,
   });
   const transfers = useSpaceTransfers({ onDone: () => void refreshAll() });
-  const selectionTransfers = () =>
-    transfers.itemsFor({
+  const selectionTransfers = () => [
+    ...selectionPublicLinkItem(),
+    ...transfers.itemsFor({
       onStarted: selection.clear,
       ...(selection.state.all
         ? { count: selection.state.all.count, selectionId: selection.state.all.selection_id }
         : { assetIds: [...selection.state.ids], folderIds: [] }),
-    });
+    }),
+  ];
+  // Several photos and videos as one link, in the order they show; "select all" has no ids here, so it offers none.
+  const selectionPublicLinkItem = (): MenuItem[] => {
+    if (!publicLinksAvailable || space.shared || selection.state.all || selection.state.ids.size < 2) return [];
+    const chosen = assets.filter(
+      (asset) => selection.state.ids.has(asset.id) && (asset.kind === "image" || asset.kind === "video"),
+    );
+    if (chosen.length < 2) return [];
+    const videos = chosen.filter((asset) => asset.kind === "video").length;
+    const first = chosen[0];
+    return [
+      {
+        icon: <Link2 />,
+        id: "public-link",
+        label: t("publicLink.action"),
+        onSelect: () =>
+          setPublicLinkTarget({
+            albumId: null,
+            assetIds: chosen.map((asset) => asset.id),
+            id: `selection:${chosen.map((asset) => asset.id).join(",")}`,
+            kind: "album",
+            name: formatMessage("publicLink.selectionTitle", { count: chosen.length }),
+            photos: chosen.length - videos,
+            thumbnailUrl: first && first.thumbnail_etag !== null ? assetThumbnailUrl(first, 256) : null,
+            videos,
+          }),
+      },
+    ];
+  };
   const { bulkBusy, nextAsset, previousAsset, selectedAsset, selectedIndex, setSelectedAsset } = actions;
   const [pageActionBusy, setPageActionBusy] = useState(false);
   async function runPageAction(assetIds: string[]) {

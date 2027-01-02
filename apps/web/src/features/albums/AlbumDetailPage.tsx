@@ -1,6 +1,9 @@
-import { ArrowLeft, SquareLibrary } from "lucide-react";
+import { ArrowLeft, Link2, SquareLibrary } from "lucide-react";
+import { useState } from "react";
 import type { AlbumsApi } from "../../api/albums";
+import { albumCoverId } from "../../api/albums";
 import type { PhotosApi } from "../../api/photos";
+import { assetThumbnailUrl } from "../../api/photos";
 import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Badge } from "../../components/Badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
@@ -9,7 +12,10 @@ import { navigateTo } from "../../lib/navigation";
 import { currentSpaceHref } from "../../lib/spacePath";
 import type { PhotosPageProps } from "../photos/PhotosPage";
 import { PhotosPage } from "../photos/PhotosPage";
-import { useSpaceApis } from "../spaces/SpaceContext";
+import type { PublicLinkApi, PublicLinkTarget } from "../share/PublicLinkDialog";
+import { PublicLinkDialog } from "../share/PublicLinkDialog";
+import { usePublicLinksAvailable } from "../share/usePublicLinks";
+import { useCurrentSpace, useSpaceApis } from "../spaces/SpaceContext";
 import { useEntitySpace } from "../spaces/useEntitySpace";
 import { AlbumActionsMenu, albumMenuLabel, useAlbumActions } from "./AlbumActions";
 import { useAlbum } from "./useAlbums";
@@ -19,6 +25,7 @@ export type AlbumDetailPageProps = {
   api?: AlbumsApi;
   onBack?: () => void;
   photosApi?: PhotosApi;
+  publicLinkApi?: PublicLinkApi;
 } & Pick<PhotosPageProps, "importApi" | "restoreFromTrash" | "shareApi">;
 
 /** An album is a fixed timeline view (`album:<id>`): same grid, lightbox and selection as Fotos. */
@@ -27,9 +34,13 @@ export function AlbumDetailPage({
   api: givenApi,
   onBack = backToAlbums,
   photosApi,
+  publicLinkApi,
   ...rest
 }: AlbumDetailPageProps) {
   const spaceApis = useSpaceApis();
+  const space = useCurrentSpace();
+  const publicLinksAvailable = usePublicLinksAvailable(publicLinkApi?.list);
+  const [publicLinkTarget, setPublicLinkTarget] = useState<PublicLinkTarget | null>(null);
   const api = givenApi ?? spaceApis.albums;
   const { album, error, loadState, removeAssets, renameAlbum, retry } = useAlbum(api, albumId);
   const standing = useEntitySpace(album?.space_id);
@@ -50,7 +61,30 @@ export function AlbumDetailPage({
   }
 
   const count = album.asset_ids.length;
-  const actions = albumActions.actionsFor(album);
+  const coverId = albumCoverId(album);
+  // The whole album as one link; shared spaces do not offer public links (they read this device's library).
+  const shareItem =
+    publicLinksAvailable && !space.shared && count > 0
+      ? [
+          {
+            icon: <Link2 />,
+            id: "public-link",
+            label: t("publicLink.albumAction"),
+            onSelect: () =>
+              setPublicLinkTarget({
+                albumId: album.id,
+                assetIds: album.asset_ids,
+                id: album.id,
+                kind: "album" as const,
+                name: album.title,
+                thumbnailUrl: coverId
+                  ? assetThumbnailUrl({ id: coverId, thumbnail_etag: null, thumbnail_url: null }, 256)
+                  : null,
+              }),
+          },
+        ]
+      : [];
+  const actions = [...shareItem, ...albumActions.actionsFor(album)];
 
   return (
     <>
@@ -88,6 +122,7 @@ export function AlbumDetailPage({
         }
       />
       {albumActions.dialogs}
+      <PublicLinkDialog api={publicLinkApi} onClose={() => setPublicLinkTarget(null)} target={publicLinkTarget} />
     </>
   );
 }

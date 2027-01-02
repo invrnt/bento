@@ -117,13 +117,22 @@ answers `410 expired` in the meantime. Opening an expired link deletes nothing.
 
 The engine makes and keeps the links; clients never see the key material except inside the returned `url`.
 
-- `GET /api/public-links[?asset_id=]`: `{available, items}`. `available` is false when this engine cannot make
-  links (no Telegram backend), and clients then hide the action. Items are the live links this device created, newest
-  first; the delete token never leaves the engine.
+- `GET /api/public-links[?asset_id=][&album_id=]`: `{available, items}`. `available` is false when this engine cannot
+  make links (no Telegram backend), and clients then hide the action. Items are the live links this device created,
+  newest first; the delete token never leaves the engine. `asset_id` keeps a photo's or video's own links (not the
+  albums it is in), `album_id` an album's links. Each item has `kind` (`photo`, `video` or `album`), `asset_id` (for an
+  album its first item), `asset_ids` (an album's items, in order), `album_id`, `filename` (an album's title or first
+  name), `quality`, `url`, `size_bytes`, `created_at` and `expires_at`.
 - `POST /api/assets/{asset_id}/public-links` with `{quality: "standard"|"original", ttl_days: 1|7, lang: "es"|"en"}`:
-  `201` and the link. `standard` sends the preview (at most 1600 px); `original` sends the file as backed up when its
-  real type (sniffed from the bytes) is one a browser shows. Errors: `400 public_link_photos_only` /
-  `public_link_original_unsupported`, `413 public_link_too_large`, `429 public_link_daily_limit`,
-  `507 public_link_storage_full`, `503 public_link_unavailable`.
-- `DELETE /api/public-links/{link_id}`: `204`; deletes the ciphertext on the server, then forgets the link.
-
+  `201` and the link. For a photo, `standard` sends the preview (at most 1600 px) and `original` the file as backed up
+  when its real type (sniffed from the bytes) is one a browser shows. For a video, `quality` is ignored: the engine
+  sends its playback copy when it fits in 90 MiB, or re-encodes the original to 720p H.264 on this device at the rate
+  that fits (a long video gets a lower rate; past about 20 minutes it no longer fits).
+- `POST /api/public-links` with `{asset_ids: [...], title?, album_id?, ttl_days: 1|7, lang}`: `201` and one link for an
+  album or a selection, at most 50 photos and videos and 200 MiB. Photos go in their standard size (the original when
+  a small one has no preview yet); videos share what the photos leave, at most 90 MiB each. This can take minutes.
+- Errors: `400 public_link_photos_only` (not a photo or video) / `public_link_original_unsupported` /
+  `public_link_too_many_items` / `public_link_video_unsupported` (this device cannot re-encode it), `413
+  public_link_too_large` / `public_link_video_too_long`, `429 public_link_daily_limit`, `507
+  public_link_storage_full`, `503 public_link_unavailable`.
+- `DELETE /api/public-links/{link_id}`: `204`; deletes the ciphertext (every part) on the server, then forgets the link.
