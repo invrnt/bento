@@ -15,6 +15,9 @@ enum AppRoute: Hashable {
     case settings
     case devices
     case collection(CollectionKind)
+    case settingsPage(SettingsPage)
+    case activity
+    case deviceReview(String)
 }
 
 /// App shell: one navigation stack per tab (each keeps its path and scroll position), the lacquer tab bar, the
@@ -85,6 +88,13 @@ struct AppShell: View {
         }
         // After the sheets, so their content finds the snackbar center in the environment too.
         .bentoSnackbarHost(snackbar, bottomPadding: tabBarHidden ? 0 : tabBarHeight)
+        // A tapped notification opens its screen on the current tab.
+        .onChange(of: model.notifications.pending, initial: true) { _, target in
+            guard let target else { return }
+            model.notifications.pending = nil
+            showsAccount = false
+            path(for: tab).wrappedValue.append(target.route)
+        }
     }
 
     private var tabItems: [BentoTabItem<AppTab>] {
@@ -133,18 +143,51 @@ struct AppShell: View {
                 }
             }
             .navigationDestination(for: AppRoute.self) { route in
-                destination(route)
+                destination(route, in: item)
             }
         }
     }
 
     @ViewBuilder
-    private func destination(_ route: AppRoute) -> some View {
+    private func destination(_ route: AppRoute, in item: AppTab) -> some View {
         switch route {
-        case .settings: SettingsScreen(model: model)
-        case .devices: DevicesScreen()
+        case .settings: SettingsScreen(model: model, navigation: settingsNavigation(item))
+        case .devices: DevicesScreen(model: model, navigation: devicesNavigation)
         case let .collection(kind): CollectionDetailScreen(kind: kind)
+        case let .settingsPage(page):
+            SettingsPageScreen(page: page, model: model, navigation: settingsNavigation(item))
+        case .activity: ActivityScreen(model: model, navigation: activityNavigation(item))
+        case let .deviceReview(id): DeviceReviewScreen(deviceID: id, model: model)
         }
+    }
+
+    // MARK: - Settings
+
+    private func settingsNavigation(_ item: AppTab) -> SettingsNavigation {
+        SettingsNavigation(
+            open: { path(for: item).wrappedValue.append($0) },
+            onReconnect: { snackbar.showComingSoon() },
+            onAddDevice: { snackbar.showComingSoon() },
+            onImportTelegram: { snackbar.showComingSoon() }
+        )
+    }
+
+    private var devicesNavigation: DevicesNavigation {
+        DevicesNavigation(
+            onAddDevice: { snackbar.showComingSoon() },
+            onConnectTelegram: { snackbar.showComingSoon() },
+            onReviewRequest: { _ in snackbar.showComingSoon() }
+        )
+    }
+
+    private func activityNavigation(_ item: AppTab) -> ActivityNavigation {
+        let open: (AppRoute) -> Void = { path(for: item).wrappedValue.append($0) }
+        return ActivityNavigation(
+            onDevices: { open(.devices) },
+            onReviewDevice: { open(.deviceReview($0)) },
+            onAccountSettings: { open(.settingsPage(.account)) },
+            onBackupSettings: { open(.settingsPage(.backup)) }
+        )
     }
 }
 
@@ -203,7 +246,8 @@ struct TabRoot<Content: View>: View {
                 BentoSearchPill("Buscar en Bento", action: onSearch)
                     .searchZoomSource(id: tab.rawValue, in: searchZoom)
                     .accessibilityIdentifier("search-pill")
-                BentoAvatar(name: "Bento", status: avatarStatus, action: onAccount)
+                BentoAvatar(name: model.activity.overview.accountName ?? "Bento", status: avatarStatus,
+                            progress: model.activity.overview.progress, action: onAccount)
                     .accessibilityIdentifier("account-avatar")
             }
             .padding(.leading, BentoSpacing.s4)
@@ -218,7 +262,7 @@ struct TabRoot<Content: View>: View {
 
     private var avatarStatus: BentoAvatarStatus {
         switch model.engine?.state {
-        case .ready: .idle
+        case .ready: model.activity.overview.avatar
         case .starting: .syncing
         case .degraded: .attention
         case .stopped, nil: .offline

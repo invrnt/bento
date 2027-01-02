@@ -29,11 +29,21 @@ final class AppModel {
     private(set) var health: HealthResponse?
     private(set) var setupError: String?
 
+    // MARK: - Settings
+
+    /// Global status (avatar ring, Cuenta y actividad, Actividad), refreshed from the engine's events.
+    let activity: ActivityStore
+    /// Notification permission and taps (the app's `UNUserNotificationCenterDelegate`).
+    let notifications = NotificationRouter()
+    /// Ajustes: account, vault, the phone's engine settings.
+    let settings: SettingsModel
+
     init() {
         let conditions = IOSDeviceConditions()
         let notifier = IOSNotifier()
         self.conditions = conditions
         self.notifier = notifier
+        let store: ActivityStore
         do {
             let configuration = try EngineConfiguration.app()
             // Host state lives next to the engine data (never inside it: see PhotoIndex), exports under its cache.
@@ -58,12 +68,18 @@ final class AppModel {
                 )
             )
             self.engine = engine
-            client = EngineAPIClient(engine: engine)
+            let client = EngineAPIClient(engine: engine)
+            self.client = client
+            store = ActivityStore(client: client, engine: engine)
         } catch {
             engine = nil
             client = nil
             setupError = String(describing: type(of: error))
+            store = ActivityStore(client: nil, engine: nil)
         }
+        activity = store
+        settings = SettingsModel(api: store.api, engine: store.engine)
+        notifications.install()
     }
 
     func start() {
@@ -78,6 +94,7 @@ final class AppModel {
             engine?.send(event: kind, payloadJSON: payload)
         }
         engine.start()
+        activity.start()
         Task {
             health = try? await client.get("/api/health")
         }
