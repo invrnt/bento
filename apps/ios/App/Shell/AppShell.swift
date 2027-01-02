@@ -36,6 +36,9 @@ struct AppShell: View {
     @State private var showsNewItem = false
     @State private var snackbar = BentoSnackbarCenter()
     @State private var tabBarHeight: CGFloat = 0
+    @State private var showsHostPairing = false
+    @State private var pairingReview: ShellPairingReview?
+    @Environment(StartRouter.self) private var startRouter: StartRouter?
     @Namespace private var searchZoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -101,6 +104,20 @@ struct AppShell: View {
             })
                 .searchZoomDestination(id: tab.rawValue, in: searchZoom)
         }
+        // Añadir dispositivo and join requests (Ajustes, Dispositivos): the pairing screens of Features/Onboarding.
+        .sheet(isPresented: $showsHostPairing) {
+            if let api = model.onboardingServices?.api {
+                HostPairingView(api: api) { showsHostPairing = false }
+            }
+        }
+        .sheet(item: $pairingReview) { review in
+            if let api = model.onboardingServices?.api {
+                PairingRequestReviewView(api: api, requestID: review.id) { pairingReview = nil }
+            }
+        }
+        // Invitation links (Features/Links) and files shared to Bento (Features/ShareInbox).
+        .appLinkInvites(model.links, collections: model.collections, snackbar: snackbar)
+        .shareInboxImports(model, snackbar: snackbar)
         // After the sheets, so their content finds the snackbar center in the environment too.
         .bentoSnackbarHost(snackbar, bottomPadding: tabBarHidden ? 0 : tabBarHeight)
         // A tapped notification opens its screen on the current tab.
@@ -188,18 +205,24 @@ struct AppShell: View {
     private func settingsNavigation(_ item: AppTab) -> SettingsNavigation {
         SettingsNavigation(
             open: { path(for: item).wrappedValue.append($0) },
-            onReconnect: { snackbar.showComingSoon() },
-            onAddDevice: { snackbar.showComingSoon() },
-            onImportTelegram: { snackbar.showComingSoon() }
+            onReconnect: { connectTelegram() },
+            onAddDevice: { showsHostPairing = true },
+            onImportTelegram: { path(for: item).wrappedValue.append(.collections(.telegramChats)) }
         )
     }
 
     private var devicesNavigation: DevicesNavigation {
         DevicesNavigation(
-            onAddDevice: { snackbar.showComingSoon() },
-            onConnectTelegram: { snackbar.showComingSoon() },
-            onReviewRequest: { _ in snackbar.showComingSoon() }
+            onAddDevice: { showsHostPairing = true },
+            onConnectTelegram: { connectTelegram() },
+            onReviewRequest: { pairingReview = ShellPairingReview(id: $0) }
         )
+    }
+
+    /// "Conecta tu cuenta de Telegram": sign in again over the library, or activate backup after "Probar sin
+    /// cuenta" (the onboarding flows of Features/Onboarding).
+    private func connectTelegram() {
+        startRouter?.present(model.gate.store.localMode ? .onboarding(.activateBackup) : .onboarding(.reconnect))
     }
 
     private func activityNavigation(_ item: AppTab) -> ActivityNavigation {
@@ -301,6 +324,11 @@ struct TabRoot<Content: View>: View {
         case .stopped, nil: .offline
         }
     }
+}
+
+/// A join request opened for review from Dispositivos.
+struct ShellPairingReview: Identifiable, Hashable {
+    let id: String
 }
 
 enum ScrollAnchor: Hashable {

@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "es",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bento" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bento" } }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bento usa Face ID para que solo tú puedas guardar en Bento mientras la app está bloqueada." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bento uses Face ID so only you can save to Bento while the app is locked." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

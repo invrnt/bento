@@ -91,7 +91,6 @@ struct CollectionsScreen: View {
     @State private var albums = AlbumsModel()
     @State private var creating = false
     @State private var hasLinks = false
-    @State private var join: SpaceJoinStart?
     @State private var openAlbum: String?
 
     var body: some View {
@@ -107,10 +106,6 @@ struct CollectionsScreen: View {
         }
         .collectionsImages()
         .task(id: reloadKey) { await reload() }
-        .onOpenURL { url in
-            if let link = SpaceInviteLink.find(in: url.absoluteString) { join = .link(link) }
-        }
-        .sheet(item: $join) { SpaceJoinSheet(start: $0).environment(\.collections, services) }
         .sheet(isPresented: $creating) {
             AlbumNameSheet(title: "Nuevo álbum", action: "Crear álbum") { title in
                 guard let services else { return nil }

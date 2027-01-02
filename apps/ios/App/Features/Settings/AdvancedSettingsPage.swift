@@ -199,6 +199,11 @@ struct ResetSheet: View {
 }
 
 /// After the reset: nothing of this phone's Bento is left; the app closes when it leaves the screen.
+///
+/// The process has to end before the welcome can show: the engine is configured once per process (its configuration
+/// carries the Keychain key that was just deleted, and a different one is refused until the process restarts) and
+/// its services keep the deleted catalog open. The engine is already stopped and its files are gone; the next launch
+/// is a clean first run. (Android ends its process too.)
 struct ResetDoneView: View {
     @Environment(\.scenePhase) private var scenePhase
 

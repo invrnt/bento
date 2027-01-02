@@ -431,6 +431,46 @@
         }
       }
     },
+    "%lld archivos que compartiste no se pudieron guardar. Compártelos otra vez." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file you shared couldn’t be saved. Share it again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files you shared couldn’t be saved. Share them again."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld archivo que compartiste no se pudo guardar. Compártelo otra vez."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld archivos que compartiste no se pudieron guardar. Compártelos otra vez."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld archivos · %@" : {
       "localizations" : {
         "en" : {
@@ -7650,6 +7690,46 @@
         }
       }
     },
+    "Guardando %lld archivos que compartiste" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Saving %lld file you shared"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Saving %lld files you shared"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Guardando %lld archivo que compartiste"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Guardando %lld archivos que compartiste"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Guardar" : {
       "localizations" : {
         "en" : {
@@ -8886,6 +8966,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shared spaces aren’t turned on"
+          }
+        }
+      }
+    },
+    "Los espacios compartidos todavía no están disponibles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared spaces aren’t available yet"
           }
         }
       }
