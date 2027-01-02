@@ -413,7 +413,7 @@ private struct PDFKitView: UIViewRepresentable {
         Coordinator(onPage: onPage)
     }
 
-    final class Coordinator: NSObject {
+    @MainActor final class Coordinator: NSObject {
         var onPage: (Int) -> Void
         var shownTarget: PDFSelection?
         var shownPage: Int?

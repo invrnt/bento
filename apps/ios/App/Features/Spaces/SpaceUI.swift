@@ -258,7 +258,7 @@ struct SpaceProblem: Equatable, Error {
 }
 
 /// Runs a `/spaces` operation keeping the details of its error. Cancellation goes through.
-func trySpace<T: Sendable>(_ body: () async throws -> T) async -> Result<T, SpaceProblem> {
+@MainActor func trySpace<T: Sendable>(_ body: () async throws -> T) async -> Result<T, SpaceProblem> {
     do {
         return .success(try await body())
     } catch {

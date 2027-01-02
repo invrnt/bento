@@ -120,7 +120,7 @@ struct DocumentScanner: UIViewControllerRepresentable {
         Coordinator(onScan: onScan, onCancel: onCancel)
     }
 
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+    @MainActor final class Coordinator: NSObject, @preconcurrency VNDocumentCameraViewControllerDelegate {
         let onScan: ([UIImage]) -> Void
         let onCancel: () -> Void
 

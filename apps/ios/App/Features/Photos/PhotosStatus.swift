@@ -41,12 +41,12 @@ final class PhotosStatus {
     func run() async {
         refresh()
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { @MainActor [weak self] in
+            group.addTask { @Sendable @MainActor [weak self] in
                 // Media access is reported by the bridge right after the engine starts: look once more.
                 try? await Task.sleep(for: .seconds(4))
                 self?.refresh()
             }
-            group.addTask { @MainActor [weak self] in
+            group.addTask { @Sendable @MainActor [weak self] in
                 guard let changes = self?.services.invalidations
                     .changes(of: [.account, .settings, .devices, .activity, .timeline]) else { return }
                 var pending: Task<Void, Never>?
@@ -59,7 +59,7 @@ final class PhotosStatus {
                     }
                 }
             }
-            group.addTask { @MainActor [weak self] in
+            group.addTask { @Sendable @MainActor [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(3))
                     guard let self else { return }
