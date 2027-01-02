@@ -1409,6 +1409,63 @@
         "title": "CodeRequest",
         "type": "object"
       },
+      "CreateAlbumLinkRequest": {
+        "properties": {
+          "album_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The album the items come from, so its links can be listed.",
+            "title": "Album Id"
+          },
+          "asset_ids": {
+            "description": "Photos and videos in the order the recipient sees them; at most 50.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Asset Ids",
+            "type": "array"
+          },
+          "lang": {
+            "description": "`en` points the link at the English page.",
+            "title": "Lang",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shown as the page's title.",
+            "title": "Title"
+          },
+          "ttl_days": {
+            "default": 7,
+            "enum": [
+              1,
+              7
+            ],
+            "title": "Ttl Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_ids"
+        ],
+        "title": "CreateAlbumLinkRequest",
+        "type": "object"
+      },
       "CreatePublicLinkRequest": {
         "properties": {
           "lang": {
@@ -3836,9 +3893,30 @@
       },
       "PublicLinkResponse": {
         "properties": {
+          "album_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The album the link was made from, if any.",
+            "title": "Album Id"
+          },
           "asset_id": {
+            "description": "The photo or video; for an album, its first item.",
             "title": "Asset Id",
             "type": "string"
+          },
+          "asset_ids": {
+            "description": "An album's items, in order; empty for one photo or video.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Asset Ids",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -3851,12 +3929,22 @@
             "type": "string"
           },
           "filename": {
-            "description": "The name the recipient sees.",
+            "description": "The name the recipient sees (an album's title or its first item's name).",
             "title": "Filename",
             "type": "string"
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`photo`, `video` or `album`.",
+            "enum": [
+              "photo",
+              "video",
+              "album"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "quality": {
@@ -3880,6 +3968,9 @@
         "required": [
           "id",
           "asset_id",
+          "kind",
+          "asset_ids",
+          "album_id",
           "filename",
           "quality",
           "url",
@@ -9403,7 +9494,7 @@
     },
     "/api/assets/{asset_id}/public-links": {
       "post": {
-        "description": "Encrypts the photo on this device with a new key, uploads only the ciphertext to the public links service and answers with the link (key in its fragment). Photos only. Errors: `public_link_photos_only`, `public_link_original_unsupported` (400), `public_link_too_large` (413), `public_link_daily_limit` (429), `public_link_unavailable` (503), `public_link_storage_full` (507).",
+        "description": "Encrypts the photo or video on this device with a new key, uploads only the ciphertext to the public links service and answers with the link (key in its fragment). A video goes re-encoded to 720p (at most 90 MiB) in parts; `quality` applies to photos only. Errors: `public_link_photos_only`, `public_link_original_unsupported`, `public_link_video_unsupported` (400), `public_link_too_large`, `public_link_video_too_long` (413), `public_link_daily_limit` (429), `public_link_unavailable` (503), `public_link_storage_full` (507).",
         "operationId": "create_public_link_api_assets__asset_id__public_links_post",
         "parameters": [
           {
@@ -13588,7 +13679,7 @@
     },
     "/api/public-links": {
       "get": {
-        "description": "Live public links this device created, newest first (device-local, not synced). See docs/api/public-links-contract.md.",
+        "description": "Live public links this device created, newest first (device-local, not synced). `asset_id` keeps a photo's or video's own links, `album_id` an album's. See docs/api/public-links-contract.md.",
         "operationId": "list_public_links_api_public_links_get",
         "parameters": [
           {
@@ -13597,6 +13688,15 @@
             "required": false,
             "schema": {
               "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "album_id",
+            "required": false,
+            "schema": {
+              "title": "Album Id",
               "type": "string"
             }
           }
@@ -13624,6 +13724,43 @@
           }
         },
         "summary": "List Public Links"
+      },
+      "post": {
+        "description": "One link for an album or a selection: at most 50 photos (standard size) and videos (720p), 200 MiB together. Can take minutes. Errors as for one photo, plus `public_link_too_many_items` (400).",
+        "operationId": "create_album_public_link_api_public_links_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAlbumLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Album Public Link"
       }
     },
     "/api/public-links/{link_id}": {

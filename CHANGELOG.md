@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop, Android, Site**: share a video or a whole album with a public link, not only single photos. Videos go in
+  720p (up to about 20 minutes) and albums hold up to 50 photos and videos; the page shows them in a grid with a
+  viewer. Links still expire after 1 or 7 days, and every copy leaves the server at most a day later.
+
 ### Fixed
 
 - **Desktop, CLI**: If the Bento engine crashes, the smart search server (about 1 GB of memory) no longer keeps running

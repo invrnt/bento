@@ -6,7 +6,8 @@
 // - per link: id, the SHA-256 of the deletion token, size, creation and expiry dates, and whether reports hid it;
 // - per sender and day: a keyed hash of the IP address with counters (deleted after two days);
 // - reports: the link, a keyed hash of the reporter's IP address, the reason and the date.
-// The ciphertext lives in the SHARE_BUCKET R2 bucket under links/<id> until the link expires or is deleted.
+// The ciphertext lives in the SHARE_BUCKET R2 bucket under links/<id> (one photo) or links/<id>/<part> (an album or a
+// video, uploaded in parts) until the link expires or is deleted.
 
 /** Envelope version the engine writes: 1 byte version, 12 byte nonce, AES-256-GCM ciphertext and 16 byte tag. */
 export const ENVELOPE_VERSION = 1;
@@ -14,6 +15,12 @@ export const ENVELOPE_VERSION = 1;
 export const MIN_BODY = 1 + 12 + 16 + 4;
 /** Largest upload, in bytes (20 MiB). A standard-size photo is well under 1 MiB. */
 export const MAX_BODY = 20 * 1024 * 1024;
+/** Parts of one multi-part link (album or video): manifest, posters and file chunks, each at most MAX_BODY. */
+export const MAX_PARTS = 256;
+/** All parts of one link together (200 MiB): an album of up to 50 items, or one video of up to 90 MiB. */
+export const MAX_LINK_BYTES = 200 * 1024 * 1024;
+/** Keys per R2 delete call (the API takes at most 1000). */
+const DELETE_BATCH = 1000;
 /** How long a link may live, in days. */
 export const TTL_DAYS = [1, 7];
 export const DEFAULT_TTL_DAYS = 7;
@@ -33,6 +40,25 @@ const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const objectKey = (id) => `links/${id}`;
+export const partKey = (id, part) => `links/${id}/${part}`;
+/** Every object a link may have: the single envelope, or each of its parts. */
+export const linkKeys = (id, parts) =>
+  parts > 0 ? Array.from({ length: parts }, (_, n) => partKey(id, n)) : [objectKey(id)];
+
+/** Deletes R2 keys in batches the API accepts. */
+export async function deleteKeys(env, keys) {
+  for (let start = 0; start < keys.length; start += DELETE_BATCH) {
+    await env.SHARE_BUCKET.delete(keys.slice(start, start + DELETE_BATCH));
+  }
+}
+
+/** `{"parts": [size, ...]}` → the sizes, or null when the plan breaks a limit. */
+export function parsePartPlan(value) {
+  const sizes = value?.parts;
+  if (!Array.isArray(sizes) || sizes.length < 2 || sizes.length > MAX_PARTS) return null;
+  if (!sizes.every((size) => Number.isInteger(size) && size >= MIN_BODY && size <= MAX_BODY)) return null;
+  return sizes;
+}
 export const isLinkId = (value) => typeof value === "string" && ID.test(value);
 
 export function answer(status, body = null, headers = {}) {
@@ -152,17 +178,23 @@ export function looksLikeEnvelope(body) {
 
 /** Deletes up to PRUNE_BATCH expired links (row and ciphertext) and quota rows older than two days. */
 export async function pruneExpired(env, now = new Date()) {
-  const { results = [] } = await env.SHARE_DB.prepare("SELECT id FROM links WHERE expires_at <= ?1 LIMIT ?2")
+  const { results = [] } = await env.SHARE_DB.prepare("SELECT id, parts FROM links WHERE expires_at <= ?1 LIMIT ?2")
     .bind(now.toISOString(), PRUNE_BATCH)
     .all();
   const ids = results.map((row) => row.id);
   if (ids.length > 0) {
-    await env.SHARE_BUCKET.delete(ids.map(objectKey));
+    await deleteKeys(
+      env,
+      results.flatMap((row) => linkKeys(row.id, row.parts ?? 0)),
+    );
     const placeholders = ids.map((_, index) => `?${index + 1}`).join(", ");
     await env.SHARE_DB.prepare(`DELETE FROM links WHERE id IN (${placeholders})`)
       .bind(...ids)
       .run();
     await env.SHARE_DB.prepare(`DELETE FROM reports WHERE link_id IN (${placeholders})`)
+      .bind(...ids)
+      .run();
+    await env.SHARE_DB.prepare(`DELETE FROM link_parts WHERE link_id IN (${placeholders})`)
       .bind(...ids)
       .run();
   }
@@ -174,13 +206,39 @@ export async function pruneExpired(env, now = new Date()) {
 /** The link's row, or the error answer a visitor gets. */
 export async function liveLink(env, id, now = new Date()) {
   if (!isLinkId(id)) return { response: error(404, "not_found") };
-  const row = await env.SHARE_DB.prepare("SELECT id, size, expires_at, hidden FROM links WHERE id = ?1")
+  const row = await env.SHARE_DB.prepare(
+    "SELECT id, size, expires_at, hidden, parts, " +
+      "(SELECT COUNT(*) FROM link_parts WHERE link_id = links.id AND done = 0) AS missing FROM links WHERE id = ?1",
+  )
     .bind(id)
     .first();
   if (!row) return { response: error(404, "not_found") };
   if (row.hidden) return { response: error(410, "removed") };
   if (row.expires_at <= now.toISOString()) return { response: error(410, "expired") };
+  // A multi-part link shows nothing until its last part arrives.
+  if (row.missing > 0) return { response: error(404, "pending") };
   return { row };
+}
+
+/** The sender's deletion token from `Authorization: Bearer <token>`, or null. */
+export function bearerToken(request) {
+  return (request.headers.get("Authorization") ?? "").match(/^Bearer ([A-Za-z0-9_-]{43})$/u)?.[1] ?? null;
+}
+
+/** Streams one stored object to the visitor. */
+export function serveObject(object, row, extra = {}) {
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Length": String(object.size),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Bento-Expires-At": row.expires_at,
+      ...extra,
+    },
+  });
 }
 
 export function configured(env) {

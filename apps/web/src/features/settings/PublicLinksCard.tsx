@@ -9,6 +9,7 @@ import { Thumbnail } from "../../components/Thumbnail";
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
 import { copyText } from "../../lib/clipboard";
+import { formatPlural } from "../../lib/format";
 import { formatLinkExpiry } from "../share/publicLinkFormat";
 import type { ListPublicLinks } from "../share/usePublicLinks";
 import { SettingsCard } from "./SettingsCard";
@@ -93,7 +94,13 @@ export function PublicLinksCard({ api = {} }: { api?: PublicLinksCardApi }) {
                   {link.filename}
                 </p>
                 <p className="truncate text-xs text-ink-muted">
-                  {t(link.quality === "original" ? "publicLinks.quality.original" : "publicLinks.quality.standard")}
+                  {link.kind === "album"
+                    ? `${t("publicLinks.kind.album")} · ${formatPlural(link.asset_ids.length, { one: "publicLink.count.items.one", other: "publicLink.count.items.other" })}`
+                    : link.kind === "video"
+                      ? t("publicLinks.kind.video")
+                      : t(
+                          link.quality === "original" ? "publicLinks.quality.original" : "publicLinks.quality.standard",
+                        )}
                   {" · "}
                   {formatLinkExpiry(link.expires_at)}
                 </p>

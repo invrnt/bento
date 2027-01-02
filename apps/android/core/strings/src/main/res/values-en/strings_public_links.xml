@@ -39,8 +39,26 @@
     <string name="public_link_error_unavailable">Could not reach the links service. Check your connection.</string>
     <string name="public_link_error_generic">The link could not be created. Try again.</string>
     <string name="public_link_error_delete">The link could not be deleted. Check your connection and try again.</string>
+    <string name="public_link_video_hint">It goes in 720p so it plays at once in any browser. A long video takes a few minutes to prepare.</string>
+    <string name="public_link_album_hint">Photos go in standard size and videos in 720p. Up to 50 items and 200 MB per link.</string>
+    <string name="public_link_notice_video">Anyone with the link can see this video, even without Bento. It is encrypted on this phone and the key is in the link: not even Bento can see it.</string>
+    <string name="public_link_notice_album">Anyone with the link can see these photos and videos, even without Bento. They are encrypted on this phone and the key is in the link: not even Bento can see them.</string>
+    <string name="public_link_creating_video">Preparing, encrypting and uploading the video… This can take a few minutes.</string>
+    <string name="public_link_creating_album">Preparing, encrypting and uploading the album… With videos this can take a few minutes.</string>
+    <string name="public_link_ready_hint_video">Paste it in any chat or email. Whoever opens it watches the video in their browser.</string>
+    <string name="public_link_ready_hint_album">Paste it in any chat or email. Whoever opens it sees the album in their browser.</string>
+    <string name="public_link_album_action">Share with a link…</string>
+    <string name="public_link_error_too_many_items">A link holds up to 50 photos and videos. Pick fewer.</string>
+    <string name="public_link_error_video_too_long">This video is too long for a link. About 20 minutes fit.</string>
+    <string name="public_link_error_video_unsupported">This phone cannot prepare this video for a link.</string>
+    <string name="public_links_kind_video">Video</string>
+    <string name="public_links_kind_album">Album</string>
+    <plurals name="public_link_count_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="public_links_title">Public links</string>
-    <string name="public_links_body">Photos you shared with a link from this phone. Each one can be seen until it expires or you delete it.</string>
-    <string name="public_links_empty">You have not shared photos with a link yet. Create one from a photo’s ⋮ menu.</string>
+    <string name="public_links_body">Photos, videos and albums you shared with a link from this phone. Each one can be seen until it expires or you delete it.</string>
+    <string name="public_links_empty">You have not shared anything with a link yet. Create one from the ⋮ menu of a photo, a video or an album.</string>
     <string name="public_links_failed">The list of links could not be loaded.</string>
 </resources>

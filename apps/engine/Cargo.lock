@@ -645,6 +645,7 @@ dependencies = [
 name = "bento-http"
 version = "0.2.0"
 dependencies = [
+ "aes-gcm",
  "anyhow",
  "async-trait",
  "axum",

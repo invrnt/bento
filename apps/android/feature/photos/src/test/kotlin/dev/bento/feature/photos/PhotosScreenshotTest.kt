@@ -222,11 +222,14 @@ class PhotosSheetsScreenshotTest {
 
     private val photo = MediaSamples.asset("p1", "2026-12-24", filename = "Atardecer en Cartagena.jpg")
     private val link = PublicLinkResponse(
+        albumId = null,
         assetId = "p1",
+        assetIds = emptyList(),
         createdAt = "2027-01-01T10:00:00Z",
         expiresAt = "2027-01-08T10:00:00Z",
         filename = "Atardecer en Cartagena.jpg",
         id = "AbCdEfGhIjKlMnOp",
+        kind = "photo",
         quality = "standard",
         sizeBytes = 412_000,
         url = "https://bentocloud.app/s/AbCdEfGhIjKlMnOp#q3Jx7Vd0yA2mKcPz8tWbN5rLhE1sGfU4oYiTnXvQeRk"
@@ -247,6 +250,35 @@ class PhotosSheetsScreenshotTest {
     fun publicLinkReadySheet() = sheet("sheet-public-link-ready") {
         PublicLinkSheetContent(photo, PublicLinkUi(loading = false, link = link), { _, _ ->
         }, {}, { true }, {}, {}, now)
+    }
+
+    private val video = MediaSamples.asset(
+        "v1",
+        "2026-12-24",
+        kind = "video",
+        durationMs = 94_000,
+        filename = "Olas en Tayrona.mp4"
+    )
+    private val album = PublicLinkTarget.Album(
+        albumId = "al1",
+        title = "Vacaciones en la costa",
+        assetIds = List(24) { "p$it" },
+        coverAssetId = "p1"
+    )
+
+    @Test
+    fun publicLinkVideoSheet() = sheet("sheet-public-link-video") {
+        PublicLinkSheetContent(video, PublicLinkUi(loading = false), { _, _ -> }, {}, { true }, {}, {}, now)
+    }
+
+    @Test
+    fun publicLinkAlbumSheet() = sheet("sheet-public-link-album") {
+        PublicLinkSheetContent(album, PublicLinkUi(loading = false), { _, _ -> }, {}, { true }, {}, {}, now)
+    }
+
+    @Test
+    fun publicLinkAlbumSheetDark() = sheet("sheet-public-link-album", dark = true) {
+        PublicLinkSheetContent(album, PublicLinkUi(loading = false), { _, _ -> }, {}, { true }, {}, {}, now)
     }
 
     @Test

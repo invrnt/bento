@@ -41,9 +41,36 @@ export const enPublicLinks: Record<keyof typeof esPublicLinks, string> = {
   "publicLink.error.deleteFailed": "The link could not be deleted. Check your connection and try again.",
   "publicLinks.title": "Public links",
   "publicLinks.body":
-    "Photos you shared with a link from this device. Each one can be seen until it expires or you delete it.",
-  "publicLinks.empty": "You have not shared photos with a link yet. Create one from a photo's menu.",
+    "Photos, videos and albums you shared with a link from this device. Each one can be seen until it expires or you delete it.",
+  "publicLinks.empty":
+    "You have not shared anything with a link yet. Create one from the menu of a photo, a video or an album.",
   "publicLinks.failed": "The list of links could not be loaded.",
   "publicLinks.quality.standard": "Standard",
   "publicLinks.quality.original": "Original",
+  "publicLink.video.hint":
+    "It goes in 720p so it plays at once in any browser. A long video takes a few minutes to prepare.",
+  "publicLink.album.hint": "Photos go in standard size and videos in 720p. Up to 50 items and 200 MB per link.",
+  "publicLink.count.photos.one": "{count} photo",
+  "publicLink.count.photos.other": "{count} photos",
+  "publicLink.count.videos.one": "{count} video",
+  "publicLink.count.videos.other": "{count} videos",
+  "publicLink.noticeVideo":
+    "Anyone with the link can see this video, even without Bento. It is encrypted on this device and the key is in the link: not even Bento can see it.",
+  "publicLink.noticeAlbum":
+    "Anyone with the link can see these photos and videos, even without Bento. They are encrypted on this device and the key is in the link: not even Bento can see them.",
+  "publicLink.creatingVideo": "Preparing, encrypting and uploading the video… This can take a few minutes.",
+  "publicLink.creatingAlbum": "Preparing, encrypting and uploading the album… With videos this can take a few minutes.",
+  "publicLink.readyHintVideo": "Paste it in any chat or email. Whoever opens it watches the video in their browser.",
+  "publicLink.readyHintAlbum": "Paste it in any chat or email. Whoever opens it sees the album in their browser.",
+  "publicLink.albumAction": "Share with a link…",
+  "publicLink.selectionAction": "Create link",
+  "publicLink.selectionTitle": "{count} items",
+  "publicLink.tooManyItems": "A link holds up to 50 photos and videos. Pick fewer.",
+  "publicLink.error.too_many_items": "A link holds up to 50 photos and videos. Pick fewer.",
+  "publicLink.error.video_too_long": "This video is too long for a link. About 20 minutes fit.",
+  "publicLink.error.video_unsupported": "This device cannot prepare this video for a link.",
+  "publicLinks.kind.video": "Video",
+  "publicLinks.kind.album": "Album",
+  "publicLink.count.items.one": "{count} item",
+  "publicLink.count.items.other": "{count} items",
 };

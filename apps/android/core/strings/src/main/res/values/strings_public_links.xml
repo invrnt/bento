@@ -41,8 +41,27 @@
     <string name="public_link_error_unavailable">No se pudo conectar con el servicio de enlaces. Revisa tu conexión.</string>
     <string name="public_link_error_generic">No se pudo crear el enlace. Inténtalo otra vez.</string>
     <string name="public_link_error_delete">No se pudo borrar el enlace. Revisa tu conexión e inténtalo otra vez.</string>
+    <string name="public_link_video_hint">Se envía en 720p para que se vea al instante en cualquier navegador. Un video largo tarda unos minutos en prepararse.</string>
+    <string name="public_link_album_hint">Las fotos van en tamaño estándar y los videos en 720p. Hasta 50 elementos y 200 MB por enlace.</string>
+    <string name="public_link_notice_video">Cualquiera con el enlace podrá ver este video, aunque no use Bento. Se cifra en este teléfono y la clave va en el enlace: ni siquiera Bento puede verlo.</string>
+    <string name="public_link_notice_album">Cualquiera con el enlace podrá ver estas fotos y videos, aunque no use Bento. Se cifran en este teléfono y la clave va en el enlace: ni siquiera Bento puede verlos.</string>
+    <string name="public_link_creating_video">Preparando el video, cifrándolo y subiéndolo… Puede tardar unos minutos.</string>
+    <string name="public_link_creating_album">Preparando el álbum, cifrándolo y subiéndolo… Con videos puede tardar unos minutos.</string>
+    <string name="public_link_ready_hint_video">Pégalo en cualquier chat o correo. Quien lo abra verá el video en su navegador.</string>
+    <string name="public_link_ready_hint_album">Pégalo en cualquier chat o correo. Quien lo abra verá el álbum en su navegador.</string>
+    <string name="public_link_album_action">Compartir con enlace…</string>
+    <string name="public_link_error_too_many_items">Un enlace admite hasta 50 fotos y videos. Elige menos.</string>
+    <string name="public_link_error_video_too_long">Este video es demasiado largo para un enlace. Caben unos 20 minutos.</string>
+    <string name="public_link_error_video_unsupported">Este teléfono no puede preparar este video para un enlace.</string>
+    <string name="public_links_kind_video">Video</string>
+    <string name="public_links_kind_album">Álbum</string>
+    <plurals name="public_link_count_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d de elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
     <string name="public_links_title">Enlaces públicos</string>
-    <string name="public_links_body">Fotos que compartiste con un enlace desde este teléfono. Cada una se ve hasta que caduca o la borras.</string>
-    <string name="public_links_empty">Aún no has compartido fotos con un enlace. Créalo desde el menú ⋮ de una foto.</string>
+    <string name="public_links_body">Fotos, videos y álbumes que compartiste con un enlace desde este teléfono. Cada uno se ve hasta que caduca o lo borras.</string>
+    <string name="public_links_empty">Aún no has compartido nada con un enlace. Créalo desde el menú ⋮ de una foto, un video o un álbum.</string>
     <string name="public_links_failed">No se pudo cargar la lista de enlaces.</string>
 </resources>

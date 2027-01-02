@@ -7281,3 +7281,240 @@ a.checksums {
 .share-report .share-status {
   margin-top: 10px;
 }
+
+/* A video link: the player sits in the tray like a photo. */
+.share-video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: min(78vh, 920px);
+  border-radius: 14px;
+  background: oklch(0 0 0);
+  box-shadow:
+    0 1px 0 oklch(1 0 0 / 0.08),
+    0 18px 48px -16px oklch(0 0 0 / 0.6);
+}
+
+/* An album: justified tiles in the tray, each opening the viewer. */
+.share-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 768px) {
+  .share-grid {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 8px;
+  }
+}
+
+.share-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: oklch(1 0 0 / 0.06);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.share-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.share-tile-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .share-tile-image {
+    animation: share-photo-in 320ms var(--ease-out) both;
+  }
+
+  .share-tile:hover .share-tile-image {
+    scale: 1.03;
+    transition: scale 240ms var(--ease-out);
+  }
+}
+
+.share-tile-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 7px;
+  border-radius: 999px;
+  background: oklch(0 0 0 / 0.62);
+  color: oklch(0.98 0 0);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+/* A play triangle drawn with borders: the page's policy allows no data: images. */
+.share-tile-badge::before {
+  content: "";
+  border-block: 4px solid transparent;
+  border-inline-start: 7px solid currentColor;
+}
+
+.share-tile-failed {
+  background: repeating-linear-gradient(135deg, oklch(1 0 0 / 0.04) 0 8px, oklch(1 0 0 / 0.08) 8px 16px);
+  cursor: default;
+}
+
+/* The album viewer: one item at a time over a dark backdrop. */
+.share-viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: oklch(0.12 0.01 260);
+  color: oklch(0.97 0.004 80);
+}
+
+.share-viewer::backdrop {
+  background: oklch(0 0 0 / 0.6);
+}
+
+.share-viewer[open] {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.share-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 18px;
+}
+
+.share-viewer-bar .button {
+  border-color: oklch(1 0 0 / 0.16);
+  background: oklch(1 0 0 / 0.1);
+  color: inherit;
+}
+
+.share-viewer-bar .button:hover {
+  background: oklch(1 0 0 / 0.18);
+}
+
+.share-viewer-caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: oklch(0.85 0.01 80);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-viewer-stage {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0 12px 16px;
+}
+
+@media (min-width: 768px) {
+  .share-viewer-stage {
+    padding: 0 72px 24px;
+  }
+}
+
+.share-viewer-photo,
+.share-viewer .share-video {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 88px);
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.share-viewer .share-loading,
+.share-viewer .share-unsupported {
+  color: oklch(0.8 0.01 80);
+}
+
+.share-viewer-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: oklch(1 0 0 / 0.1);
+  color: inherit;
+  cursor: pointer;
+}
+
+.share-viewer-button:hover:not(:disabled) {
+  background: oklch(1 0 0 / 0.18);
+}
+
+.share-viewer-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.share-viewer-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.share-viewer-button .icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.share-viewer-previous,
+.share-viewer-next {
+  position: fixed;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.share-viewer-previous {
+  left: 14px;
+}
+
+.share-viewer-next {
+  right: 14px;
+}
+
+@media (max-width: 767px) {
+  .share-viewer-previous,
+  .share-viewer-next {
+    top: auto;
+    bottom: 18px;
+    translate: none;
+  }
+}

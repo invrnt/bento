@@ -28,6 +28,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
+import dev.bento.api.generated.AlbumResponse
+import dev.bento.data.SpaceRef
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoSheet
@@ -55,6 +57,8 @@ import dev.bento.feature.photos.MediaGridState
 import dev.bento.feature.photos.MediaSheet
 import dev.bento.feature.photos.MediaSheetHost
 import dev.bento.feature.photos.PagingMediaCells
+import dev.bento.feature.photos.PublicLinkSheet
+import dev.bento.feature.photos.PublicLinkTarget
 import dev.bento.feature.photos.SelectionHandlers
 import dev.bento.feature.photos.SelectionState
 import dev.bento.feature.photos.SelectionTopBar
@@ -252,9 +256,13 @@ fun AlbumRoute(albumId: String, navigation: CollectionsNavigation) {
             onSetCover = vm::setCover,
             topActions = {
                 if (album != null) {
-                    AlbumMenu(onRename = {
-                        vm.showDialog(AlbumDialog.Rename)
-                    }, onDelete = { vm.showDialog(AlbumDialog.Delete) })
+                    // Links read this phone's own library, so albums of shared spaces do not offer them.
+                    val shareable = album.spaceId == SpaceRef.PERSONAL_ID && album.assetIds.isNotEmpty()
+                    AlbumMenu(
+                        onRename = { vm.showDialog(AlbumDialog.Rename) },
+                        onDelete = { vm.showDialog(AlbumDialog.Delete) },
+                        onShare = if (shareable) ({ vm.showDialog(AlbumDialog.PublicLink) }) else null
+                    )
                 }
             },
             bottomAction = {
@@ -281,18 +289,33 @@ fun AlbumRoute(albumId: String, navigation: CollectionsNavigation) {
             }
         )
     }
-    if (album != null) {
-        when (dialog) {
-            AlbumDialog.Rename -> AlbumRenameSheet(album.title, busy, onSave = vm::rename, onDismiss = {
-                vm.showDialog(null)
-            })
+    if (album != null) AlbumDialogs(album, dialog, busy, vm)
+}
 
-            AlbumDialog.Delete -> AlbumDeleteDialog(album.title, onConfirm = vm::delete, onDismiss = {
-                vm.showDialog(null)
-            })
+/** Rename, delete and share the album as a public link. */
+@Composable
+private fun AlbumDialogs(album: AlbumResponse, dialog: AlbumDialog?, busy: Boolean, vm: AlbumViewModel) {
+    when (dialog) {
+        AlbumDialog.Rename -> AlbumRenameSheet(album.title, busy, onSave = vm::rename, onDismiss = {
+            vm.showDialog(null)
+        })
 
-            null -> Unit
-        }
+        AlbumDialog.Delete -> AlbumDeleteDialog(album.title, onConfirm = vm::delete, onDismiss = {
+            vm.showDialog(null)
+        })
+
+        AlbumDialog.PublicLink -> PublicLinkSheet(
+            PublicLinkTarget.Album(
+                albumId = album.id,
+                title = album.title,
+                assetIds = album.assetIds,
+                coverAssetId = album.coverAssetId ?: album.assetIds.firstOrNull()
+            ),
+            onDeleted = {},
+            onDismiss = { vm.showDialog(null) }
+        )
+
+        null -> Unit
     }
 }
 

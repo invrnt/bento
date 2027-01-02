@@ -40,9 +40,37 @@ export const esPublicLinks = {
   "publicLink.error.deleteFailed": "No se pudo borrar el enlace. Revisa tu conexión e inténtalo otra vez.",
   "publicLinks.title": "Enlaces públicos",
   "publicLinks.body":
-    "Fotos que compartiste con un enlace desde este equipo. Cada una se ve hasta que caduca o la borras.",
-  "publicLinks.empty": "Aún no has compartido fotos con un enlace. Créalo desde el menú de una foto.",
+    "Fotos, videos y álbumes que compartiste con un enlace desde este equipo. Cada uno se ve hasta que caduca o lo borras.",
+  "publicLinks.empty":
+    "Aún no has compartido nada con un enlace. Créalo desde el menú de una foto, un video o un álbum.",
   "publicLinks.failed": "No se pudo cargar la lista de enlaces.",
   "publicLinks.quality.standard": "Estándar",
   "publicLinks.quality.original": "Original",
+  "publicLink.video.hint":
+    "Se envía en 720p para que se vea al instante en cualquier navegador. Un video largo tarda unos minutos en prepararse.",
+  "publicLink.album.hint":
+    "Las fotos van en tamaño estándar y los videos en 720p. Hasta 50 elementos y 200 MB por enlace.",
+  "publicLink.count.photos.one": "{count} foto",
+  "publicLink.count.photos.other": "{count} fotos",
+  "publicLink.count.videos.one": "{count} video",
+  "publicLink.count.videos.other": "{count} videos",
+  "publicLink.noticeVideo":
+    "Cualquiera con el enlace podrá ver este video, aunque no use Bento. Se cifra en este equipo y la clave va en el enlace: ni siquiera Bento puede verlo.",
+  "publicLink.noticeAlbum":
+    "Cualquiera con el enlace podrá ver estas fotos y videos, aunque no use Bento. Se cifran en este equipo y la clave va en el enlace: ni siquiera Bento puede verlos.",
+  "publicLink.creatingVideo": "Preparando el video, cifrándolo y subiéndolo… Puede tardar unos minutos.",
+  "publicLink.creatingAlbum": "Preparando el álbum, cifrándolo y subiéndolo… Con videos puede tardar unos minutos.",
+  "publicLink.readyHintVideo": "Pégalo en cualquier chat o correo. Quien lo abra verá el video en su navegador.",
+  "publicLink.readyHintAlbum": "Pégalo en cualquier chat o correo. Quien lo abra verá el álbum en su navegador.",
+  "publicLink.albumAction": "Compartir con enlace…",
+  "publicLink.selectionAction": "Crear enlace",
+  "publicLink.selectionTitle": "{count} elementos",
+  "publicLink.tooManyItems": "Un enlace admite hasta 50 fotos y videos. Elige menos.",
+  "publicLink.error.too_many_items": "Un enlace admite hasta 50 fotos y videos. Elige menos.",
+  "publicLink.error.video_too_long": "Este video es demasiado largo para un enlace. Caben unos 20 minutos.",
+  "publicLink.error.video_unsupported": "Este equipo no puede preparar este video para un enlace.",
+  "publicLinks.kind.video": "Video",
+  "publicLinks.kind.album": "Álbum",
+  "publicLink.count.items.one": "{count} elemento",
+  "publicLink.count.items.other": "{count} elementos",
 };
