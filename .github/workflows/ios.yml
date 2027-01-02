@@ -106,12 +106,13 @@ jobs:
         working-directory: apps/ios
         run: xcodegen generate
       - name: App UI test in the simulator
+        # Signed to run locally ("-"): the simulator's Keychain needs a signed app with its entitlements.
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         working-directory: apps/ios
         run: |
           set -euo pipefail
           xcodebuild test -project Bento.xcodeproj -scheme Bento -destination "id=${{ steps.simulator.outputs.udid }}" \
-            -resultBundlePath "$RUNNER_TEMP/app.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/app.log" \
+            -resultBundlePath "$RUNNER_TEMP/app.xcresult" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- | tee "$RUNNER_TEMP/app.log" \
             | grep -E "error:|Test Case|Executed|\*\*" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/app.log"
       - name: Device build (unsigned)
