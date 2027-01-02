@@ -187,6 +187,7 @@ struct AlbumDetailScreen: View {
     @State private var renaming = false
     @State private var confirmsDelete = false
     @State private var picking = false
+    @State private var linking: PublicLinkTarget?
 
     var body: some View {
         Group {
@@ -220,6 +221,7 @@ struct AlbumDetailScreen: View {
                 await update(AlbumPatchRequest(title: title))
             }
         }
+        .sheet(item: $linking) { target in PublicLinkSheet(target: target) }
         .sheet(isPresented: $picking) {
             LibraryPicker(title: "Añadir fotos", action: "Añadir", excluded: Set(album.value?.assetIds ?? [])) { picked in
                 picking = false
@@ -258,6 +260,11 @@ struct AlbumDetailScreen: View {
                     .accessibilityLabel(Text("Añadir fotos"))
                 Menu {
                     Button("Seleccionar", systemImage: "checkmark.circle") { selection.begin() }
+                    if let value = album.value, value.spaceId == SpaceRef.personalID, !value.assetIds.isEmpty {
+                        Button("Compartir con enlace…", systemImage: "link") {
+                            linking = .album(id: value.id, title: value.title, assetIDs: value.assetIds)
+                        }
+                    }
                     Button("Cambiar nombre", systemImage: "pencil") { renaming = true }
                     Button("Eliminar álbum", systemImage: "trash", role: .destructive) { confirmsDelete = true }
                 } label: {

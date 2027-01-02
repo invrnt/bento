@@ -11,6 +11,7 @@ enum ViewerSheet: Identifiable {
     case telegram(AssetResponse)
     case editDate(AssetResponse)
     case rename(AssetResponse)
+    case publicLink(AssetResponse)
 
     var id: String {
         switch self {
@@ -20,6 +21,7 @@ enum ViewerSheet: Identifiable {
         case let .telegram(asset): "telegram:\(asset.id)"
         case let .editDate(asset): "date:\(asset.id)"
         case let .rename(asset): "rename:\(asset.id)"
+        case let .publicLink(asset): "link:\(asset.id)"
         }
     }
 }
@@ -257,6 +259,11 @@ struct ViewerScreen: View {
             Button { sheet = .telegram(asset) } label: {
                 Label("Enviar por Telegram…", systemImage: BentoIcon.telegram.systemName)
             }
+            if PublicLinkTarget.asset(asset).isSupported {
+                Button { sheet = .publicLink(asset) } label: {
+                    Label("Crear enlace público", systemImage: "link")
+                }
+            }
             Button { actions.export(.saveToPhotos) { actions.saveToPhotos([asset]) } } label: {
                 Label("Guardar en Fotos", systemImage: BentoIcon.saveToPhone.systemName)
             }
@@ -371,6 +378,8 @@ struct ViewerScreen: View {
                 actions.rename(asset, to: name)
                 self.sheet = nil
             }
+        case let .publicLink(asset):
+            PublicLinkSheet(target: .asset(asset)).environment(shellSnackbar ?? snackbar)
         }
     }
 }

@@ -147,7 +147,7 @@ final class CollectionMediaActions {
     func sendToTelegram(_ asset: AssetResponse) { sendingToTelegram = asset }
     func createLink(_ asset: AssetResponse) { linking = .asset(asset) }
 
-    /// Public links exist for the photo types a browser shows (not videos or originals yet).
+    /// Public links exist for photos and videos of this phone's own library.
     func canLink(_ asset: AssetResponse) -> Bool {
         PublicLinkTarget.asset(asset).isSupported
     }

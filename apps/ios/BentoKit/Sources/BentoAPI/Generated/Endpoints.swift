@@ -834,13 +834,18 @@ extension BentoEndpoints {
     }
 
     /// `GET /api/public-links` — List Public Links
-    public func listPublicLinks(assetId: String? = nil) async throws -> PublicLinksResponse {
+    public func listPublicLinks(assetId: String? = nil, albumId: String? = nil) async throws -> PublicLinksResponse {
         try await self.call(
             "GET",
             "/api/public-links",
-            query: [Self.queryItem("asset_id", assetId)],
+            query: [Self.queryItem("asset_id", assetId), Self.queryItem("album_id", albumId)],
             as: PublicLinksResponse.self
         )
+    }
+
+    /// `POST /api/public-links` — Create Album Public Link
+    public func createAlbumPublicLink(body: CreateAlbumLinkRequest) async throws -> PublicLinkResponse {
+        try await self.call("POST", "/api/public-links", body: body, as: PublicLinkResponse.self)
     }
 
     /// `DELETE /api/public-links/{link_id}` — Delete Public Link
@@ -1392,5 +1397,5 @@ public let handWrittenOperations: Set<String> = ["assetContent", "assetMotionVid
 
 public enum BentoAPIInfo {
     /// The first 16 hex digits of the contract's SHA-256: changes with every contract change.
-    public static let contractHash = "f49ff65eeb5a1475"
+    public static let contractHash = "20a7455648ceb7a9"
 }

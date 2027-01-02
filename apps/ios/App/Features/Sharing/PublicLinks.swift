@@ -3,42 +3,70 @@ import BentoData
 import BentoDesign
 import SwiftUI
 
-/// What a public link points at. Only photos exist in the contract today; albums and videos become new cases with
-/// their own `create`/`list` calls, and the sheet stays the same.
+/// What a public link points at: one photo or video, or an album (photos in standard size, videos in 720p).
 enum PublicLinkTarget: Identifiable, Hashable {
     case asset(AssetResponse)
+    case album(id: String, title: String, assetIDs: [String])
+
+    /// The most items one link holds (the engine refuses more with `public_link_too_many_items`).
+    static let maxItems = 50
 
     var id: String {
         switch self {
         case let .asset(asset): "asset:\(asset.id)"
+        case let .album(id, _, _): "album:\(id)"
+        }
+    }
+
+    enum Kind { case photo, video, album }
+
+    var kind: Kind {
+        switch self {
+        case let .asset(asset): asset.kind == "video" || asset.mimeType.hasPrefix("video/") ? .video : .photo
+        case .album: .album
         }
     }
 
     /// Browsers show these types; others are refused by the engine.
     static let showableTypes: Set<String> = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]
 
+    /// Links read this phone's own library, so items of shared spaces do not offer them.
     var isSupported: Bool {
         switch self {
-        case let .asset(asset): asset.kind != "video" && asset.mimeType.hasPrefix("image/")
+        case let .asset(asset):
+            asset.spaceId == SpaceRef.personalID
+                && (asset.mimeType.hasPrefix("image/") || asset.mimeType.hasPrefix("video/") || asset.kind == "video")
+        case let .album(_, _, assetIDs): !assetIDs.isEmpty
         }
     }
+
+    /// Only a single photo picks its size; videos go in 720p and albums in standard size.
+    var choosesQuality: Bool { kind == .photo }
 
     /// Whether the original can go as is (else only the standard size).
     var originalShowable: Bool {
         switch self {
-        case let .asset(asset): Self.showableTypes.contains(asset.mimeType.lowercased())
+        case let .asset(asset): kind == .photo && Self.showableTypes.contains(asset.mimeType.lowercased())
+        case .album: false
         }
     }
 
     func existing(_ api: BentoEndpoints) async throws -> PublicLinksResponse {
         switch self {
         case let .asset(asset): try await api.listPublicLinks(assetId: asset.id)
+        case let .album(id, _, _): try await api.listPublicLinks(albumId: id)
         }
     }
 
-    func create(_ api: BentoEndpoints, _ request: CreatePublicLinkRequest) async throws -> PublicLinkResponse {
+    func create(_ api: BentoEndpoints, quality: String, ttl: Int) async throws -> PublicLinkResponse {
         switch self {
-        case let .asset(asset): try await api.createPublicLink(assetId: asset.id, body: request)
+        case let .asset(asset):
+            try await api.createPublicLink(assetId: asset.id, body: CreatePublicLinkRequest(
+                lang: PublicLinkText.lang, quality: originalShowable ? quality : "standard", ttlDays: ttl))
+        case let .album(id, title, assetIDs):
+            try await api.createAlbumPublicLink(body: CreateAlbumLinkRequest(
+                albumId: id, assetIds: Array(assetIDs.prefix(Self.maxItems)), lang: PublicLinkText.lang,
+                title: title, ttlDays: ttl))
         }
     }
 }
@@ -53,13 +81,61 @@ enum PublicLinkText {
             String(localized: "Esta foto es demasiado grande para un enlace. Prueba en tamaño estándar.")
         case "public_link_photos_only", "public_link_original_unsupported":
             String(localized: "Este formato no se ve en los navegadores. Prueba en tamaño estándar.")
+        case "public_link_too_many_items":
+            String(localized: "Un enlace admite hasta 50 fotos y videos. Elige menos.")
+        case "public_link_video_too_long":
+            String(localized: "Este video es demasiado largo para un enlace. Caben unos 20 minutos.")
+        case "public_link_video_unsupported":
+            String(localized: "Este teléfono no puede preparar este video para un enlace.")
         case "public_link_unavailable", APIProblem.network:
             String(localized: "No se pudo conectar con el servicio de enlaces. Revisa tu conexión.")
         default: String(localized: "No se pudo crear el enlace. Inténtalo otra vez.")
         }
     }
 
-    /// "Caduca en 3 días", "Caduca en 5 h", "Caduca en unos minutos".
+    static func notice(_ kind: PublicLinkTarget.Kind) -> LocalizedStringKey {
+        switch kind {
+        case .photo: "Cualquiera con el enlace podrá ver esta foto, aunque no use Bento. Se cifra en este teléfono y la clave va en el enlace: ni siquiera Bento puede verla."
+        case .video: "Cualquiera con el enlace podrá ver este video, aunque no use Bento. Se cifra en este teléfono y la clave va en el enlace: ni siquiera Bento puede verlo."
+        case .album: "Cualquiera con el enlace podrá ver estas fotos y videos, aunque no use Bento. Se cifran en este teléfono y la clave va en el enlace: ni siquiera Bento puede verlos."
+        }
+    }
+
+    static func creating(_ kind: PublicLinkTarget.Kind) -> LocalizedStringKey {
+        switch kind {
+        case .photo: "Cifrando y subiendo la foto…"
+        case .video: "Preparando el video, cifrándolo y subiéndolo… Puede tardar unos minutos."
+        case .album: "Preparando el álbum, cifrándolo y subiéndolo… Con videos puede tardar unos minutos."
+        }
+    }
+
+    static func readyHint(_ kind: PublicLinkTarget.Kind) -> LocalizedStringKey {
+        switch kind {
+        case .photo: "Pégalo en cualquier chat o correo. Quien lo abra verá la foto en su navegador."
+        case .video: "Pégalo en cualquier chat o correo. Quien lo abra verá el video en su navegador."
+        case .album: "Pégalo en cualquier chat o correo. Quien lo abra verá el álbum en su navegador."
+        }
+    }
+
+    /// The size line of a video or an album, where the size is not a choice.
+    static func sizeHint(_ kind: PublicLinkTarget.Kind) -> LocalizedStringKey {
+        switch kind {
+        case .video: "Se envía en 720p para que se vea al instante en cualquier navegador. Un video largo tarda unos minutos en prepararse."
+        default: "Las fotos van en tamaño estándar y los videos en 720p. Hasta 50 elementos y 200 MB por enlace."
+        }
+    }
+
+    /// "Video", "Álbum · 12 elementos" or the photo's size, for the list of links.
+    static func detail(_ link: PublicLinkResponse) -> String {
+        switch link.kind {
+        case "video": String(localized: "Video")
+        case "album": CollectionsFormat.pair(String(localized: "Álbum"),
+                                             String(localized: "\(link.assetIds.count) elementos"))
+        default: link.quality == "original" ? String(localized: "Original") : String(localized: "Estándar")
+        }
+    }
+
+/// "Caduca en 3 días", "Caduca en 5 h", "Caduca en unos minutos".
     static func expiry(_ value: String, now: Date = .now) -> String {
         guard let date = CollectionsFormat.date(value) else { return "" }
         let hours = Int(date.timeIntervalSince(now) / 3600)
@@ -103,7 +179,11 @@ struct PublicLinkSheet: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: BentoSpacing.s4) {
-            VStack(alignment: .leading, spacing: BentoSpacing.s2) {
+            if let count = albumCount {
+                Text("\(count) elementos").bentoFont(.labelStrong)
+            }
+            if target.choosesQuality {
+                VStack(alignment: .leading, spacing: BentoSpacing.s2) {
                 Text("Tamaño").bentoFont(.label).foregroundStyle(BentoColor.inkMuted)
                 BentoSegmentedControl([BentoSegment("standard", title: "Estándar"),
                                        BentoSegment("original", title: "Original")], selection: $quality)
@@ -113,19 +193,21 @@ struct PublicLinkSheet: View {
                     : quality == "original" ? "El archivo tal como lo guardaste."
                     : "Hasta 1600 px, como en los chats. Carga al instante.")
                     .bentoFont(.metadata).foregroundStyle(BentoColor.inkMuted)
+                }
+            } else {
+                Text(PublicLinkText.sizeHint(target.kind)).bentoFont(.metadata).foregroundStyle(BentoColor.inkMuted)
             }
             VStack(alignment: .leading, spacing: BentoSpacing.s2) {
                 Text("Caduca en").bentoFont(.label).foregroundStyle(BentoColor.inkMuted)
                 BentoSegmentedControl([BentoSegment(1, title: "1 día"), BentoSegment(7, title: "7 días")],
                                       selection: $ttl)
             }
-            BentoCallout(tone: .neutral, message: "Cualquiera con el enlace podrá ver esta foto, aunque no use Bento. Se cifra en este teléfono y la clave va en el enlace: ni siquiera Bento puede verla.",
-                         icon: .lock) { EmptyView() }
+            BentoCallout(tone: .neutral, message: PublicLinkText.notice(target.kind), icon: .lock) { EmptyView() }
             if let error {
                 Text(verbatim: error).bentoFont(.metadata).foregroundStyle(BentoColor.dangerInk)
                     .accessibilityAddTraits(.updatesFrequently)
             }
-            BentoButton(creating ? "Cifrando y subiendo la foto…" : "Crear enlace", icon: .link, variant: .primary,
+            BentoButton(creating ? PublicLinkText.creating(target.kind) : "Crear enlace", icon: .link, variant: .primary,
                         size: .large, fullWidth: true, isLoading: creating, action: create)
         }
     }
@@ -147,7 +229,7 @@ struct PublicLinkSheet: View {
             .background(BentoColor.subtle, in: BentoShape.control)
             Text(verbatim: PublicLinkText.expiry(link.expiresAt)).bentoFont(.metadata)
                 .foregroundStyle(BentoColor.inkMuted)
-            Text("Pégalo en cualquier chat o correo. Quien lo abra verá la foto en su navegador.")
+            Text(PublicLinkText.readyHint(target.kind))
                 .bentoFont(.body).foregroundStyle(BentoColor.inkMuted)
             if let url = URL(string: link.url) {
                 ShareLink(item: url) {
@@ -162,6 +244,10 @@ struct PublicLinkSheet: View {
         }
     }
 
+    private var albumCount: Int? {
+        if case let .album(_, _, assetIDs) = target { min(assetIDs.count, PublicLinkTarget.maxItems) } else { nil }
+    }
+
     private func loadExisting() async {
         guard let services, link == nil else { return }
         if let list = try? await target.existing(services.api), list.available {
@@ -173,11 +259,11 @@ struct PublicLinkSheet: View {
         guard let services, !creating else { return }
         creating = true
         error = nil
-        let request = CreatePublicLinkRequest(lang: PublicLinkText.lang,
-                                              quality: target.originalShowable ? quality : "standard", ttlDays: ttl)
+        let quality = quality
+        let ttl = ttl
         Task {
             do {
-                link = try await target.create(services.api, request)
+                link = try await target.create(services.api, quality: quality, ttl: ttl)
             } catch {
                 self.error = PublicLinkText.error(APIProblem(error))
             }
@@ -230,7 +316,7 @@ struct PublicLinksScreen: View {
     var body: some View {
         CollectionsPage {
             VStack(alignment: .leading, spacing: BentoSpacing.s4) {
-                Text("Fotos que compartiste con un enlace desde este teléfono. Cada una se ve hasta que caduca o la borras.")
+                Text("Fotos, videos y álbumes que compartiste con un enlace desde este teléfono. Cada uno se ve hasta que caduca o lo borras.")
                     .bentoFont(.body).foregroundStyle(BentoColor.inkMuted)
                 switch model.state {
                 case .loading: BentoLoadingState().frame(maxWidth: .infinity, minHeight: 200)
@@ -238,7 +324,7 @@ struct PublicLinksScreen: View {
                     BentoErrorState("No se pudo cargar la lista de enlaces.") { reload() }
                 case let .ready(list) where list.items.isEmpty:
                     BentoEmptyState("Sin enlaces",
-                                    message: "Aún no has compartido fotos con un enlace. Créalo desde el menú de una foto.",
+                                    message: "Aún no has compartido nada con un enlace. Créalo desde el menú de una foto, un video o un álbum.",
                                     icon: .link, compact: true) {}
                 case let .ready(list):
                     BentoSection {
@@ -266,8 +352,7 @@ struct PublicLinksScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: link.filename).bentoFont(.body).lineLimit(1)
                 Text(verbatim: CollectionsFormat.pair(PublicLinkText.expiry(link.expiresAt),
-                                                      link.quality == "original" ? String(localized: "Original")
-                                                          : String(localized: "Estándar")))
+                                                      PublicLinkText.detail(link)))
                     .bentoFont(.metadata).foregroundStyle(BentoColor.inkMuted)
             }
             Spacer(minLength: 0)

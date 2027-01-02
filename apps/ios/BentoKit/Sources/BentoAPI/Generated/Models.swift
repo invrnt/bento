@@ -1097,6 +1097,58 @@ public struct CodeRequest: Codable, Sendable, Hashable {
     }
 }
 
+public struct CreateAlbumLinkRequest: Codable, Sendable, Hashable {
+    /// The album the items come from, so its links can be listed.
+    public var albumId: String?
+    /// Photos and videos in the order the recipient sees them; at most 50.
+    public var assetIds: [String]
+    /// `en` points the link at the English page.
+    public var lang: String?
+    /// Shown as the page's title.
+    public var title: String?
+    public var ttlDays: Int
+
+    public init(
+        albumId: String? = nil,
+        assetIds: [String],
+        lang: String? = nil,
+        title: String? = nil,
+        ttlDays: Int = 7
+    ) {
+        self.albumId = albumId
+        self.assetIds = assetIds
+        self.lang = lang
+        self.title = title
+        self.ttlDays = ttlDays
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case albumId = "album_id"
+        case assetIds = "asset_ids"
+        case lang = "lang"
+        case title = "title"
+        case ttlDays = "ttl_days"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        albumId = try container.decodeIfPresent(String.self, forKey: .albumId)
+        assetIds = try container.decode([String].self, forKey: .assetIds)
+        lang = try container.decodeIfPresent(String.self, forKey: .lang)
+        title = try container.decodeIfPresent(String.self, forKey: .title)
+        ttlDays = try container.decodeIfPresent(Int.self, forKey: .ttlDays) ?? 7
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(albumId, forKey: .albumId)
+        try container.encode(assetIds, forKey: .assetIds)
+        try container.encodeIfPresent(lang, forKey: .lang)
+        try container.encodeIfPresent(title, forKey: .title)
+        if ttlDays != 7 { try container.encode(ttlDays, forKey: .ttlDays) }
+    }
+}
+
 public struct CreatePublicLinkRequest: Codable, Sendable, Hashable {
     /// `en` points the link at the English page.
     public var lang: String?
@@ -2997,43 +3049,59 @@ public struct PhotoTimelineResponse: Codable, Sendable, Hashable {
 }
 
 public struct PublicLinkResponse: Codable, Sendable, Hashable, Identifiable {
+    /// The album the link was made from, if any.
+    public var albumId: String?
+    /// The photo or video; for an album, its first item.
     public var assetId: String
+    /// An album's items, in order; empty for one photo or video.
+    public var assetIds: [String]
     public var createdAt: String
     public var expiresAt: String
-    /// The name the recipient sees.
+    /// The name the recipient sees (an album's title or its first item's name).
     public var filename: String
     public var id: String
+    /// `photo`, `video` or `album`.
+    public var kind: String
     public var quality: String
     public var sizeBytes: Int
     /// The full link, key included in the fragment: whoever has it sees the photo.
     public var url: String
 
     public init(
+        albumId: String? = nil,
         assetId: String,
+        assetIds: [String],
         createdAt: String,
         expiresAt: String,
         filename: String,
         id: String,
+        kind: String,
         quality: String,
         sizeBytes: Int,
         url: String
     ) {
+        self.albumId = albumId
         self.assetId = assetId
+        self.assetIds = assetIds
         self.createdAt = createdAt
         self.expiresAt = expiresAt
         self.filename = filename
         self.id = id
+        self.kind = kind
         self.quality = quality
         self.sizeBytes = sizeBytes
         self.url = url
     }
 
     public enum CodingKeys: String, CodingKey {
+        case albumId = "album_id"
         case assetId = "asset_id"
+        case assetIds = "asset_ids"
         case createdAt = "created_at"
         case expiresAt = "expires_at"
         case filename = "filename"
         case id = "id"
+        case kind = "kind"
         case quality = "quality"
         case sizeBytes = "size_bytes"
         case url = "url"

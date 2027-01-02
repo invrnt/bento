@@ -2297,6 +2297,16 @@
         }
       }
     },
+    "Aún no has compartido nada con un enlace. Créalo desde el menú de una foto, un video o un álbum." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have not shared anything with a link yet. Create one from the menu of a photo, a video or an album."
+          }
+        }
+      }
+    },
     "Aún no hay capturas" : {
       "localizations" : {
         "en" : {
@@ -3780,6 +3790,16 @@
         }
       }
     },
+    "Compartir con enlace…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share with a link…"
+          }
+        }
+      }
+    },
     "Compartir enlace" : {
       "localizations" : {
         "en" : {
@@ -4426,6 +4446,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anyone with the link can see this photo, even without Bento. It’s encrypted on this phone and the key is in the link: not even Bento can see it."
+          }
+        }
+      }
+    },
+    "Cualquiera con el enlace podrá ver estas fotos y videos, aunque no use Bento. Se cifran en este teléfono y la clave va en el enlace: ni siquiera Bento puede verlos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anyone with the link can see these photos and videos, even without Bento. They are encrypted on this phone and the key is in the link: not even Bento can see them."
+          }
+        }
+      }
+    },
+    "Cualquiera con el enlace podrá ver este video, aunque no use Bento. Se cifra en este teléfono y la clave va en el enlace: ni siquiera Bento puede verlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anyone with the link can see this video, even without Bento. It is encrypted on this phone and the key is in the link: not even Bento can see it."
           }
         }
       }
@@ -7020,6 +7060,16 @@
         }
       }
     },
+    "Este teléfono no puede preparar este video para un enlace." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone cannot prepare this video for a link."
+          }
+        }
+      }
+    },
     "Este teléfono perdió su llave" : {
       "localizations" : {
         "en" : {
@@ -7056,6 +7106,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This phone is now part of your cloud."
+          }
+        }
+      }
+    },
+    "Este video es demasiado largo para un enlace. Caben unos 20 minutos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This video is too long for a link. About 20 minutes fit."
           }
         }
       }
@@ -7456,6 +7516,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photos, files, text in images…"
+          }
+        }
+      }
+    },
+    "Fotos, videos y álbumes que compartiste con un enlace desde este teléfono. Cada uno se ve hasta que caduca o lo borras." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos, videos and albums you shared with a link from this phone. Each one can be seen until it expires or you delete it."
           }
         }
       }
@@ -8566,6 +8636,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The photos you mark with the heart"
+          }
+        }
+      }
+    },
+    "Las fotos van en tamaño estándar y los videos en 720p. Hasta 50 elementos y 200 MB por enlace." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos go in standard size and videos in 720p. Up to 50 items and 200 MB per link."
           }
         }
       }
@@ -11530,6 +11610,26 @@
         }
       }
     },
+    "Preparando el video, cifrándolo y subiéndolo… Puede tardar unos minutos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing, encrypting and uploading the video… This can take a few minutes."
+          }
+        }
+      }
+    },
+    "Preparando el álbum, cifrándolo y subiéndolo… Con videos puede tardar unos minutos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing, encrypting and uploading the album… With videos this can take a few minutes."
+          }
+        }
+      }
+    },
     "Preparando la invitación…" : {
       "localizations" : {
         "en" : {
@@ -11786,6 +11886,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pages"
+          }
+        }
+      }
+    },
+    "Pégalo en cualquier chat o correo. Quien lo abra verá el video en su navegador." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste it in any chat or email. Whoever opens it watches the video in their browser."
+          }
+        }
+      }
+    },
+    "Pégalo en cualquier chat o correo. Quien lo abra verá el álbum en su navegador." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste it in any chat or email. Whoever opens it sees the album in their browser."
           }
         }
       }
@@ -13276,6 +13396,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sent to “%@”"
+          }
+        }
+      }
+    },
+    "Se envía en 720p para que se vea al instante en cualquier navegador. Un video largo tarda unos minutos en prepararse." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It goes in 720p so it plays at once in any browser. A long video takes a few minutes to prepare."
           }
         }
       }
@@ -15626,6 +15756,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A new device wants to join"
+          }
+        }
+      }
+    },
+    "Un enlace admite hasta 50 fotos y videos. Elige menos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A link holds up to 50 photos and videos. Pick fewer."
           }
         }
       }
