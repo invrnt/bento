@@ -1,0 +1,89 @@
+# iOS Runtime Architecture
+
+Status: in development, not released. The iPhone app is built in stages (below) and is not offered anywhere yet.
+Protocol: `architecture/telegram-first.md` (unchanged; an iPhone is one more device). Shares almost every rule with
+[android-runtime.md](android-runtime.md), which stays the reference for anything this page does not repeat.
+
+## 1. Decision
+
+**Native SwiftUI UI on top of the Bento engine, linked into the app as a static library.** The iPhone runs the same
+Rust engine as the desktop sidecar and the Android app (`apps/engine/crates/bento-ffi`, uniffi Swift bindings): the
+same domain, sync, crypto, pairing, MTProto transport, SQLite schema and migrations. Swift owns everything the person
+touches and every iOS system API; the engine owns everything that is Bento. The UI talks to the engine through the
+existing HTTP contract on loopback (`docs/api/*.md`, `apps/engine/contracts/openapi.json`), like Android.
+
+Rejected for the same reasons as on Android: a cross-platform UI layer, a WebView of `apps/web`, or a second core.
+
+## 2. The engine on iOS
+
+- The engine sees `platform = "ios"`. `bento_domain::settings_registry::is_phone` is true for `android` and `ios`:
+  both get the phone defaults (`PLATFORM_DEFAULTS`), the host bridges (`bento_infrastructure::services`), the phone
+  limits (upload connections, query-only search by meaning) and the same settings visibility. What differs is only
+  identity: the device record says `ios` (`DevicePlatform::Ios`; engines that predate it read it as `other`), usage
+  statistics say `ios`, and the default device name ends in `· iOS`.
+- `ocr_provider = "mlkit"` names the host's on-device OCR bridge on both phones (ML Kit on Android, Vision on iOS).
+- Build: `scripts/build-ios-engine.sh` runs `cargo rustc -p bento-ffi --lib --crate-type staticlib` for
+  `aarch64-apple-ios` and `aarch64-apple-ios-sim` (optionally `x86_64-apple-ios`), so `crate-type` in `Cargo.toml`
+  stays as Android needs it, and packs the archives into `apps/ios/Frameworks/BentoFFIC.xcframework` with the
+  uniffi C header (module `BentoFFIC`). The Swift bindings (`BentoFFI.swift`, module `BentoFFI`) come from the host
+  macOS debug dylib, which keeps the uniffi metadata. Neither is checked in. Profiles: `release` for the App Store
+  build, `ios-dev` (no LTO, 16 codegen units) for the simulator and CI. Deployment target iOS 17.
+- No libheif, PDFium, ONNX Runtime or llama.cpp is linked yet: HEIC, video frames and PDF pages come from the
+  `media_tools` bridge (ImageIO, AVFoundation, PDFKit) and OCR from the `ocr` bridge (Vision). Without `BENTO_LLAMA_DIR`
+  the engine reports search by meaning as unsupported on the phone.
+- TLS: reqwest's `rustls-platform-verifier` uses the iOS Security framework directly (no JNI initialisation as on
+  Android), so the engine keeps the system trust store.
+
+## 3. Lifecycle (`apps/ios/BentoKit/Sources/BentoEngine`)
+
+`BentoEngine` (`@MainActor`, `@Observable`) owns the engine: warm up → `configure(config, wrapping_key, bridges)` →
+`migrate` → `start_worker(full)` → `start_api(token, server_key)` with fresh `ApiCredentials` → `ready(port)`. Every
+call runs off the main thread. `EngineAPIClient` is the only HTTP client: bearer token, a fresh `X-Bento-Nonce` per
+request, and the `X-Bento-Proof` check of android-runtime §2.1 (shared test vector in `ServerProofTests`); a missing
+or wrong proof drops the response and restarts the API with new credentials.
+
+Storage layout: `Application Support/Bento/bento` (catalog, key store, engine data) and `Application Support/Bento/logs`,
+excluded from iCloud backup because the key that opens them never leaves the phone; temporary files under
+`Caches/Bento/tmp`.
+
+## 4. Device wrapping key
+
+A random 32-byte key in the Keychain (generic password `dev.bento.wrapping.v1`,
+`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, not synchronizable), handed to `configure` in memory. iOS
+encrypts Keychain items with keys derived from the Secure Enclave, so the extra wrapping file Android needs is not
+used. After-first-unlock lets background tasks start the engine. The key is never created next to existing engine data:
+data without its key is the `keyLost` state (reset this phone, link it again or use the recovery kit), as SEC-11 on
+Android.
+
+## 5. Host bridges (Swift)
+
+The Swift bridges implement the same uniffi foreign traits as the Kotlin ones (`bento-ffi/src/engine/bridges.rs`,
+signatures in android-runtime §5.1):
+
+| Key | Swift | iOS API | Stage |
+|---|---|---|---|
+| `conditions` | `IOSDeviceConditions` | `NWPathMonitor` (expensive/constrained), `UIDevice` battery, Low Power Mode, thermal state, volume capacity | 1 |
+| `notifier` | `IOSNotifier` | UserNotifications (events → localized notifications in the app) | 1 (events), 3 (notifications) |
+| `media_tools` | — | ImageIO, AVFoundation (`AVAssetImageGenerator`, `AVAssetExportSession`), PDFKit | 3 |
+| `ocr` | — | Vision `VNRecognizeTextRequest` | 3 |
+| `media_store` | — | PhotoKit (`PHAsset`, change history tokens); files exported to a temporary path the engine reads | 3 |
+| `content_imports` | — | Share extension and document picker (security-scoped URLs) | 5 |
+
+## 6. Background execution (stage 5)
+
+iOS gives far less background time than Android: `BGAppRefreshTask` and `BGProcessingTask` (at the system's
+discretion, usually at night while charging), `BGContinuedProcessingTask` (iOS 26) for backups the person starts, and
+background `URLSession` transfers do not apply (MTProto runs inside the engine). The app runs
+`run_worker_until(deadline)` inside those windows. Automatic backup on iPhone is therefore less regular than on Android;
+the UI says so plainly.
+
+## 7. Stages
+
+1. Engine `ios` platform, XCFramework, engine host (`BentoEngine`, `EngineAPIClient`, Keychain key, conditions and
+   notifier bridges), boot screen, CI (`.github/workflows/ios.yml`: BentoKit tests boot the engine in the simulator,
+   app UI test, unsigned device build).
+2. Laca in SwiftUI (generated tokens, components, motion), app shell and navigation.
+3. Native bridges (media tools, OCR, PhotoKit, notifications).
+4. Screens at parity with Android: onboarding and pairing, photos and viewer, files, search, albums, spaces, public
+   links, activity, devices, recovery, settings.
+5. Background backup, share extension, widgets where useful.

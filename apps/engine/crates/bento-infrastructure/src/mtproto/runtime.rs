@@ -94,7 +94,7 @@ pub fn create_mtproto_runtime(
             LIVE_SETTING_TTL_SECONDS,
         ))),
     ));
-    let upload_connections = if settings.platform == "android" {
+    let upload_connections = if bento_domain::settings_registry::is_phone(&settings.platform) {
         ANDROID_UPLOAD_CONNECTIONS
     } else {
         UPLOAD_CONNECTIONS

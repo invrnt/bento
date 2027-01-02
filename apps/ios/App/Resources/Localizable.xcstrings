@@ -1,0 +1,25 @@
+{
+  "sourceLanguage" : "es",
+  "strings" : {
+    "Bento" : { "shouldTranslate" : false },
+    "Tus fotos y archivos, cifrados en tu Telegram." : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Your photos and files, encrypted in your Telegram." } } }
+    },
+    "Motor listo" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Engine ready" } } }
+    },
+    "Arrancó en %lld ms · puerto %lld" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Started in %lld ms · port %lld" } } }
+    },
+    "Almacenamiento: %@" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Storage: %@" } } }
+    },
+    "El motor no pudo arrancar" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "The engine could not start" } } }
+    },
+    "Preparando el motor…" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Preparing the engine…" } } }
+    }
+  },
+  "version" : "1.0"
+}

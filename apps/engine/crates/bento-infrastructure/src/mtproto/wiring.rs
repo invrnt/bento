@@ -295,6 +295,8 @@ pub fn vault_installed(settings: &Settings) -> bool {
 pub fn device_description(settings: Option<&Settings>) -> DeviceDescription {
     let system = if settings.is_some_and(|settings| settings.platform == "android") {
         "Android"
+    } else if settings.is_some_and(|settings| settings.platform == "ios") {
+        "iOS"
     } else {
         platform_system_name()
     };
@@ -309,6 +311,7 @@ pub fn device_description(settings: Option<&Settings>) -> DeviceDescription {
         "Darwin" => "macOS",
         "Windows" => "Windows",
         "Android" => "Android",
+        "iOS" => "iOS",
         "" => "Desktop",
         other => other,
     };
@@ -317,6 +320,7 @@ pub fn device_description(settings: Option<&Settings>) -> DeviceDescription {
         "Darwin" => DevicePlatform::Macos,
         "Windows" => DevicePlatform::Windows,
         "Android" => DevicePlatform::Android,
+        "iOS" => DevicePlatform::Ios,
         _ => DevicePlatform::Other,
     };
     let name = if configured.is_empty() {

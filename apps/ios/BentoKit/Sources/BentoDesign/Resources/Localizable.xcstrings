@@ -1,0 +1,11 @@
+{
+  "sourceLanguage" : "es",
+  "strings" : {
+    "Cargando" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

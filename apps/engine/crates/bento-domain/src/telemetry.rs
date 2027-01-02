@@ -411,10 +411,12 @@ impl TelemetryContext {
     }
 }
 
-/// `windows`, `macos`, `linux`, `android` or `other`.
-pub fn platform_name(os: &str, android: bool) -> &'static str {
-    if android {
-        return "android";
+/// `windows`, `macos`, `linux`, `android`, `ios` or `other`. `phone` is the embedded phone platform, if any.
+pub fn platform_name(os: &str, phone: Option<&str>) -> &'static str {
+    match phone {
+        Some("android") => return "android",
+        Some("ios") => return "ios",
+        _ => {}
     }
     match os {
         "windows" => "windows",
@@ -802,7 +804,9 @@ mod tests {
         assert_eq!(os_major("10.0.22631"), "10");
         assert_eq!(os_major(""), "unknown");
         assert_eq!(arch_name("aarch64"), "arm64");
-        assert_eq!(platform_name("linux", true), "android");
+        assert_eq!(platform_name("linux", Some("android")), "android");
+        assert_eq!(platform_name("macos", Some("ios")), "ios");
+        assert_eq!(platform_name("macos", None), "macos");
     }
 
     #[test]

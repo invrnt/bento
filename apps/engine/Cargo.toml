@@ -107,3 +107,10 @@ inherits = "release"
 opt-level = 2
 lto = false
 codegen-units = 16
+
+# Fast optimized profile for the iOS simulator and CI (scripts/build-ios-engine.sh), like android-dev.
+[profile.ios-dev]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16

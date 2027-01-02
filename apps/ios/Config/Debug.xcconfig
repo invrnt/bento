@@ -1,0 +1,3 @@
+#include "Base.xcconfig"
+// Debug builds run the fake Telegram backend unless Local.xcconfig sets BENTO_STORAGE_BACKEND = telegram.
+BENTO_ENVIRONMENT = debug
