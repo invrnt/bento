@@ -186,10 +186,10 @@ public final class IOSMediaTools: BentoFFI.MediaTools, @unchecked Sendable {
     /// The metadata JSON object of an image's ImageIO properties (pure; tested with written EXIF).
     static func imageMetadata(properties: [CFString: Any]) -> [String: Any] {
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
-        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue
+        let orientation = ((properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue)
             .flatMap { (1...8).contains($0) ? $0 : nil }
-        let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue.flatMap { $0 > 0 ? $0 : nil }
-        let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue.flatMap { $0 > 0 ? $0 : nil }
+        let width = ((properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue).flatMap { $0 > 0 ? $0 : nil }
+        let height = ((properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue).flatMap { $0 > 0 ? $0 : nil }
         let display = width.flatMap { w in
             height.map { MediaMath.displaySize(width: w, height: $0, orientation: orientation) }
         }
