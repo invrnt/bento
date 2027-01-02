@@ -15,6 +15,8 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-02
+
 ### Added
 
 - **Desktop, Android, Site**: share a video or a whole album with a public link, not only single photos. Videos go in
@@ -595,7 +597,8 @@ Tagged but never published: its changes shipped in 0.4.9.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.10.1...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/invrnt/bento/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/invrnt/bento/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/invrnt/bento/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/invrnt/bento/compare/v0.8.1...v0.9.0
