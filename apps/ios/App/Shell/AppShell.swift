@@ -70,6 +70,8 @@ struct AppShell: View {
         }
         .animation(BentoMotion.settle.animation(reduceMotion: reduceMotion), value: tab == .files && !tabBarHidden)
         .background(BentoColor.tray.ignoresSafeArea())
+        .environment(model.photoServices)
+        .environment(\.bentoImageLoader, model.photoServices?.images)
         .sheet(isPresented: $showsAccount) {
             AccountSheet(model: model, onOpen: { route in
                 showsAccount = false
@@ -123,11 +125,14 @@ struct AppShell: View {
                 scrollToTop: scrollToTop[item, default: 0],
                 tabBarHeight: tabBarHeight,
                 searchZoom: searchZoom,
+                scrolls: item != .photos,
                 onSearch: { showsSearch = true },
                 onAccount: { showsAccount = true }
             ) {
                 switch item {
-                case .photos: PhotosScreen()
+                case .photos:
+                    PhotosScreen(scrollToTop: scrollToTop[.photos, default: 0], tabBarHeight: tabBarHeight,
+                                 onNavigate: { photosPath.append($0) })
                 case .files: FilesScreen()
                 case .collections: CollectionsScreen()
                 }
@@ -156,6 +161,8 @@ struct TabRoot<Content: View>: View {
     let scrollToTop: Int
     let tabBarHeight: CGFloat
     let searchZoom: Namespace.ID
+    /// False for a page that scrolls by itself (Fotos): it gets the top bar and the bottom padding only.
+    let scrolls: Bool
     let onSearch: () -> Void
     let onAccount: () -> Void
     let content: () -> Content
@@ -167,6 +174,7 @@ struct TabRoot<Content: View>: View {
         scrollToTop: Int,
         tabBarHeight: CGFloat,
         searchZoom: Namespace.ID,
+        scrolls: Bool = true,
         onSearch: @escaping () -> Void,
         onAccount: @escaping () -> Void,
         @ViewBuilder content: @escaping () -> Content
@@ -176,26 +184,33 @@ struct TabRoot<Content: View>: View {
         self.scrollToTop = scrollToTop
         self.tabBarHeight = tabBarHeight
         self.searchZoom = searchZoom
+        self.scrolls = scrolls
         self.onSearch = onSearch
         self.onAccount = onAccount
         self.content = content
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id(ScrollAnchor.top)
-                    content()
+        Group {
+            if scrolls {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Color.clear.frame(height: 0).id(ScrollAnchor.top)
+                            content()
+                        }
+                        .bentoGutters()
+                        .padding(.bottom, BentoSpacing.s6)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: scrollToTop) {
+                        withAnimation(BentoMotion.layer.animation(reduceMotion: reduceMotion)) {
+                            proxy.scrollTo(ScrollAnchor.top, anchor: .top)
+                        }
+                    }
                 }
-                .bentoGutters()
-                .padding(.bottom, BentoSpacing.s6)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: scrollToTop) {
-                withAnimation(BentoMotion.layer.animation(reduceMotion: reduceMotion)) {
-                    proxy.scrollTo(ScrollAnchor.top, anchor: .top)
-                }
+            } else {
+                content()
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
