@@ -11,6 +11,7 @@ on:
       - apps/ios/**
       - apps/web/src/styles/tokens.css
       - apps/android/scripts/generate_tokens.mjs
+      - apps/engine/contracts/openapi.json
       - apps/engine/Cargo.lock
       - apps/engine/Cargo.toml
       - apps/engine/crates/bento-ffi/**
@@ -65,6 +66,8 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' }}
       - name: Laca tokens are up to date
         run: node apps/ios/scripts/generate_tokens.mjs --check
+      - name: API client is up to date with the engine contract
+        run: node apps/ios/scripts/generate_api.mjs --check
       - name: Engine XCFramework and Swift bindings
         run: scripts/build-ios-engine.sh --platforms device,simulator --profile ios-dev
       - name: Pick a simulator

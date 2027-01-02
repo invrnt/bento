@@ -33,6 +33,10 @@ targets:
         product: BentoEngine
       - package: BentoKit
         product: BentoDesign
+      - package: BentoKit
+        product: BentoAPI
+      - package: BentoKit
+        product: BentoData
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.bento.app

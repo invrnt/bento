@@ -10,6 +10,8 @@ let package = Package(
     products: [
         .library(name: "BentoEngine", targets: ["BentoEngine"]),
         .library(name: "BentoDesign", targets: ["BentoDesign"]),
+        .library(name: "BentoAPI", targets: ["BentoAPI"]),
+        .library(name: "BentoData", targets: ["BentoData"]),
     ],
     targets: [
         // The Rust engine: one static libbento_ffi.a per platform plus the uniffi C header (module BentoFFIC).
@@ -31,5 +33,11 @@ let package = Package(
         // Laca, the Bento design system, in SwiftUI (docs/design-system/, tokens from apps/web/src/styles/tokens.css).
         .target(name: "BentoDesign", resources: [.process("Resources")]),
         .testTarget(name: "BentoEngineTests", dependencies: ["BentoEngine"]),
+        // The engine's HTTP API: models and endpoints generated from apps/engine/contracts/openapi.json by
+        // scripts/generate_api.mjs, plus the binary routes, the event stream and the video resource loader.
+        .target(name: "BentoAPI", dependencies: ["BentoEngine"]),
+        // What screens build on: paging, invalidation, the current space, the UI cache and the image loader.
+        .target(name: "BentoData", dependencies: ["BentoAPI"]),
+        .testTarget(name: "BentoAPITests", dependencies: ["BentoAPI", "BentoData", "BentoEngine"]),
     ]
 )

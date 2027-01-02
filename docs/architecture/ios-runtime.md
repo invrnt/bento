@@ -77,7 +77,43 @@ background `URLSession` transfers do not apply (MTProto runs inside the engine).
 `run_worker_until(deadline)` inside those windows. Automatic backup on iPhone is therefore less regular than on Android;
 the UI says so plainly.
 
-## 7. Stages
+## 7. UI data layer (`BentoAPI`, `BentoData`)
+
+The iPhone mirrors Android's `core/api` and `core/data` (android-runtime §8):
+
+- **Typed client.** `apps/ios/scripts/generate_api.mjs` reads `apps/engine/contracts/openapi.json` and writes
+  `BentoKit/Sources/BentoAPI/Generated/` (committed; `--check` runs in `ios.yml`): a `Codable, Sendable, Hashable`
+  struct per component schema with explicit snake_case `CodingKeys` and one `async throws` function per operation on
+  `BentoEndpoints`, named like Android's (FastAPI route name in camelCase), with the same mapping as
+  `OpenApiKotlinGenerator`: `anyOf [X, null]` is `X?`, a literal default is filled in on decode and left out on
+  encode, untyped schemas are `JSONValue`. Apple's swift-openapi-generator was evaluated (1.13.1, the last release
+  that builds with Xcode 16): on this document it drops every `anyOf [X, null]` property (`next_cursor`,
+  `thumbnail_etag`, `folder_id`...), so it would need a rewritten copy of the contract; the script is simpler.
+- **One transport.** Every call goes through `EngineAPIClient` (bearer token, fresh `X-Bento-Nonce`, `X-Bento-Proof`
+  checked before any byte is read): `send(method:path:headers:body:timeout:)`, `upload(fromFile:)` (multipart bodies
+  assembled in a temporary file and streamed) and `open` (streams: events, video ranges, downloads). Caller headers
+  cannot replace the token or the nonce, and a path that leaves `http://127.0.0.1:<port>` is refused. Errors are
+  `APIError` (`http(HTTPProblem)` with the `error.code` of `api/error-model.md`, `engineUnavailable`,
+  `unverifiedServer`, `stalled`, `network`, `decoding`); cancellation stays `CancellationError`. Sending to Telegram
+  gets a one-hour timeout, like Android's `SlowCallTimeouts`. `SpaceErrorTransport` reports `space_not_found` and
+  `space_not_ready` outside `/spaces`.
+- **Binary routes** (`BinaryEndpoints`): upload, edited copy, thumbnail/preview/original bytes, download to a file,
+  avatars, the Smart Search license. `AssetPaths` holds their paths.
+- **Images** (`BentoImageLoader`, `BentoAsyncImage`): decoded images in an `NSCache` (a tenth of the device memory,
+  at most 384 MB), versioned bytes (`thumbnail_etag`, or `updated_at` for previews) on disk in `Caches/Bento/images`
+  (256 MB, least recently used out) and served without waiting for the engine, ImageIO downsampling with the EXIF
+  orientation, one request per image however many views wait, cancelled when the last one leaves.
+- **Video** (`BentoMediaLoader`): `bento-media://asset/<id>[/playback|/motion]` URLs served to AVPlayer through an
+  `AVAssetResourceLoaderDelegate`, each loading request a verified Range request. Same choice of original or
+  playback copy as Android.
+- **Events and invalidation**: `EventsClient` follows `GET /api/events` with the same reconnection, backoff and polling
+  fallback as Android; `Invalidations` maps topics and coalesces timeline refreshes (2 s); `LiveTopics` gives SwiftUI a
+  version per topic (`.task(id: live.version(.drive))`).
+- **Paging, spaces, UI cache**: `CursorPager` (keyset cursors, append-only, stable ids, refresh keeps the items on screen),
+  `CurrentSpace`/`SpaceRef` (`wire(_:)` as on Android) and `UiCache` (first screen per destination, bound to vault,
+  space and contract hash).
+
+## 8. Stages
 
 1. Engine `ios` platform, XCFramework, engine host (`BentoEngine`, `EngineAPIClient`, Keychain key, conditions and
    notifier bridges), boot screen, CI (`.github/workflows/ios.yml`: BentoKit tests boot the engine in the simulator,
