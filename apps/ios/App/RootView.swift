@@ -50,6 +50,9 @@ struct RootView: View {
         }
         .bentoAppLock()
         .preferredColorScheme(theme.colorScheme)
+        // Pairing and invitation links, also the one that launched the app (Features/Links).
+        .environment(model.links)
+        .onOpenURL { model.links.open($0) }
         .onChange(of: isReady, initial: true) { _, ready in
             guard ready, !showsShell else { return }
             Task {

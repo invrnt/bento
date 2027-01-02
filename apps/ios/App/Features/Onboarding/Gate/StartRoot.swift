@@ -76,6 +76,16 @@ final class StartRouter {
         }
     }
 
+    /// A pairing link: the join flow with its code filled in, in place of an untouched setup screen or over the
+    /// library. It never joins by itself.
+    func openJoin(link: String?) {
+        if case let .setup(coordinator) = root {
+            coordinator.show(.join(link: link))
+        } else {
+            present(.join(link: link))
+        }
+    }
+
     /// "Activar respaldo" and other setup flows opened from inside the app.
     func present(_ route: SetupRoute) {
         let coordinator = SetupCoordinator(services: services, gate: gate, route: route)
@@ -130,6 +140,7 @@ struct StartRoot<Shell: View>: View {
             }
         }
         .environment(router)
+        .appLinkJoins(router)
         .fullScreenCover(item: $router.cover) { cover in
             SetupRoot(coordinator: cover.coordinator)
                 .environment(router)

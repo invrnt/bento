@@ -225,7 +225,27 @@ The iPhone mirrors Android's `core/api` and `core/data` (android-runtime §8):
   `CurrentSpace`/`SpaceRef` (`wire(_:)` as on Android) and `UiCache` (first screen per destination, bound to vault,
   space and contract hash).
 
-## 9. Stages
+## 9. Share extension and links
+
+- **Guardar en Bento** (`apps/ios/ShareExtension`, target `BentoShare`, `dev.bento.app.share`). Share extensions get
+  about 120 MB and no engine data, so the extension never starts the engine: it copies what was shared (photos,
+  videos, any file; text or a link shared alone becomes a `.txt` note, as on Android) into the App Group container
+  (`group.dev.bento.app`, `Inbox/<id>.partial/`), and "Guardar en Bento" writes `manifest.json` and renames the batch to
+  `Inbox/<id>/`. The manifest holds the destination: no folder (the engine places photos and videos in Fotos by date,
+  other files at the root of Archivos) or one of the recent folders of the space shares go to, which the app publishes
+  in `share-context.json` with the app lock flag (with the lock on, the extension asks for Face ID or the passcode
+  before it reads or shows anything). It links BentoDesign only. The app imports finished batches when the library
+  appears and on every return to the foreground: each file is registered with `IOSContentImports` and sent with
+  `POST /api/android/imports` (`ShareInboxImporter`), then the batch is deleted (the open descriptor keeps the bytes
+  until the engine copied them). Only the inbox uses the group container; the engine's data stays in Application
+  Support. Albums and other spaces cannot be chosen in the extension (they need the engine).
+- **Links** (`App/Features/Links`): `bento://join?v=1&c=…`, `bento://invite?v=1&d=…` and the site's universal links
+  (`https://<site>/join#…`, `/invite#…`, `/en/invite#…`, associated domain `applinks:bentocloud.app`) are parsed like
+  Android's `DeepLinks` in `.onOpenURL` of `RootView`. A pairing link opens the join flow with the code filled in
+  (over the library, or in place of the welcome); an invitation opens the join sheet of shared spaces once the library
+  is on screen. The site must serve `/.well-known/apple-app-site-association` for the universal links.
+
+## 10. Stages
 
 1. Engine `ios` platform, XCFramework, engine host (`BentoEngine`, `EngineAPIClient`, Keychain key, conditions and
    notifier bridges), boot screen, CI (`.github/workflows/ios.yml`: BentoKit tests boot the engine in the simulator,

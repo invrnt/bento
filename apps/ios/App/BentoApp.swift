@@ -173,6 +173,13 @@ final class AppModel {
         return services
     }
 
+    // MARK: - Links and shared files
+
+    /// `bento://` and universal links waiting for their screen (`Features/Links`).
+    let links = AppLinks()
+    /// Imports what the share extension left in the App Group inbox (`Features/ShareInbox`).
+    let shareInbox = ShareInboxImporter()
+
     // MARK: - Collections
 
     @ObservationIgnored private var collectionsStorage: CollectionsServices?

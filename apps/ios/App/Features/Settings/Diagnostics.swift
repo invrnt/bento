@@ -206,9 +206,20 @@ enum PhoneReset {
         typed.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(expected) == .orderedSame
     }
 
+    /// This phone's preferences outside the standard domain (Archivos, Buscar, the current space).
+    static let defaultsSuites = ["dev.bento.files", "dev.bento.search", "dev.bento.spaces"]
+
+    /// Stops the engine (API and worker), then deletes everything of this phone's Bento: Application Support/Bento
+    /// (the engine data, logs and the host state), the caches, the share inbox, the Keychain key, the preferences and
+    /// the notifications. The cloud on Telegram is not touched.
     @MainActor
     static func wipe(engine: BentoEngine?) async {
         await engine?.stop()
+        (engine?.bridges.contentImports as? IOSContentImports)?.clear()
+        ShareInbox.removeAll()
+        for suite in defaultsSuites {
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        }
         let manager = FileManager.default
         if let configuration = engine?.configuration ?? (try? EngineConfiguration.app()) {
             let directories = [configuration.noBackupDirectory, configuration.dataDirectory, configuration.cacheDirectory]
