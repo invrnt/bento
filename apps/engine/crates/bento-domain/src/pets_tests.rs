@@ -109,10 +109,8 @@ fn a_pet_between_two_named_look_alikes_is_left_to_ask() {
         label("toby", 0, "person_toby", Verdict::Is),
     ];
     let groups = group(&pets, &people, &labels);
-    assert_eq!(photos_of(&groups, "person_luna"), ["luna", "clear"]);
-    let asked = assignment(&groups)[&face_key("new", PET_INDEX_BASE)].clone();
     // 0.02 against 0.118: Luna wins by more than the margin.
-    assert_eq!(asked, "person_luna");
+    assert_eq!(photos_of(&groups, "person_luna"), ["luna", "new", "clear"]);
 
     let mut between = vec![0.0; PET_DIMS];
     for (slot, (a, b)) in between.iter_mut().zip(pets[0].vector.iter().zip(&pets[1].vector)) {
