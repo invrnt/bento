@@ -83,7 +83,7 @@ describe("telemetry batch", () => {
       batch({ schema: 2 }),
       batch({ install: "not-a-hash" }),
       batch({ email: "ana@example.com" }),
-      batch({ platform: "ios" }),
+      batch({ platform: "plan9" }),
       batch({ day: "2027-01-12" }),
       batch({ day: "2026-12-31" }),
       batch({ events: [] }),

@@ -9,6 +9,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - apps/ios/**
+      - apps/web/src/styles/tokens.css
+      - apps/android/scripts/generate_tokens.mjs
       - apps/engine/Cargo.lock
       - apps/engine/Cargo.toml
       - apps/engine/crates/bento-ffi/**
@@ -61,6 +63,8 @@ jobs:
           workspaces: apps/engine -> target
           shared-key: ios
           save-if: ${{ github.event_name != 'pull_request' }}
+      - name: Laca tokens are up to date
+        run: node apps/ios/scripts/generate_tokens.mjs --check
       - name: Engine XCFramework and Swift bindings
         run: scripts/build-ios-engine.sh --platforms device,simulator --profile ios-dev
       - name: Pick a simulator

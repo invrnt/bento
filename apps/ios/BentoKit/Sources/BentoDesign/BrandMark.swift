@@ -93,10 +93,10 @@ public struct BentoLoader: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 
-    /// Per-cell opacity: a 1.2 s cycle (`--duration-bento`), each cell 180 ms after the previous one, eased in and out.
+    /// Per-cell opacity: one `--duration-bento` cycle, each cell 180 ms after the previous one, eased in and out.
     private func alpha(_ index: Int, _ time: TimeInterval) -> Double {
         if reduceMotion { return 0.6 }
-        let cycle = 1.2
+        let cycle = BentoDuration.bento
         let phase = (time - Double(index) * 0.18).truncatingRemainder(dividingBy: cycle) / cycle
         let wrapped = phase < 0 ? phase + 1 : phase
         let peak = 0.35
