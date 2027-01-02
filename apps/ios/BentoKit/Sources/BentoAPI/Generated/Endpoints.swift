@@ -639,6 +639,21 @@ extension BentoEndpoints {
         try await self.call("PUT", "/api/people/status", body: body, as: PeopleStatusResponse.self)
     }
 
+    /// `GET /api/people/suggestions` — People Suggestions
+    public func peopleSuggestions() async throws -> PeopleSuggestionsResponse {
+        try await self.call("GET", "/api/people/suggestions", as: PeopleSuggestionsResponse.self)
+    }
+
+    /// `POST /api/people/suggestions/answer` — Answer People Suggestion
+    public func answerPeopleSuggestion(body: PeopleSuggestionAnswerRequest) async throws {
+        try await self.send("POST", "/api/people/suggestions/answer", body: body)
+    }
+
+    /// `POST /api/people/suggestions/undo` — Undo People Suggestion
+    public func undoPeopleSuggestion(body: PeopleSuggestionUndoRequest) async throws {
+        try await self.send("POST", "/api/people/suggestions/undo", body: body)
+    }
+
     /// `GET /api/people/{id}` — Person Detail
     public func personDetail(id: String) async throws -> PersonResponse {
         try await self.call("GET", "/api/people/\(Self.segment(id))", as: PersonResponse.self)
@@ -1397,5 +1412,5 @@ public let handWrittenOperations: Set<String> = ["assetContent", "assetMotionVid
 
 public enum BentoAPIInfo {
     /// The first 16 hex digits of the contract's SHA-256: changes with every contract change.
-    public static let contractHash = "20a7455648ceb7a9"
+    public static let contractHash = "55fd8d5a9e78d748"
 }

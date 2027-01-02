@@ -3156,6 +3156,21 @@
             "title": "Faces",
             "type": "integer"
           },
+          "pets": {
+            "description": "Cats and dogs found.",
+            "title": "Pets",
+            "type": "integer"
+          },
+          "pets_analyzed": {
+            "description": "Photos where pets were looked for.",
+            "title": "Pets Analyzed",
+            "type": "integer"
+          },
+          "pets_available": {
+            "description": "The pets addon is installed on this device.",
+            "title": "Pets Available",
+            "type": "boolean"
+          },
           "photos": {
             "title": "Photos",
             "type": "integer"
@@ -3166,9 +3181,148 @@
           "analyzer_available",
           "photos",
           "analyzed",
-          "faces"
+          "faces",
+          "pets_available",
+          "pets_analyzed",
+          "pets"
         ],
         "title": "PeopleStatusResponse",
+        "type": "object"
+      },
+      "PeopleSuggestionAnswerRequest": {
+        "properties": {
+          "different": {
+            "description": "People the faces are not.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Different",
+            "type": "array"
+          },
+          "faces": {
+            "description": "`asset_id:idx` keys.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Faces",
+            "type": "array"
+          },
+          "same": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person the faces are.",
+            "title": "Same"
+          }
+        },
+        "required": [
+          "faces"
+        ],
+        "title": "PeopleSuggestionAnswerRequest",
+        "type": "object"
+      },
+      "PeopleSuggestionResponse": {
+        "properties": {
+          "candidates": {
+            "description": "One or two, the closest first.",
+            "items": {
+              "$ref": "#/components/schemas/PersonResponse"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "faces": {
+            "description": "`asset_id:idx` keys to answer with.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Faces",
+            "type": "array"
+          },
+          "id": {
+            "description": "The `grp_…` id of the group that is asked about.",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`person`, `cat` or `dog`.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "photo_count": {
+            "title": "Photo Count",
+            "type": "integer"
+          },
+          "samples": {
+            "description": "Up to four crops to show.",
+            "items": {
+              "$ref": "#/components/schemas/FaceBoxResponse"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "photo_count",
+          "samples",
+          "faces",
+          "candidates"
+        ],
+        "title": "PeopleSuggestionResponse",
+        "type": "object"
+      },
+      "PeopleSuggestionUndoRequest": {
+        "properties": {
+          "faces": {
+            "description": "`asset_id:idx` keys.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Faces",
+            "type": "array"
+          },
+          "people": {
+            "description": "The people named in the answer.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "faces",
+          "people"
+        ],
+        "title": "PeopleSuggestionUndoRequest",
+        "type": "object"
+      },
+      "PeopleSuggestionsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleSuggestionResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PeopleSuggestionsResponse",
         "type": "object"
       },
       "PersonFacesRequest": {
@@ -3284,6 +3438,11 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "description": "`person`, `cat` or `dog`.",
+            "title": "Kind",
+            "type": "string"
+          },
           "name": {
             "anyOf": [
               {
@@ -3306,6 +3465,7 @@
         },
         "required": [
           "id",
+          "kind",
           "name",
           "named",
           "hidden",
@@ -3610,6 +3770,11 @@
             "title": "Idx",
             "type": "integer"
           },
+          "kind": {
+            "description": "`person`, `cat` or `dog`.",
+            "title": "Kind",
+            "type": "string"
+          },
           "name": {
             "anyOf": [
               {
@@ -3642,7 +3807,8 @@
           "box",
           "small",
           "person_id",
-          "name"
+          "name",
+          "kind"
         ],
         "title": "PhotoFaceResponse",
         "type": "object"
@@ -12377,6 +12543,89 @@
           }
         },
         "summary": "Set People Enabled"
+      }
+    },
+    "/api/people/suggestions": {
+      "get": {
+        "description": "Unnamed groups that may be a named person or pet, to ask about (pets only for now).",
+        "operationId": "people_suggestions_api_people_suggestions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSuggestionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "People Suggestions"
+      }
+    },
+    "/api/people/suggestions/answer": {
+      "post": {
+        "description": "Says who the faces are (`same`), or who they are not (`different`).",
+        "operationId": "answer_people_suggestion_api_people_suggestions_answer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleSuggestionAnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer People Suggestion"
+      }
+    },
+    "/api/people/suggestions/undo": {
+      "post": {
+        "description": "Forgets an answer about those people.",
+        "operationId": "undo_people_suggestion_api_people_suggestions_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleSuggestionUndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo People Suggestion"
       }
     },
     "/api/people/{id}": {

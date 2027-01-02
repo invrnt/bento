@@ -2491,6 +2491,12 @@ public struct PeopleStatusResponse: Codable, Sendable, Hashable {
     public var analyzerAvailable: Bool
     public var enabled: Bool
     public var faces: Int
+    /// Cats and dogs found.
+    public var pets: Int
+    /// Photos where pets were looked for.
+    public var petsAnalyzed: Int
+    /// The pets addon is installed on this device.
+    public var petsAvailable: Bool
     public var photos: Int
 
     public init(
@@ -2498,12 +2504,18 @@ public struct PeopleStatusResponse: Codable, Sendable, Hashable {
         analyzerAvailable: Bool,
         enabled: Bool,
         faces: Int,
+        pets: Int,
+        petsAnalyzed: Int,
+        petsAvailable: Bool,
         photos: Int
     ) {
         self.analyzed = analyzed
         self.analyzerAvailable = analyzerAvailable
         self.enabled = enabled
         self.faces = faces
+        self.pets = pets
+        self.petsAnalyzed = petsAnalyzed
+        self.petsAvailable = petsAvailable
         self.photos = photos
     }
 
@@ -2512,7 +2524,108 @@ public struct PeopleStatusResponse: Codable, Sendable, Hashable {
         case analyzerAvailable = "analyzer_available"
         case enabled = "enabled"
         case faces = "faces"
+        case pets = "pets"
+        case petsAnalyzed = "pets_analyzed"
+        case petsAvailable = "pets_available"
         case photos = "photos"
+    }
+}
+
+public struct PeopleSuggestionAnswerRequest: Codable, Sendable, Hashable {
+    /// People the faces are not.
+    public var different: [String]?
+    /// `asset_id:idx` keys.
+    public var faces: [String]
+    /// The person the faces are.
+    public var same: String?
+
+    public init(
+        different: [String]? = nil,
+        faces: [String],
+        same: String? = nil
+    ) {
+        self.different = different
+        self.faces = faces
+        self.same = same
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case different = "different"
+        case faces = "faces"
+        case same = "same"
+    }
+}
+
+public struct PeopleSuggestionResponse: Codable, Sendable, Hashable, Identifiable {
+    /// One or two, the closest first.
+    public var candidates: [PersonResponse]
+    /// `asset_id:idx` keys to answer with.
+    public var faces: [String]
+    /// The `grp_…` id of the group that is asked about.
+    public var id: String
+    /// `person`, `cat` or `dog`.
+    public var kind: String
+    public var photoCount: Int
+    /// Up to four crops to show.
+    public var samples: [FaceBoxResponse]
+
+    public init(
+        candidates: [PersonResponse],
+        faces: [String],
+        id: String,
+        kind: String,
+        photoCount: Int,
+        samples: [FaceBoxResponse]
+    ) {
+        self.candidates = candidates
+        self.faces = faces
+        self.id = id
+        self.kind = kind
+        self.photoCount = photoCount
+        self.samples = samples
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case candidates = "candidates"
+        case faces = "faces"
+        case id = "id"
+        case kind = "kind"
+        case photoCount = "photo_count"
+        case samples = "samples"
+    }
+}
+
+public struct PeopleSuggestionUndoRequest: Codable, Sendable, Hashable {
+    /// `asset_id:idx` keys.
+    public var faces: [String]
+    /// The people named in the answer.
+    public var people: [String]
+
+    public init(
+        faces: [String],
+        people: [String]
+    ) {
+        self.faces = faces
+        self.people = people
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case faces = "faces"
+        case people = "people"
+    }
+}
+
+public struct PeopleSuggestionsResponse: Codable, Sendable, Hashable {
+    public var items: [PeopleSuggestionResponse]
+
+    public init(
+        items: [PeopleSuggestionResponse]
+    ) {
+        self.items = items
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case items = "items"
     }
 }
 
@@ -2587,6 +2700,8 @@ public struct PersonResponse: Codable, Sendable, Hashable, Identifiable {
     public var hidden: Bool
     /// A person id, or the `grp_…` id of a group nobody named yet.
     public var id: String
+    /// `person`, `cat` or `dog`.
+    public var kind: String
     public var name: String?
     public var named: Bool
     public var photoCount: Int
@@ -2596,6 +2711,7 @@ public struct PersonResponse: Codable, Sendable, Hashable, Identifiable {
         faceCount: Int,
         hidden: Bool,
         id: String,
+        kind: String,
         name: String? = nil,
         named: Bool,
         photoCount: Int
@@ -2604,6 +2720,7 @@ public struct PersonResponse: Codable, Sendable, Hashable, Identifiable {
         self.faceCount = faceCount
         self.hidden = hidden
         self.id = id
+        self.kind = kind
         self.name = name
         self.named = named
         self.photoCount = photoCount
@@ -2614,6 +2731,7 @@ public struct PersonResponse: Codable, Sendable, Hashable, Identifiable {
         case faceCount = "face_count"
         case hidden = "hidden"
         case id = "id"
+        case kind = "kind"
         case name = "name"
         case named = "named"
         case photoCount = "photo_count"
@@ -2811,6 +2929,8 @@ public struct PhotoFaceResponse: Codable, Sendable, Hashable {
     /// [x, y, w, h], fractions of the photo's preview.
     public var box: [Double]
     public var idx: Int
+    /// `person`, `cat` or `dog`.
+    public var kind: String
     public var name: String?
     public var personId: String?
     public var small: Bool
@@ -2818,12 +2938,14 @@ public struct PhotoFaceResponse: Codable, Sendable, Hashable {
     public init(
         box: [Double],
         idx: Int,
+        kind: String,
         name: String? = nil,
         personId: String? = nil,
         small: Bool
     ) {
         self.box = box
         self.idx = idx
+        self.kind = kind
         self.name = name
         self.personId = personId
         self.small = small
@@ -2832,6 +2954,7 @@ public struct PhotoFaceResponse: Codable, Sendable, Hashable {
     public enum CodingKeys: String, CodingKey {
         case box = "box"
         case idx = "idx"
+        case kind = "kind"
         case name = "name"
         case personId = "person_id"
         case small = "small"
