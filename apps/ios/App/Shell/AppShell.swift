@@ -15,6 +15,10 @@ enum AppRoute: Hashable {
     case settings
     case devices
     case collection(CollectionKind)
+    case settingsPage(SettingsPage)
+    case activity
+    case deviceReview(String)
+    case collections(CollectionsDestination)
 }
 
 /// App shell: one navigation stack per tab (each keeps its path and scroll position), the lacquer tab bar, the
@@ -70,6 +74,8 @@ struct AppShell: View {
         }
         .animation(BentoMotion.settle.animation(reduceMotion: reduceMotion), value: tab == .files && !tabBarHidden)
         .background(BentoColor.tray.ignoresSafeArea())
+        .environment(model.photoServices)
+        .environment(\.bentoImageLoader, model.photoServices?.images)
         .sheet(isPresented: $showsAccount) {
             AccountSheet(model: model, onOpen: { route in
                 showsAccount = false
@@ -77,14 +83,34 @@ struct AppShell: View {
             })
         }
         .sheet(isPresented: $showsNewItem) {
-            NewItemSheet { showsNewItem = false }
+            if let files = model.files {
+                FilesNewSheet(services: files) { showsNewItem = false }
+            } else {
+                NewItemSheet { showsNewItem = false }
+            }
         }
         .fullScreenCover(isPresented: $showsSearch) {
-            SearchScreen()
+            SearchScreen(services: model.files, onOpenFolder: { folderID, itemID in
+                showsSearch = false
+                filesPath = []
+                tab = .files
+                model.files?.browser.reveal(itemID: itemID, in: folderID)
+            }, onOpenAlbum: { _ in
+                showsSearch = false
+                tab = .collections
+            })
                 .searchZoomDestination(id: tab.rawValue, in: searchZoom)
         }
         // After the sheets, so their content finds the snackbar center in the environment too.
         .bentoSnackbarHost(snackbar, bottomPadding: tabBarHidden ? 0 : tabBarHeight)
+        // A tapped notification opens its screen on the current tab.
+        .onChange(of: model.notifications.pending, initial: true) { _, target in
+            guard let target else { return }
+            model.notifications.pending = nil
+            showsAccount = false
+            path(for: tab).wrappedValue.append(target.route)
+        }
+        .environment(\.collections, model.collections)
     }
 
     private var tabItems: [BentoTabItem<AppTab>] {
@@ -123,28 +149,67 @@ struct AppShell: View {
                 scrollToTop: scrollToTop[item, default: 0],
                 tabBarHeight: tabBarHeight,
                 searchZoom: searchZoom,
+                scrolls: item != .photos,
                 onSearch: { showsSearch = true },
                 onAccount: { showsAccount = true }
             ) {
                 switch item {
-                case .photos: PhotosScreen()
-                case .files: FilesScreen()
+                case .photos:
+                    PhotosScreen(scrollToTop: scrollToTop[.photos, default: 0], tabBarHeight: tabBarHeight,
+                                 onNavigate: { photosPath.append($0) })
+                case .files: FilesRootScreen(services: model.files, onSearch: { showsSearch = true })
                 case .collections: CollectionsScreen()
                 }
             }
             .navigationDestination(for: AppRoute.self) { route in
-                destination(route)
+                destination(route, in: item)
             }
         }
     }
 
     @ViewBuilder
-    private func destination(_ route: AppRoute) -> some View {
+    private func destination(_ route: AppRoute, in item: AppTab) -> some View {
         switch route {
-        case .settings: SettingsScreen(model: model)
-        case .devices: DevicesScreen()
+        case .settings: SettingsScreen(model: model, navigation: settingsNavigation(item))
+        case .devices: DevicesScreen(model: model, navigation: devicesNavigation)
+        case .collection(.trash): TrashScreen(services: model.files)
+        case .collection(.documents): DocumentsScreen(services: model.files)
         case let .collection(kind): CollectionDetailScreen(kind: kind)
+        case let .settingsPage(page):
+            SettingsPageScreen(page: page, model: model, navigation: settingsNavigation(item))
+        case .activity: ActivityScreen(model: model, navigation: activityNavigation(item))
+        case let .deviceReview(id): DeviceReviewScreen(deviceID: id, model: model)
+        case let .collections(destination): CollectionsDestinationView(destination: destination)
         }
+    }
+
+    // MARK: - Settings
+
+    private func settingsNavigation(_ item: AppTab) -> SettingsNavigation {
+        SettingsNavigation(
+            open: { path(for: item).wrappedValue.append($0) },
+            onReconnect: { snackbar.showComingSoon() },
+            onAddDevice: { snackbar.showComingSoon() },
+            onImportTelegram: { snackbar.showComingSoon() }
+        )
+    }
+
+    private var devicesNavigation: DevicesNavigation {
+        DevicesNavigation(
+            onAddDevice: { snackbar.showComingSoon() },
+            onConnectTelegram: { snackbar.showComingSoon() },
+            onReviewRequest: { _ in snackbar.showComingSoon() }
+        )
+    }
+
+    private func activityNavigation(_ item: AppTab) -> ActivityNavigation {
+        let open: (AppRoute) -> Void = { path(for: item).wrappedValue.append($0) }
+        return ActivityNavigation(
+            onDevices: { open(.devices) },
+            onReviewDevice: { open(.deviceReview($0)) },
+            onAccountSettings: { open(.settingsPage(.account)) },
+            onBackupSettings: { open(.settingsPage(.backup)) }
+        )
     }
 }
 
@@ -156,6 +221,8 @@ struct TabRoot<Content: View>: View {
     let scrollToTop: Int
     let tabBarHeight: CGFloat
     let searchZoom: Namespace.ID
+    /// False for a page that scrolls by itself (Fotos): it gets the top bar and the bottom padding only.
+    let scrolls: Bool
     let onSearch: () -> Void
     let onAccount: () -> Void
     let content: () -> Content
@@ -167,6 +234,7 @@ struct TabRoot<Content: View>: View {
         scrollToTop: Int,
         tabBarHeight: CGFloat,
         searchZoom: Namespace.ID,
+        scrolls: Bool = true,
         onSearch: @escaping () -> Void,
         onAccount: @escaping () -> Void,
         @ViewBuilder content: @escaping () -> Content
@@ -176,34 +244,43 @@ struct TabRoot<Content: View>: View {
         self.scrollToTop = scrollToTop
         self.tabBarHeight = tabBarHeight
         self.searchZoom = searchZoom
+        self.scrolls = scrolls
         self.onSearch = onSearch
         self.onAccount = onAccount
         self.content = content
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id(ScrollAnchor.top)
-                    content()
+        Group {
+            if scrolls {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Color.clear.frame(height: 0).id(ScrollAnchor.top)
+                            content()
+                        }
+                        .bentoGutters()
+                        .padding(.bottom, BentoSpacing.s6)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: scrollToTop) {
+                        withAnimation(BentoMotion.layer.animation(reduceMotion: reduceMotion)) {
+                            proxy.scrollTo(ScrollAnchor.top, anchor: .top)
+                        }
+                    }
                 }
-                .bentoGutters()
-                .padding(.bottom, BentoSpacing.s6)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: scrollToTop) {
-                withAnimation(BentoMotion.layer.animation(reduceMotion: reduceMotion)) {
-                    proxy.scrollTo(ScrollAnchor.top, anchor: .top)
-                }
+            } else {
+                content()
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { SpaceSwitcherBar() }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: BentoSpacing.s2) {
                 BentoSearchPill("Buscar en Bento", action: onSearch)
                     .searchZoomSource(id: tab.rawValue, in: searchZoom)
                     .accessibilityIdentifier("search-pill")
-                BentoAvatar(name: "Bento", status: avatarStatus, action: onAccount)
+                BentoAvatar(name: model.activity.overview.accountName ?? "Bento", status: avatarStatus,
+                            progress: model.activity.overview.progress, action: onAccount)
                     .accessibilityIdentifier("account-avatar")
             }
             .padding(.leading, BentoSpacing.s4)
@@ -218,7 +295,7 @@ struct TabRoot<Content: View>: View {
 
     private var avatarStatus: BentoAvatarStatus {
         switch model.engine?.state {
-        case .ready: .idle
+        case .ready: model.activity.overview.avatar
         case .starting: .syncing
         case .degraded: .attention
         case .stopped, nil: .offline

@@ -65,7 +65,14 @@ targets:
         NSPhotoLibraryUsageDescription: >-
           Bento respalda tus fotos y videos, cifrados de extremo a extremo, en tu nube de Telegram.
         NSPhotoLibraryAddUsageDescription: Bento guarda en Fotos las fotos y videos que descargas de tu nube.
-        NSCameraUsageDescription: Bento usa la cámara para escanear el código QR al vincular un dispositivo.
+        NSCameraUsageDescription: >-
+          Bento usa la cámara para escanear el código QR al vincular un dispositivo y para escanear documentos.
+        NSFaceIDUsageDescription: Bento usa Face ID para bloquear la app y para aprobar un dispositivo nuevo.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        LSApplicationQueriesSchemes: [tg]
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.bento.app
+            CFBundleURLSchemes: [bento]
         BentoEnvironment: $(BENTO_ENVIRONMENT)
         BentoStorageBackend: $(BENTO_STORAGE_BACKEND)
         BentoTelegramApiId: $(BENTO_TELEGRAM_API_ID)

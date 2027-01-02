@@ -84,6 +84,22 @@ public final class IOSPhotoLibrary: BentoFFI.MediaStoreSource, @unchecked Sendab
         handler("access_changed", "{}")
     }
 
+    /// Liberar espacio: deletes from the library the photos of these engine media ids (the system asks the person to
+    /// confirm, once for all). Returns the ids that are no longer in the library afterwards, whether or not the
+    /// person confirmed (a cancel returns none), so only those are reported to the engine.
+    public func deleteFromLibrary(mediaIDs: [String]) async -> [String] {
+        let ids = mediaIDs.compactMap { Int64($0) }
+        guard Self.hasAccess(Self.status), !ids.isEmpty,
+              let known = try? lock.withLock({ try openIndex().localIDs(for: ids) }), !known.isEmpty else { return [] }
+        let localIDs = Array(Set(known.values))
+        try? await PHPhotoLibrary.shared().performChanges {
+            let assets = PHAsset.fetchAssets(withLocalIdentifiers: localIDs, options: nil)
+            PHAssetChangeRequest.deleteAssets(assets)
+        }
+        let present = Self.fetch(localIDs: localIDs)
+        return ids.filter { id in known[id].map { present[$0] == nil } ?? false }.map(String.init)
+    }
+
     private func emit(_ kind: String, _ payload: String) {
         lock.withLock { handler }?(kind, payload)
     }
@@ -151,6 +167,14 @@ public final class IOSPhotoLibrary: BentoFFI.MediaStoreSource, @unchecked Sendab
             let present = Self.fetch(localIDs: Array(Set(known.values)))
             return try BridgeJSON.encode(ids.filter { id in known[id].map { present[$0] != nil } ?? false })
         }
+    }
+
+    /// The Photos local identifiers of engine media ids (`Liberar espacio` deletes those assets through PhotoKit);
+    /// ids the index does not know are left out. Blocks: call it off the main thread.
+    public func localIdentifiers(forMediaIDs mediaIDs: [String]) throws -> [String: String] {
+        let ids = mediaIDs.compactMap { Int64($0) }
+        let known = try lock.withLock { try openIndex().localIDs(for: ids) }
+        return Dictionary(known.map { (String($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
     }
 
     public func openFd(uri: String, requireOriginal: Bool) throws -> Int32 {

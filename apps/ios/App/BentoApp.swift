@@ -1,3 +1,4 @@
+import BentoAPI
 import BentoDesign
 import BentoEngine
 import SwiftUI
@@ -26,14 +27,30 @@ final class AppModel {
     let client: EngineAPIClient?
     let conditions: IOSDeviceConditions
     let notifier: IOSNotifier
-    private(set) var health: HealthResponse?
+    private(set) var health: EngineHealth?
     private(set) var setupError: String?
+
+    // MARK: - Settings
+
+    /// Global status (avatar ring, Cuenta y actividad, Actividad), refreshed from the engine's events.
+    let activity: ActivityStore
+    /// Notification permission and taps (the app's `UNUserNotificationCenterDelegate`).
+    let notifications = NotificationRouter()
+    /// Ajustes: account, vault, the phone's engine settings.
+    let settings: SettingsModel
+
+    // MARK: - Photos
+
+    /// Fotos and the viewer: typed API, image and video loaders, invalidations, the current space and the timeline
+    /// stores the grid and the viewer share. Nil when the engine could not be set up.
+    private(set) var photoServices: PhotosServices?
 
     init() {
         let conditions = IOSDeviceConditions()
         let notifier = IOSNotifier()
         self.conditions = conditions
         self.notifier = notifier
+        let store: ActivityStore
         do {
             let configuration = try EngineConfiguration.app()
             // Host state lives next to the engine data (never inside it: see PhotoIndex), exports under its cache.
@@ -58,12 +75,29 @@ final class AppModel {
                 )
             )
             self.engine = engine
-            client = EngineAPIClient(engine: engine)
+            let client = EngineAPIClient(engine: engine)
+            self.client = client
+            store = ActivityStore(client: client, engine: engine)
+            photoServices = PhotosServices(client: client, cacheDirectory: cache, photoLibrary: photos)
         } catch {
             engine = nil
             client = nil
             setupError = String(describing: type(of: error))
+            store = ActivityStore(client: nil, engine: nil)
         }
+        activity = store
+        settings = SettingsModel(api: store.api, engine: store.engine)
+        notifications.install()
+    }
+
+    // MARK: - Onboarding
+
+    /// Gate between onboarding and the library (`Features/Onboarding/Shared/AppGate.swift`).
+    let gate = AppGate()
+
+    /// What the onboarding, pairing and recovery screens call; `nil` when the engine could not be set up.
+    var onboardingServices: TrustServices? {
+        client.map { TrustServices(api: BentoEndpoints(client: $0), binary: BinaryEndpoints(client: $0)) }
     }
 
     func start() {
@@ -78,8 +112,37 @@ final class AppModel {
             engine?.send(event: kind, payloadJSON: payload)
         }
         engine.start()
+        activity.start()
+        photoServices?.start()
         Task {
             health = try? await client.get("/api/health")
         }
+    }
+
+    // MARK: - Files
+
+    /// Archivos and Buscar: API clients, image loader, uploads and live invalidation (`Features/Files`). Made on first
+    /// use; nil while the engine could not start.
+    @ObservationIgnored private var filesStorage: FilesServices?
+
+    var files: FilesServices? {
+        if let filesStorage { return filesStorage }
+        guard let client else { return nil }
+        let services = FilesServices(client: client)
+        filesStorage = services
+        return services
+    }
+
+    // MARK: - Collections
+
+    @ObservationIgnored private var collectionsStorage: CollectionsServices?
+
+    /// Colecciones, shared spaces and sharing (`App/Features/Collections`), made on first use.
+    var collections: CollectionsServices? {
+        if let collectionsStorage { return collectionsStorage }
+        guard let engine, let client else { return nil }
+        let made = CollectionsServices(engine: engine, client: client)
+        collectionsStorage = made
+        return made
     }
 }

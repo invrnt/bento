@@ -29,7 +29,7 @@ final class EngineBootTests: XCTestCase {
         XCTAssertNotNil(engine.lastStartMilliseconds)
 
         let client = EngineAPIClient(engine: engine)
-        let health: HealthResponse = try await client.get("/api/health")
+        let health: EngineHealth = try await client.get("/api/health")
         XCTAssertEqual(health.status, "ok")
         XCTAssertEqual(health.storageBackend, "fake")
 

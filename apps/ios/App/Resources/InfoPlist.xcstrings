@@ -1,0 +1,36 @@
+{
+  "sourceLanguage" : "es",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bento" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bento" } }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bento usa la cámara para escanear el código QR al vincular un dispositivo y para escanear documentos." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bento uses the camera to scan the QR code when you link a device, and to scan documents." } }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bento usa Face ID para bloquear la app y para aprobar un dispositivo nuevo." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bento uses Face ID to lock the app and to approve a new device." } }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bento guarda en Fotos las fotos y videos que descargas de tu nube." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bento saves the photos and videos you download from your cloud to Photos." } }
+      }
+    },
+    "NSPhotoLibraryUsageDescription" : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bento respalda tus fotos y videos, cifrados de extremo a extremo, en tu nube de Telegram." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bento backs up your photos and videos, end-to-end encrypted, to your Telegram cloud." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}
