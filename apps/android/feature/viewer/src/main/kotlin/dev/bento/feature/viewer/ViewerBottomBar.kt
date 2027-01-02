@@ -202,8 +202,8 @@ private fun OverflowMenu(
             item(BentoIcons.Send, stringResource(StringsR.string.common_action_send_telegram)) {
                 handlers.onSheet(MediaSheet.Telegram(listOf(asset)))
             }
-            // Links read the photo from this phone's own library, so shared spaces do not offer them.
-            if (!isVideo && asset.spaceId == SpaceRef.PERSONAL_ID) {
+            // Links read the file from this phone's own library, so shared spaces do not offer them.
+            if (asset.spaceId == SpaceRef.PERSONAL_ID) {
                 item(BentoIcons.Link, stringResource(StringsR.string.public_link_action)) {
                     handlers.onSheet(MediaSheet.PublicLink(asset))
                 }

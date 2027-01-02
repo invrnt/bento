@@ -30,9 +30,12 @@ import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
 
-/** Album detail overflow: `Cambiar nombre` and `Eliminar álbum` (the cover is picked from the selection bar). */
+/**
+ * Album detail overflow: `Compartir con enlace…` (personal albums only, when [onShare] is given), `Cambiar nombre` and
+ * `Eliminar álbum` (the cover is picked from the selection bar).
+ */
 @Composable
-fun AlbumMenu(onRename: () -> Unit, onDelete: () -> Unit) {
+fun AlbumMenu(onRename: () -> Unit, onDelete: () -> Unit, onShare: (() -> Unit)? = null) {
     val c = BentoTheme.colors
     var open by remember { mutableStateOf(false) }
     Box {
@@ -55,6 +58,9 @@ fun AlbumMenu(onRename: () -> Unit, onDelete: () -> Unit) {
                 },
                 modifier = Modifier.heightIn(min = 48.dp)
             )
+            if (onShare != null) {
+                item(BentoIcons.Link, stringResource(StringsR.string.public_link_album_action), onClick = onShare)
+            }
             item(BentoIcons.PencilLine, stringResource(StringsR.string.collections_album_rename), onClick = onRename)
             item(
                 BentoIcons.Trash2,

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.bento.api.generated.PublicLinkResponse
+import dev.bento.data.PublicLinksRepository
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonSize
 import dev.bento.designsystem.component.BentoButtonVariant
@@ -42,17 +43,24 @@ internal fun PublicLinksGroup(links: List<PublicLinkResponse>, onDelete: suspend
             )
         }
         links.forEach { link ->
-            val quality = stringResource(
-                if (link.quality == "original") {
-                    StringsR.string.public_link_quality_original
-                } else {
-                    StringsR.string.public_link_quality_standard
+            // Photos say their size; videos and albums say what they are.
+            val label = stringResource(
+                when {
+                    link.kind == PublicLinksRepository.KIND_VIDEO -> StringsR.string.public_links_kind_video
+                    link.kind == PublicLinksRepository.KIND_ALBUM -> StringsR.string.public_links_kind_album
+                    link.quality == "original" -> StringsR.string.public_link_quality_original
+                    else -> StringsR.string.public_link_quality_standard
                 }
             )
+            val icon = when (link.kind) {
+                PublicLinksRepository.KIND_VIDEO -> BentoIcons.Video
+                PublicLinksRepository.KIND_ALBUM -> BentoIcons.LayoutGrid
+                else -> BentoIcons.Images
+            }
             ListRow(
                 link.filename,
-                supporting = "$quality · ${publicLinkExpiry(link.expiresAt, withMoment = false)}",
-                leading = { BentoIcon(BentoIcons.Images, null, tint = BentoTheme.colors.inkMuted) },
+                supporting = "$label · ${publicLinkExpiry(link.expiresAt, withMoment = false)}",
+                leading = { BentoIcon(icon, null, tint = BentoTheme.colors.inkMuted) },
                 trailing = {
                     if (confirming == link.id) {
                         BentoButton(

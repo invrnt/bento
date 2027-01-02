@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** What a link shares: one photo or video, or a whole album. */
+sealed interface PublicLinkTarget {
+    val key: String
+
+    data class Item(val asset: AssetResponse) : PublicLinkTarget {
+        override val key: String get() = asset.id
+    }
+
+    data class Album(
+        val albumId: String,
+        val title: String,
+        val assetIds: List<String>,
+        val coverAssetId: String?
+    ) : PublicLinkTarget {
+        override val key: String get() = "album:$albumId"
+    }
+}
+
 /** What the sheet shows: looking for a live link, choosing, or the link itself. */
 data class PublicLinkUi(
     val loading: Boolean = true,
@@ -74,24 +93,35 @@ data class PublicLinkUi(
 class PublicLinkViewModel @Inject constructor(private val links: PublicLinksRepository) : ViewModel() {
     private val _state = MutableStateFlow(PublicLinkUi())
     val state: StateFlow<PublicLinkUi> = _state.asStateFlow()
-    private var assetId: String? = null
+    private var target: PublicLinkTarget? = null
 
-    fun load(assetId: String) {
-        if (this.assetId == assetId) return
-        this.assetId = assetId
+    fun load(target: PublicLinkTarget) {
+        if (this.target?.key == target.key) return
+        this.target = target
         _state.value = PublicLinkUi()
         viewModelScope.launch {
-            val live = runCatching { links.list(assetId).items.firstOrNull() }.getOrNull()
+            val live = runCatching {
+                when (target) {
+                    is PublicLinkTarget.Item -> links.list(assetId = target.asset.id)
+                    is PublicLinkTarget.Album -> links.list(albumId = target.albumId)
+                }.items.firstOrNull()
+            }.getOrNull()
             _state.update { it.copy(loading = false, link = live) }
         }
     }
 
     fun create(original: Boolean, days: Int, english: Boolean) {
-        val id = assetId ?: return
+        val target = target ?: return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             _state.value = try {
-                _state.value.copy(busy = false, link = links.create(id, original, days, english))
+                val made = when (target) {
+                    is PublicLinkTarget.Item -> links.create(target.asset.id, original, days, english)
+
+                    is PublicLinkTarget.Album ->
+                        links.createAlbum(target.albumId, target.title, target.assetIds, days, english)
+                }
+                _state.value.copy(busy = false, link = made)
             } catch (error: ApiException) {
                 _state.value.copy(busy = false, error = createError(error))
             }
@@ -119,6 +149,12 @@ class PublicLinkViewModel @Inject constructor(private val links: PublicLinksRepo
 
             "public_link_too_large" -> StringsR.string.public_link_error_too_large
 
+            "public_link_too_many_items" -> StringsR.string.public_link_error_too_many_items
+
+            "public_link_video_too_long" -> StringsR.string.public_link_error_video_too_long
+
+            "public_link_video_unsupported" -> StringsR.string.public_link_error_video_unsupported
+
             "public_link_photos_only", "public_link_original_unsupported" ->
                 StringsR.string.public_link_error_unsupported
 
@@ -142,9 +178,14 @@ object PublicLinkTestTags {
 
 /** "Crear enlace público…": pick size and expiry, then share or copy the link; opens on the live one if any. */
 @Composable
-fun PublicLinkSheet(asset: AssetResponse, onDeleted: () -> Unit, onDismiss: () -> Unit) {
+fun PublicLinkSheet(asset: AssetResponse, onDeleted: () -> Unit, onDismiss: () -> Unit) =
+    PublicLinkSheet(PublicLinkTarget.Item(asset), onDeleted, onDismiss)
+
+/** The same sheet for a photo, a video or a whole album. */
+@Composable
+fun PublicLinkSheet(target: PublicLinkTarget, onDeleted: () -> Unit, onDismiss: () -> Unit) {
     val vm: PublicLinkViewModel = hiltViewModel(key = "public-link-sheet")
-    LaunchedEffect(asset.id) { vm.load(asset.id) }
+    LaunchedEffect(target.key) { vm.load(target) }
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val shareTitle = stringResource(StringsR.string.public_link_share_title)
@@ -155,7 +196,7 @@ fun PublicLinkSheet(asset: AssetResponse, onDeleted: () -> Unit, onDismiss: () -
         }
     }
     PublicLinkSheetContent(
-        asset = asset,
+        target = target,
         state = state,
         onCreate = { original, days ->
             vm.create(original, days, english = Locale.getDefault().language == "en")
@@ -185,6 +226,26 @@ fun PublicLinkSheetContent(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     now: Instant = Instant.now()
+) = PublicLinkSheetContent(PublicLinkTarget.Item(asset), state, onCreate, onShare, onCopy, onDelete, onDismiss, now)
+
+/** What kind of thing the sheet shares, for its copy. */
+private enum class LinkKind { Photo, Video, Album }
+
+private fun PublicLinkTarget.kind(): LinkKind = when (this) {
+    is PublicLinkTarget.Album -> LinkKind.Album
+    is PublicLinkTarget.Item -> if (MediaFormat.isVideo(asset)) LinkKind.Video else LinkKind.Photo
+}
+
+@Composable
+fun PublicLinkSheetContent(
+    target: PublicLinkTarget,
+    state: PublicLinkUi,
+    onCreate: (original: Boolean, days: Int) -> Unit,
+    onShare: (String) -> Unit,
+    onCopy: (String) -> Boolean,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+    now: Instant = Instant.now()
 ) {
     val c = BentoTheme.colors
     // A short form whose action sits at the bottom: open at full height so "Crear enlace" is in view.
@@ -200,28 +261,50 @@ fun PublicLinkSheetContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val coverId = when (target) {
+                is PublicLinkTarget.Item -> target.asset.id
+                is PublicLinkTarget.Album -> target.coverAssetId
+            }
             Thumbnail(
-                painter = rememberCoverPainter(asset.id, COVER_PX),
+                painter = coverId?.let { rememberCoverPainter(it, COVER_PX) },
                 contentDescription = null,
                 modifier = Modifier.size(56.dp).clip(BentoShapes.md)
             )
             Column(Modifier.weight(1f)) {
                 Text(
-                    asset.filename,
+                    when (target) {
+                        is PublicLinkTarget.Item -> target.asset.filename
+                        is PublicLinkTarget.Album -> target.title
+                    },
                     color = c.ink,
                     style = BentoTheme.typography.bodyStrong,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                state.link?.let {
-                    Text(publicLinkExpiry(it.expiresAt, now), color = c.inkMuted, style = BentoTheme.typography.caption)
+                val link = state.link
+                if (link != null) {
+                    Text(
+                        publicLinkExpiry(link.expiresAt, now),
+                        color = c.inkMuted,
+                        style = BentoTheme.typography.caption
+                    )
+                } else if (target is PublicLinkTarget.Album) {
+                    Text(
+                        pluralStringResource(
+                            StringsR.plurals.public_link_count_items,
+                            target.assetIds.size,
+                            target.assetIds.size
+                        ),
+                        color = c.inkMuted,
+                        style = BentoTheme.typography.caption
+                    )
                 }
             }
         }
         when {
             state.loading -> LoadingState(Modifier.fillMaxWidth().padding(24.dp))
-            state.link != null -> ReadyBody(state, state.link, onShare, onCopy, onDelete)
-            else -> SetupBody(asset, state, onCreate)
+            state.link != null -> ReadyBody(target.kind(), state, state.link, onShare, onCopy, onDelete)
+            else -> SetupBody(target, state, onCreate)
         }
         state.error?.let {
             Callout(
@@ -234,12 +317,83 @@ fun PublicLinkSheetContent(
 }
 
 @Composable
-private fun SetupBody(asset: AssetResponse, state: PublicLinkUi, onCreate: (Boolean, Int) -> Unit) {
+private fun SetupBody(target: PublicLinkTarget, state: PublicLinkUi, onCreate: (Boolean, Int) -> Unit) {
     val c = BentoTheme.colors
-    val showable = asset.mimeType.lowercase() in PublicLinksRepository.SHOWABLE_TYPES
+    val kind = target.kind()
+    val asset = (target as? PublicLinkTarget.Item)?.asset
+    val showable = kind == LinkKind.Photo && asset?.mimeType?.lowercase() in PublicLinksRepository.SHOWABLE_TYPES
+    val tooMany = target is PublicLinkTarget.Album && target.assetIds.size > PublicLinksRepository.MAX_ALBUM_ITEMS
     var original by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableStateOf(7) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (kind != LinkKind.Photo) {
+            // Videos and albums have no size choice: photos go in standard size and videos in 720p.
+            Text(
+                stringResource(
+                    if (kind == LinkKind.Video) {
+                        StringsR.string.public_link_video_hint
+                    } else {
+                        StringsR.string.public_link_album_hint
+                    }
+                ),
+                color = c.inkMuted,
+                style = BentoTheme.typography.caption
+            )
+        } else {
+            QualityChoice(showable, original) { original = it }
+        }
+        Label(stringResource(StringsR.string.public_link_ttl_label), Modifier.padding(top = 8.dp))
+        SegmentedButtons(
+            options = listOf(
+                SegmentOption(1, stringResource(StringsR.string.public_link_ttl_1)),
+                SegmentOption(7, stringResource(StringsR.string.public_link_ttl_7))
+            ),
+            selected = days,
+            onSelect = { days = it },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Callout(
+            tone = CalloutTone.Info,
+            body = stringResource(
+                when (kind) {
+                    LinkKind.Photo -> StringsR.string.public_link_notice
+                    LinkKind.Video -> StringsR.string.public_link_notice_video
+                    LinkKind.Album -> StringsR.string.public_link_notice_album
+                }
+            ),
+            icon = BentoIcons.ShieldCheck,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        )
+        if (tooMany) {
+            Callout(
+                tone = CalloutTone.Warning,
+                body = stringResource(StringsR.string.public_link_error_too_many_items),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        BentoButton(
+            stringResource(StringsR.string.public_link_create),
+            { onCreate(showable && original, days) },
+            variant = BentoButtonVariant.Primary,
+            leadingIcon = BentoIcons.Link,
+            enabled = !tooMany,
+            loading = state.busy,
+            loadingLabel = stringResource(
+                when (kind) {
+                    LinkKind.Photo -> StringsR.string.public_link_creating
+                    LinkKind.Video -> StringsR.string.public_link_creating_video
+                    LinkKind.Album -> StringsR.string.public_link_creating_album
+                }
+            ),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag(PublicLinkTestTags.Create)
+        )
+    }
+}
+
+@Composable
+private fun QualityChoice(showable: Boolean, original: Boolean, onOriginal: (Boolean) -> Unit) {
+    val c = BentoTheme.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Label(stringResource(StringsR.string.public_link_quality_label))
         if (showable) {
             SegmentedButtons(
@@ -248,7 +402,7 @@ private fun SetupBody(asset: AssetResponse, state: PublicLinkUi, onCreate: (Bool
                     SegmentOption(true, stringResource(StringsR.string.public_link_quality_original))
                 ),
                 selected = original,
-                onSelect = { original = it },
+                onSelect = onOriginal,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -263,36 +417,12 @@ private fun SetupBody(asset: AssetResponse, state: PublicLinkUi, onCreate: (Bool
             color = c.inkMuted,
             style = BentoTheme.typography.caption
         )
-        Label(stringResource(StringsR.string.public_link_ttl_label), Modifier.padding(top = 8.dp))
-        SegmentedButtons(
-            options = listOf(
-                SegmentOption(1, stringResource(StringsR.string.public_link_ttl_1)),
-                SegmentOption(7, stringResource(StringsR.string.public_link_ttl_7))
-            ),
-            selected = days,
-            onSelect = { days = it },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Callout(
-            tone = CalloutTone.Info,
-            body = stringResource(StringsR.string.public_link_notice),
-            icon = BentoIcons.ShieldCheck,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-        )
-        BentoButton(
-            stringResource(StringsR.string.public_link_create),
-            { onCreate(showable && original, days) },
-            variant = BentoButtonVariant.Primary,
-            leadingIcon = BentoIcons.Link,
-            loading = state.busy,
-            loadingLabel = stringResource(StringsR.string.public_link_creating),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag(PublicLinkTestTags.Create)
-        )
     }
 }
 
 @Composable
 private fun ReadyBody(
+    kind: LinkKind,
     state: PublicLinkUi,
     link: PublicLinkResponse,
     onShare: (String) -> Unit,
@@ -319,7 +449,13 @@ private fun ReadyBody(
             )
         }
         Text(
-            stringResource(StringsR.string.public_link_ready_hint),
+            stringResource(
+                when (kind) {
+                    LinkKind.Photo -> StringsR.string.public_link_ready_hint
+                    LinkKind.Video -> StringsR.string.public_link_ready_hint_video
+                    LinkKind.Album -> StringsR.string.public_link_ready_hint_album
+                }
+            ),
             color = c.inkMuted,
             style = BentoTheme.typography.caption
         )
