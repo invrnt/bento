@@ -292,7 +292,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4g
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g
     steps:
       - name: Check the tag name
         if: inputs.release
