@@ -70,6 +70,7 @@ jobs:
       - name: API client is up to date with the engine contract
         run: node apps/ios/scripts/generate_api.mjs --check
       - name: Engine XCFramework and Swift bindings
+        id: engine
         run: scripts/build-ios-engine.sh --platforms device,simulator --profile ios-dev
       - name: Pick a simulator
         id: simulator
@@ -89,26 +90,29 @@ jobs:
         working-directory: apps/ios/BentoKit
         run: |
           set -euo pipefail
-          xcodebuild test -scheme BentoKit-Package -destination "id=${{ steps.simulator.outputs.udid }}" \
+          xcodebuild test -continue-building-after-errors -scheme BentoKit-Package -destination "id=${{ steps.simulator.outputs.udid }}" \
             -resultBundlePath "$RUNNER_TEMP/bentokit.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/bentokit.log" \
             | grep -E "error:|warning: .*BentoEngine|Test Case|Executed|engine start|\*\*" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/bentokit.log"
       - name: Generate the Xcode project
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         working-directory: apps/ios
         run: xcodegen generate
       - name: App UI test in the simulator
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         working-directory: apps/ios
         run: |
           set -euo pipefail
-          xcodebuild test -project Bento.xcodeproj -scheme Bento -destination "id=${{ steps.simulator.outputs.udid }}" \
+          xcodebuild test -continue-building-after-errors -project Bento.xcodeproj -scheme Bento -destination "id=${{ steps.simulator.outputs.udid }}" \
             -resultBundlePath "$RUNNER_TEMP/app.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/app.log" \
             | grep -E "error:|Test Case|Executed|\*\*" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/app.log"
       - name: Device build (unsigned)
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         working-directory: apps/ios
         run: |
           set -euo pipefail
-          xcodebuild build -project Bento.xcodeproj -scheme Bento -configuration Release \
+          xcodebuild build -continue-building-after-errors -project Bento.xcodeproj -scheme Bento -configuration Release \
             -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/device.log" \
             | grep -E "error:|\*\*" || true
           grep -q "\*\* BUILD SUCCEEDED \*\*" "$RUNNER_TEMP/device.log"
