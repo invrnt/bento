@@ -110,4 +110,18 @@ final class AppModel {
             health = try? await client.get("/api/health")
         }
     }
+
+    // MARK: - Files
+
+    /// Archivos and Buscar: API clients, image loader, uploads and live invalidation (`Features/Files`). Made on first
+    /// use; nil while the engine could not start.
+    @ObservationIgnored private var filesStorage: FilesServices?
+
+    var files: FilesServices? {
+        if let filesStorage { return filesStorage }
+        guard let client else { return nil }
+        let services = FilesServices(client: client)
+        filesStorage = services
+        return services
+    }
 }
