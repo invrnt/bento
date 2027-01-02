@@ -5,12 +5,27 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  onRequestPut as putPart,
+  onRequestGet as viewPart,
+} from "../functions/api/share/v1/links/[id]/parts/[part].js";
 import { onRequestPost as report } from "../functions/api/share/v1/links/[id]/report.js";
 import { onRequestDelete as remove, onRequestGet as view } from "../functions/api/share/v1/links/[id].js";
 import { onRequestPost as create } from "../functions/api/share/v1/links/index.js";
-import { clientSubject, LINKS_PER_DAY, MAX_BODY, newLinkId, REPORTS_TO_HIDE } from "../server/share.js";
 import {
+  clientSubject,
+  LINKS_PER_DAY,
+  MAX_BODY,
+  MAX_LINK_BYTES,
+  MAX_PARTS,
+  newLinkId,
+  pruneExpired,
+  REPORTS_TO_HIDE,
+} from "../server/share.js";
+import {
+  cleanManifest,
   decodeKey,
+  formatDuration,
   formatExpiry,
   formatSize,
   openEnvelope,
@@ -56,7 +71,9 @@ function fakeR2() {
 
 async function setup() {
   const db = new DatabaseSync(":memory:");
-  db.exec(await readFile(path.join(root, "migrations-share/0001_links.sql"), "utf8"));
+  for (const migration of ["0001_links.sql", "0002_parts.sql"]) {
+    db.exec(await readFile(path.join(root, "migrations-share", migration), "utf8"));
+  }
   return { db, env: { SHARE_DB: fakeD1(db), SHARE_BUCKET: fakeR2(), TELEMETRY_KEY: "test-key" } };
 }
 
@@ -85,7 +102,31 @@ function upload(body, { ip = "203.0.113.7", query = "" } = {}) {
   });
 }
 
-const envelope = () => new Uint8Array([1, ...new Uint8Array(64)]);
+const envelope = (size = 65, fill = 0) => {
+  const bytes = new Uint8Array(size).fill(fill);
+  bytes[0] = 1;
+  return bytes;
+};
+
+function openParts(sizes, { ip = "203.0.113.7", query = "" } = {}) {
+  return new Request(`${ORIGIN}/api/share/v1/links${query}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+    body: JSON.stringify({ parts: sizes }),
+  });
+}
+
+function sendPart(id, part, body, token) {
+  return putPart({
+    params: { id, part: String(part) },
+    request: new Request(`${ORIGIN}/api/share/v1/links/${id}/parts/${part}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream", Authorization: `Bearer ${token}` },
+      body,
+    }),
+    env: globalThis.currentEnv,
+  });
+}
 
 describe("share API", () => {
   it("stores an upload and serves it until the sender deletes it", async () => {
@@ -189,6 +230,69 @@ describe("share API", () => {
     assert.deepEqual(await hidden.json(), { code: "removed" });
   });
 
+  it("serves an album or video only once every part has arrived", async () => {
+    const { env } = await setup();
+    globalThis.currentEnv = env;
+    const parts = [envelope(80, 7), envelope(200, 8), envelope(120, 9)];
+    const created = await create({ request: openParts(parts.map((part) => part.byteLength)), env });
+    assert.equal(created.status, 201);
+    const link = await created.json();
+    assert.equal(link.parts, 3);
+    assert.equal(link.size, 400);
+
+    assert.equal((await sendPart(link.id, 0, parts[0], link.delete_token)).status, 204);
+    const pending = await view({ params: { id: link.id }, env });
+    assert.equal(pending.status, 404);
+    assert.deepEqual(await pending.json(), { code: "pending" });
+
+    assert.equal((await sendPart(link.id, 1, parts[1], "A".repeat(43))).status, 403);
+    assert.equal((await sendPart(link.id, 1, envelope(199), link.delete_token)).status, 400);
+    assert.equal((await sendPart(link.id, 3, envelope(10), link.delete_token)).status, 404);
+    assert.equal((await sendPart(link.id, 1, parts[1], link.delete_token)).status, 204);
+    assert.equal((await sendPart(link.id, 2, parts[2], link.delete_token)).status, 204);
+
+    const manifest = await view({ params: { id: link.id }, env });
+    assert.equal(manifest.status, 200);
+    assert.equal(manifest.headers.get("Bento-Parts"), "3");
+    assert.deepEqual(new Uint8Array(await manifest.arrayBuffer()), parts[0]);
+    const second = await viewPart({ params: { id: link.id, part: "2" }, env });
+    assert.deepEqual(new Uint8Array(await second.arrayBuffer()), parts[2]);
+    assert.equal((await viewPart({ params: { id: link.id, part: "3" }, env })).status, 404);
+    assert.equal((await viewPart({ params: { id: link.id, part: "01" }, env })).status, 404);
+
+    const request = new Request(`${ORIGIN}/x`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${link.delete_token}` },
+    });
+    assert.equal((await remove({ params: { id: link.id }, request, env })).status, 204);
+    assert.equal(env.SHARE_BUCKET.objects.size, 0);
+  });
+
+  it("refuses part plans that break the limits", async () => {
+    const { env } = await setup();
+    const status = async (sizes) => (await create({ request: openParts(sizes), env })).status;
+    assert.equal(await status([100]), 400);
+    assert.equal(await status([100, 10]), 400);
+    assert.equal(await status([100, MAX_BODY + 1]), 400);
+    assert.equal(await status(Array(MAX_PARTS + 1).fill(100)), 400);
+    const over = Math.ceil(MAX_LINK_BYTES / MAX_BODY) + 1;
+    assert.equal(await status(Array(over).fill(MAX_BODY)), 413);
+  });
+
+  it("cleans every part of an expired album", async () => {
+    const { db, env } = await setup();
+    globalThis.currentEnv = env;
+    const link = await (await create({ request: openParts([65, 65]), env })).json();
+    await sendPart(link.id, 0, envelope(), link.delete_token);
+    await sendPart(link.id, 1, envelope(), link.delete_token);
+    assert.equal(env.SHARE_BUCKET.objects.size, 2);
+    db.prepare("UPDATE links SET expires_at = '2000-01-01T00:00:00.000Z'").run();
+    assert.equal((await view({ params: { id: link.id }, env })).status, 410);
+    assert.equal(await pruneExpired(env), 1);
+    assert.equal(env.SHARE_BUCKET.objects.size, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM link_parts").get().n, 0);
+  });
+
   it("answers 404 for ids that cannot exist", async () => {
     const { env } = await setup();
     assert.equal((await view({ params: { id: "../../etc" }, env })).status, 404);
@@ -244,5 +348,38 @@ describe("share page", () => {
     assert.equal(formatSize(1_258_291, "es"), "1,2 MB");
     assert.equal(formatSize(1_258_291, "en"), "1.2 MB");
     assert.equal(formatSize(420_000, "es"), "410 KB");
+  });
+
+  it("keeps only manifest items whose parts exist", () => {
+    const manifest = cleanManifest(
+      {
+        v: 2,
+        title: "Viaje/../",
+        items: [
+          { name: "a.jpg", type: "image/jpeg", width: 1600, height: 1200, parts: [1], size: 300 },
+          { name: "b.mp4", type: "video/mp4", parts: [3, 4], poster: 2, duration_ms: 83_000, size: 900 },
+          { name: "c.jpg", type: "image/jpeg", parts: [9] },
+          { name: "d.jpg", type: "text/html<", parts: [0] },
+          "nonsense",
+        ],
+      },
+      5,
+    );
+    assert.equal(manifest.title, "Viaje..");
+    assert.deepEqual(
+      manifest.items.map((item) => [item.name, item.parts, item.poster, item.durationMs]),
+      [
+        ["a.jpg", [1], null, null],
+        ["b.mp4", [3, 4], 2, 83_000],
+      ],
+    );
+    assert.equal(cleanManifest({ v: 1, items: [] }, 5), null);
+    assert.equal(cleanManifest({ v: 2, items: [{ parts: [7] }] }, 5), null);
+  });
+
+  it("writes video durations like a player", () => {
+    assert.equal(formatDuration(83_000), "1:23");
+    assert.equal(formatDuration(4_000), "0:04");
+    assert.equal(formatDuration(3_723_000), "1:02:03");
   });
 });
