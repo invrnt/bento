@@ -76,6 +76,11 @@ webpki-root-certs = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 iana-time-zone = { workspace = true }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+# PR_SET_PDEATHSIG for child processes that must die with the engine (src/runtime/tied_child.rs).
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 webpki-root-certs = { workspace = true }

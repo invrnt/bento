@@ -15,6 +15,11 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop, CLI**: If the Bento engine crashes, the smart search server (about 1 GB of memory) no longer keeps running
+  in the background. Linux and Windows stop it with the engine; on macOS the next start of Bento stops it.
+
 ## [0.10.1] - 2027-01-01
 
 ### Fixed
