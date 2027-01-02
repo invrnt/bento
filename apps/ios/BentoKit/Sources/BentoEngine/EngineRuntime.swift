@@ -33,7 +33,8 @@ public protocol EngineRuntime: Sendable {
     func migrate() throws
     func startWorker(_ mode: EngineWorkerMode) throws
     func startAPI(_ credentials: ApiCredentials) throws -> Int
-    func runWorker(until deadline: Date, kinds: [String]?) throws
+    /// Drains eligible jobs (`kinds` nil = all) until `deadline` or none is eligible (`run_worker_until`).
+    func runWorker(until deadline: Date, kinds: [String]?) throws -> WorkerRunResult
     func stop(timeout: TimeInterval)
     @discardableResult func onEvent(kind: String, payloadJSON: String) -> Bool
 }
@@ -59,9 +60,16 @@ public struct RustEngineRuntime: EngineRuntime {
         try call { Int(try BentoFFI.startApi(apiToken: credentials.token, serverKey: credentials.serverKey)) }
     }
 
-    public func runWorker(until deadline: Date, kinds: [String]?) throws {
+    public func runWorker(until deadline: Date, kinds: [String]?) throws -> WorkerRunResult {
         let millis = Int64(deadline.timeIntervalSince1970 * 1000)
-        try call { _ = try BentoFFI.runWorkerUntil(deadlineEpochMs: millis, kinds: kinds) }
+        let report = try call { try BentoFFI.runWorkerUntil(deadlineEpochMs: millis, kinds: kinds) }
+        return WorkerRunResult(
+            ran: Int(report.ran),
+            remaining: report.remaining.map { Int($0) },
+            nextEligibleAtEpochMs: report.nextEligibleAt,
+            stoppedReason: report.stoppedReason,
+            waiting: report.waiting.mapValues { Int($0) }
+        )
     }
 
     public func stop(timeout: TimeInterval) { _ = BentoFFI.stop(timeoutMs: Int64(timeout * 1000)) }

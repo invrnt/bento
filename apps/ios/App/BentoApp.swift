@@ -5,10 +5,15 @@ import SwiftUI
 
 @main
 struct BentoApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         BentoAppearance.apply()
+        let model = AppModel()
+        // BGTaskScheduler launch handlers must be registered before the app finishes launching.
+        model.background?.register()
+        _model = State(initialValue: model)
     }
 
     var body: some Scene {
@@ -16,6 +21,7 @@ struct BentoApp: App {
             RootView(model: model)
                 .task { model.start() }
         }
+        .onChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
     }
 }
 
@@ -44,6 +50,13 @@ final class AppModel {
     /// Fotos and the viewer: typed API, image and video loaders, invalidations, the current space and the timeline
     /// stores the grid and the viewer share. Nil when the engine could not be set up.
     private(set) var photoServices: PhotosServices?
+
+    // MARK: - Background
+
+    /// BGTaskScheduler windows and continued backups (`Features/Background`, `architecture/ios-runtime.md` §6). Nil
+    /// when the engine could not be set up.
+    let background: BackgroundScheduler?
+    @ObservationIgnored private var started = false
 
     init() {
         let conditions = IOSDeviceConditions()
@@ -75,12 +88,14 @@ final class AppModel {
                 )
             )
             self.engine = engine
+            background = BackgroundScheduler(engine: engine)
             let client = EngineAPIClient(engine: engine)
             self.client = client
             store = ActivityStore(client: client, engine: engine)
             photoServices = PhotosServices(client: client, cacheDirectory: cache, photoLibrary: photos)
         } catch {
             engine = nil
+            background = nil
             client = nil
             setupError = String(describing: type(of: error))
             store = ActivityStore(client: nil, engine: nil)
@@ -88,6 +103,23 @@ final class AppModel {
         activity = store
         settings = SettingsModel(api: store.api, engine: store.engine)
         notifications.install()
+        // A background launch has no scene: each background run starts the bridges and the engine itself.
+        background?.prepare = { [weak self] in self?.start() }
+        if let api = store.api {
+            let status = BackgroundBackupStatus(api: api)
+            background?.transferStatus = { await status.status() }
+        }
+        settings.background = background
+    }
+
+    /// Leaving the app asks for the next background windows and uses the short grace window; coming back hands over
+    /// to the foreground worker.
+    func scenePhaseChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .background: background?.didEnterBackground()
+        case .active: background?.willEnterForeground()
+        default: break
+        }
     }
 
     // MARK: - Onboarding
@@ -100,18 +132,26 @@ final class AppModel {
         client.map { TrustServices(api: BentoEndpoints(client: $0), binary: BinaryEndpoints(client: $0)) }
     }
 
+    /// Idempotent: the scene's task and every background run call it.
     func start() {
-        guard let engine, let client else { return }
+        guard !started, let engine, let client else { return }
+        started = true
         conditions.start { [weak engine] snapshot in
             engine?.send(event: "conditions", payloadJSON: snapshot)
         }
         let notifications = BentoNotifications()
         notifier.setHandler { event, payload in notifications.handle(event: event, payloadJSON: payload) }
         // Library changes and access changes reach the engine's scan debouncer (`media_changed`, `access_changed`).
+        // … and ask for a backup window soon (the engine scans on its own while the app runs).
+        let scheduler = background
         (engine.bridges.mediaStore as? IOSPhotoLibrary)?.startObserving { [weak engine] kind, payload in
             engine?.send(event: kind, payloadJSON: payload)
+            if kind == "media_changed" || kind == "access_changed" {
+                Task { @MainActor in scheduler?.mediaChanged() }
+            }
         }
         engine.start()
+        background?.ensureScheduled()
         activity.start()
         photoServices?.start()
         Task {

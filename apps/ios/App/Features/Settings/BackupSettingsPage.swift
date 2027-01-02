@@ -13,7 +13,8 @@ struct BackupSettingsPage: View {
     init(model: AppModel) {
         self.model = model
         _backup = State(initialValue: BackupModel(api: model.activity.api, engine: model.engine,
-                                                  notifications: model.notifications, activity: model.activity))
+                                                  notifications: model.notifications, activity: model.activity,
+                                                  background: model.background))
     }
 
     private var settings: SettingsModel { model.settings }

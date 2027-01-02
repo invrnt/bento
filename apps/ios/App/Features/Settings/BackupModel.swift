@@ -43,12 +43,15 @@ final class BackupModel {
     @ObservationIgnored private let notifications: NotificationRouter
     @ObservationIgnored private let activity: ActivityStore
     @ObservationIgnored private var freeUpItems: [FreeUpSpaceItemResponse] = []
+    @ObservationIgnored private weak var background: BackgroundScheduler?
 
-    init(api: BentoEndpoints?, engine: BentoEngine?, notifications: NotificationRouter, activity: ActivityStore) {
+    init(api: BentoEndpoints?, engine: BentoEngine?, notifications: NotificationRouter, activity: ActivityStore,
+         background: BackgroundScheduler? = nil) {
         self.api = api
         self.engine = engine
         self.notifications = notifications
         self.activity = activity
+        self.background = background
     }
 
     private var library: IOSPhotoLibrary? { engine?.bridges.mediaStore as? IOSPhotoLibrary }
@@ -125,10 +128,13 @@ final class BackupModel {
         }
     }
 
+    /// Pausing also ends a continued backup; resuming with files left continues as one (Android's `setPaused`).
     func setPaused(_ paused: Bool) async {
-        await mutate { api in
+        if paused { background?.stopTransfer() }
+        let ok = await mutate { api in
             self.policy = try await api.updateBackupPolicy(body: BackupPolicyPatchRequest(paused: paused))
         }
+        if ok, !paused, (status?.pending ?? 0) > 0 { background?.startBackupTransfer() }
     }
 
     func setIncludeVideos(_ on: Bool) async {
@@ -144,6 +150,8 @@ final class BackupModel {
         do {
             _ = try await api.backupRunNow()
             BentoHaptics.perform(.confirm)
+            // Android runs it as a user-initiated transfer; here it carries on after the person leaves (iOS 26).
+            background?.startBackupTransfer()
         } catch {
             failed = true
         }
@@ -225,6 +233,9 @@ final class BackupModel {
         if ok {
             chooser = nil
             BentoHaptics.perform(.confirm)
+            // The first backup of the chosen folders continues when the person leaves (the backlog may not be
+            // counted yet: the scan is queued).
+            if turningOn { background?.startBackupTransfer() }
             if turningOn { await notifications.requestIfNeeded() }
         }
         return ok
@@ -282,6 +293,7 @@ final class BackupModel {
             try await body(api)
             await load()
             activity.refresh()
+            background?.settingsChanged()
             return true
         } catch {
             failed = true

@@ -136,6 +136,16 @@ public final class BentoEngine {
         _ = runtime.onEvent(kind: kind, payloadJSON: payloadJSON)
     }
 
+    /// One bounded background run (`architecture/ios-runtime.md` §6): waits for `ready`, then drains eligible jobs
+    /// (`kinds` nil = all) until `deadline` off the main thread. The engine stops at the next safe step boundary.
+    public func runWorker(until deadline: Date, kinds: [String]? = nil) async throws -> WorkerRunResult {
+        _ = try await ready()
+        let runtime = runtime
+        return try await Task.detached(priority: .utility) {
+            try runtime.runWorker(until: deadline, kinds: kinds)
+        }.value
+    }
+
     private func becomeReady(_ endpoint: EngineEndpoint) {
         state = .ready(endpoint)
         let waiters = readyWaiters

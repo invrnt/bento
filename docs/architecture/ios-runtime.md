@@ -112,13 +112,61 @@ Results keep the Kotlin JSON shapes (absent values are explicit `null`s) and err
   `device.request.<id>`, `device.added.<id>`); `userInfo.bento_target` tells the app where a tap goes
   (`NotificationTarget(userInfo:)`). Permission is asked when the person turns on backup, never at launch.
 
-## 6. Background execution (stage 5)
+## 6. Background execution (`BentoEngine/Background`, `App/Features/Background`)
 
-iOS gives far less background time than Android: `BGAppRefreshTask` and `BGProcessingTask` (at the system's
-discretion, usually at night while charging), `BGContinuedProcessingTask` (iOS 26) for backups the person starts, and
-background `URLSession` transfers do not apply (MTProto runs inside the engine). The app runs
-`run_worker_until(deadline)` inside those windows. Automatic backup on iPhone is therefore less regular than on Android;
-the UI says so plainly.
+iOS gives far less background time than Android and never promises when: every request below only sets an
+*earliest* start, and the system decides whether and when to run it from battery, network, how often the person
+opens Bento and whether Background App Refresh is on (Settings › General, and Low Power Mode turns it off). Automatic
+backup on iPhone is therefore less regular than on Android; the UI says so plainly. Background `URLSession` transfers
+do not apply (MTProto runs inside the engine).
+
+| Trigger | Mechanism | Budget | Work |
+|---|---|---|---|
+| App visible | `start_worker(full)` | unlimited | everything, real-time Telegram updates |
+| Leaving the app | `beginBackgroundTask` grace window on `scenePhase == .background` | ≤ 25 s (the system gives ~30 s) | one bounded drain, which also sets the next backup window |
+| Periodic | `BGAppRefreshTask` `dev.bento.app.refresh`, re-armed 1 h ahead after every run and when leaving the app | 25 s from launch, engine start included | sync pull/flush, small jobs (all eligible kinds) |
+| Backup and uploads | `BGProcessingTask` `dev.bento.app.backup`, `requiresNetworkConnectivity`, **not** `requiresExternalPower` (Android's backup runs only need a connection; the engine applies Wi-Fi/charging rules itself) | minutes, until the system expires it | scan → ingest → upload by policy |
+| Charging | `BGProcessingTask` `dev.bento.app.maintenance`, `requiresExternalPower`, no network requirement | minutes | OCR, playback copies and everything else eligible |
+| "Respaldar ahora", turning the backup on, "Reanudar" | iOS 26: `BGContinuedProcessingTask` `dev.bento.app.continued.backup-<uuid>` (submitted from the person's tap, registered just before, `strategy = .queue`), with the system progress UI; iOS 17–25: the foreground worker plus the windows above | until drained, expired or cancelled from the system UI | the whole backlog |
+
+- **Registration.** `BackgroundScheduler.register()` runs in `BentoApp.init` (before launch finishes). Identifiers are
+  declared in `BGTaskSchedulerPermittedIdentifiers` (`project.yml`, with `dev.bento.app.continued.*` for continued
+  backups) and `UIBackgroundModes` has `fetch` and `processing`. A background launch has no scene: every handler first
+  calls `AppModel.start()` (idempotent: bridges, engine, `ensureScheduled`) and waits for `ready`; a `keyLost` engine
+  completes at once and is not re-armed.
+- **A run** = slices of `run_worker_until(now + 60 s)` (`BackgroundDrain.scheduled`), repeated while the engine says
+  more is eligible now, then `BackgroundPlanner.next` (Android's `RunPlanner.next`): `deadline` with work left → again;
+  `idle` with a next eligible job → a window then (clamped 15 s…6 h); `conditions` → done; `error` → a window in 15
+  min. Every scheduled run first sends `media_changed`, so the engine reads the PhotoKit change history of the time
+  Bento was suspended. `followUp` turns the outcome into requests: the backup window at that time (or a 1 h backstop
+  when nothing is left, since iOS cannot watch the library while suspended), and the charging window when jobs wait for a charger or the run
+  backed something up (playback copies, as Android enqueues its transcode run). Submitting an identifier again
+  replaces its pending request.
+- **Expiration.** The engine cannot be interrupted mid-slice, so slices stay at 60 s. The expiration handler (and
+  the person's cancel in the system UI) marks the run stopped and calls `setTaskCompleted(success: false)` at once;
+  the process is then suspended mid-slice, which the engine tolerates (uploads resume at part granularity through
+  `upload_sessions`) and the loop ends after that slice when the app next runs. `setTaskCompleted` is called exactly
+  once per task.
+- **One drain at a time.** A scheduled window that arrives while a continued backup or another scheduled run drains
+  re-arms itself and completes; a scheduled run ends the grace window.
+- **Continued backups (iOS 26).** `BackgroundDrain.transfer` is Android's `runTransfer`: 60 s slices until the backlog
+  is empty, idle gaps and conditions waited out inside the task (≤ 5 min per wait, `RunPlanner.transferStep`), drained
+  when only a charger could help, and ended after 30 min without a finished job or 6 h in total. Every 2 s the app's
+  `BackgroundBackupStatus` reads the same HTTP status as the Fotos banner (`BackupLiveProgress`: sources, backup status,
+  policy, activity uploads) and sets `task.progress` (thousandths, never backwards: `BackgroundProgressTracker`, bytes
+  left when the batch size is known, else files) and `updateTitle(_:subtitle:)` with Android's transfer copy
+  ("Respaldando fotos"; "En pausa", the waiting reason, "Preparando…", "120 de 480" or "Respaldando 120 de 480 · faltan
+  unos 3 min" from `BackgroundEtaEstimator`). `Pausar` cancels a queued request and completes a running one. A
+  continued task can only be submitted from the person's action with Bento on screen, so an unfinished one is never
+  restarted from the background (Android's `resumeIfPending`): what is left goes to the backup window, and the app
+  does not resubmit it on its own when it comes back (Android's `keepTransferGoing` auto-start has no iOS equivalent).
+  Swiping Bento away in the app switcher ends it without notice.
+- **Signals.** Launch (`ensureScheduled`: refresh in 1 h, backup and charging windows as soon as allowed), leaving the
+  app, PhotoKit changes and access changes while Bento runs (`media_changed` to the engine, then a backup request,
+  debounced 5 s like Android's content trigger), backup source/policy changes and phone setting changes.
+- **Not on iPhone.** No media content trigger while suspended (PhotoKit change history is read at the next run), no
+  phone sign-in wake-up push, no way to ask for exact times or to run while the app is force-quit, and no backup mirror
+  to skip starting the engine when backup is off (the engine decides; a run with nothing eligible ends in seconds).
 
 ## 7. Laca in SwiftUI and the app shell (`apps/ios/BentoKit/Sources/BentoDesign`, `apps/ios/App`)
 

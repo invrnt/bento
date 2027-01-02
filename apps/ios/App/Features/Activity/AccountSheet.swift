@@ -117,12 +117,16 @@ struct AccountSheet: View {
             SettingsRow(title: "Reanudar respaldo", summary: "El respaldo de fotos está en pausa",
                         symbol: "play.fill", tone: .accent, showsChevron: false, isLoading: store.busy) {
                 toggled += 1
-                Task { await store.setPaused(false) }
+                Task {
+                    let ok = await store.setPaused(false)
+                    if ok, (store.overview.backup?.pending ?? 0) > 0 { model.background?.startBackupTransfer() }
+                }
             }
         } else {
             SettingsRow(title: "Pausar respaldo", summary: "Hasta que lo reanudes",
                         symbol: "pause.fill", showsChevron: false, isLoading: store.busy) {
                 toggled += 1
+                model.background?.stopTransfer()
                 Task { await store.setPaused(true) }
             }
         }

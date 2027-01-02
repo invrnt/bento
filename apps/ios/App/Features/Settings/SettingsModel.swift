@@ -119,6 +119,8 @@ final class SettingsModel {
 
     @ObservationIgnored let api: BentoEndpoints?
     @ObservationIgnored private weak var engine: BentoEngine?
+    /// Told when a phone setting changes (Wi-Fi, charging…), so the next backup window is asked for.
+    @ObservationIgnored weak var background: BackgroundScheduler?
 
     init(api: BentoEndpoints?, engine: BentoEngine?) {
         self.api = api
@@ -178,6 +180,7 @@ final class SettingsModel {
             }
             let values = try await api.settingsValues()
             phone = PhoneSettings.parse(values: values, schema: nil).keeping(before)
+            background?.settingsChanged()
         } catch {
             phone = before
             failed = true

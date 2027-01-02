@@ -12420,6 +12420,26 @@
         }
       }
     },
+    "Respaldando %@ de %@ · faltan unos %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backing up %1$@ of %2$@ · about %3$@ left"
+          }
+        }
+      }
+    },
+    "Respaldando fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backing up photos"
+          }
+        }
+      }
+    },
     "Respaldando tus fotos y videos" : {
       "localizations" : {
         "en" : {

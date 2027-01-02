@@ -69,6 +69,14 @@ targets:
           Bento usa la cámara para escanear el código QR al vincular un dispositivo y para escanear documentos.
         NSFaceIDUsageDescription: Bento usa Face ID para bloquear la app y para aprobar un dispositivo nuevo.
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        # Background execution (docs/architecture/ios-runtime.md §6): app refresh and processing windows, and the
+        # iOS 26 continued backups (one identifier per backup under the wildcard).
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers:
+          - dev.bento.app.refresh
+          - dev.bento.app.backup
+          - dev.bento.app.maintenance
+          - dev.bento.app.continued.*
         LSApplicationQueriesSchemes: [tg]
         CFBundleURLTypes:
           - CFBundleURLName: dev.bento.app
