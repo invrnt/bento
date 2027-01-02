@@ -8,27 +8,6 @@ extension BentoSnackbarCenter {
     }
 }
 
-/// Fotos: the library grid lands in stage 4; until then the honest empty state with the two ways to start.
-struct PhotosScreen: View {
-    @Environment(BentoSnackbarCenter.self) private var snackbar
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: BentoSpacing.s4) {
-            BentoPageHeader("Fotos")
-                .bentoAppear(order: 0)
-            BentoEmptyState("Tus fotos aparecerán aquí",
-                            message: "Respalda las fotos de este teléfono o sube algunas para empezar.",
-                            icon: .photos) {
-                BentoButton("Respaldar fotos del teléfono", icon: .cloudUpload, variant: .primary) {
-                    snackbar.showComingSoon()
-                }
-                BentoButton("Subir fotos", icon: .upload, variant: .ghost) { snackbar.showComingSoon() }
-            }
-            .bentoAppear(order: 1)
-        }
-    }
-}
-
 /// Archivos: list by default (grid from the view switch), folders first. `+ Nuevo` floats above the tab bar
 /// (`AppShell`).
 struct FilesScreen: View {

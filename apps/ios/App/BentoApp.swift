@@ -39,6 +39,12 @@ final class AppModel {
     /// Ajustes: account, vault, the phone's engine settings.
     let settings: SettingsModel
 
+    // MARK: - Photos
+
+    /// Fotos and the viewer: typed API, image and video loaders, invalidations, the current space and the timeline
+    /// stores the grid and the viewer share. Nil when the engine could not be set up.
+    private(set) var photoServices: PhotosServices?
+
     init() {
         let conditions = IOSDeviceConditions()
         let notifier = IOSNotifier()
@@ -72,6 +78,7 @@ final class AppModel {
             let client = EngineAPIClient(engine: engine)
             self.client = client
             store = ActivityStore(client: client, engine: engine)
+            photoServices = PhotosServices(client: client, cacheDirectory: cache, photoLibrary: photos)
         } catch {
             engine = nil
             client = nil
@@ -106,6 +113,7 @@ final class AppModel {
         }
         engine.start()
         activity.start()
+        photoServices?.start()
         Task {
             health = try? await client.get("/api/health")
         }

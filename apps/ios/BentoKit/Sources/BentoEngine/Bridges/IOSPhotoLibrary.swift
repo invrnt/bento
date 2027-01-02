@@ -169,6 +169,14 @@ public final class IOSPhotoLibrary: BentoFFI.MediaStoreSource, @unchecked Sendab
         }
     }
 
+    /// The Photos local identifiers of engine media ids (`Liberar espacio` deletes those assets through PhotoKit);
+    /// ids the index does not know are left out. Blocks: call it off the main thread.
+    public func localIdentifiers(forMediaIDs mediaIDs: [String]) throws -> [String: String] {
+        let ids = mediaIDs.compactMap { Int64($0) }
+        let known = try lock.withLock { try openIndex().localIDs(for: ids) }
+        return Dictionary(known.map { (String($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+    }
+
     public func openFd(uri: String, requireOriginal: Bool) throws -> Int32 {
         try bridgeCall {
             guard let mediaID = PhotoLibraryMapping.mediaID(fromURI: uri) else {
