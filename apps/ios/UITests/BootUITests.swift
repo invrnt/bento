@@ -9,10 +9,10 @@ final class BootUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(es)", "-AppleLocale", "es_CO"]
         app.launch()
-        let tabBar = app.descendants(matching: .any)["bento-tab-bar"]
-        let degraded = app.descendants(matching: .any)["engine-degraded"]
+        let tabBar = app.descendants(matching: .any)["bento-tab-bar"].firstMatch
+        let degraded = app.descendants(matching: .any)["engine-degraded"].firstMatch
         // A fresh install opens on the welcome: "Probar sin cuenta" goes straight to the library.
-        let tryWithoutAccount = app.buttons["welcome-try"]
+        let tryWithoutAccount = app.buttons["welcome-try"].firstMatch
         let deadline = Date().addingTimeInterval(90)
         while Date() < deadline, !tabBar.exists, !degraded.exists {
             if tryWithoutAccount.exists {
@@ -26,7 +26,7 @@ final class BootUITests: XCTestCase {
         attach(app, name: "shell-photos")
 
         for (identifier, name) in [("tab-files", "shell-files"), ("tab-collections", "shell-collections")] {
-            let tab = app.buttons[identifier]
+            let tab = app.buttons[identifier].firstMatch
             XCTAssertTrue(tab.waitForExistence(timeout: 5), "missing tab \(identifier)")
             tab.tap()
             let selected = NSPredicate(format: "isSelected == true")
@@ -38,7 +38,7 @@ final class BootUITests: XCTestCase {
         let avatar = app.buttons["account-avatar"].firstMatch
         XCTAssertTrue(avatar.waitForExistence(timeout: 5))
         avatar.tap()
-        XCTAssertTrue(app.buttons["account-settings"].waitForExistence(timeout: 5), "the account sheet did not open")
+        XCTAssertTrue(app.buttons["account-settings"].firstMatch.waitForExistence(timeout: 5), "the account sheet did not open")
         attach(app, name: "account-sheet")
     }
 
