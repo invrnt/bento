@@ -123,7 +123,7 @@ pub trait PeopleStorePort: Send + Sync {
     /// The faces of a group (`asset_id`, `idx`).
     async fn group_faces(&self, group_id: &str) -> Result<Vec<(String, u32)>, DomainError>;
 
-    /// The faces of a group that show it best, at most `limit`.
+    /// The faces of a group that show it best, from different days while there are, at most `limit`.
     async fn group_samples(&self, group_id: &str, limit: i64) -> Result<Vec<CoverFace>, DomainError>;
 
     /// The photos of a group, newest first, from `offset`, at most `limit`.

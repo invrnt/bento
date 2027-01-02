@@ -73,7 +73,7 @@ export function SuggestionCard({ suggestions }: { suggestions: SuggestionsState 
       </p>
       {current ? (
         <Card aria-labelledby={headingId} as="section" className="@container" padding="none">
-          <div className="grid gap-x-8 gap-y-5 p-4 sm:p-5 @4xl:grid-cols-[minmax(0,1fr)_19rem] @4xl:items-center">
+          <div className="grid gap-x-8 gap-y-5 p-4 sm:p-5 @4xl:grid-cols-[fit-content(48rem)_minmax(19rem,1fr)] @4xl:items-center">
             <div
               className={cx(
                 "grid animate-fade-in gap-2.5 motion-reduce:animate-none sm:gap-3",
@@ -92,7 +92,7 @@ export function SuggestionCard({ suggestions }: { suggestions: SuggestionsState 
                 />
               ))}
             </div>
-            <div className="grid min-w-0 gap-4">
+            <div className="grid min-w-0 content-center gap-4">
               <div className="flex min-w-0 items-center gap-3">
                 {only ? <PersonCrop key={only.id} person={only} size={56} /> : null}
                 <div className="min-w-0 flex-1">

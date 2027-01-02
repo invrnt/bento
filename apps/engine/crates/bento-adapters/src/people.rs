@@ -538,9 +538,12 @@ impl PeopleStorePort for SQLitePeopleStore {
             .db
             .with_conn_async(move |conn| {
                 let mut statement = conn.prepare(
-                    "SELECT g.asset_id, g.idx, g.box FROM face_groups g JOIN assets a ON a.id = g.asset_id \
-                     WHERE g.group_id = ? AND a.deleted_at IS NULL AND g.box IS NOT NULL \
-                     ORDER BY g.quality DESC, g.asset_id, g.idx LIMIT ?",
+                    // The best of each day first: four shots of one burst say no more than one.
+                    "WITH days AS (SELECT g.asset_id, g.idx, g.box, g.quality, row_number() OVER \
+                       (PARTITION BY substr(a.taken_local, 1, 10) ORDER BY g.quality DESC, g.asset_id, g.idx) AS rank \
+                       FROM face_groups g JOIN assets a ON a.id = g.asset_id \
+                       WHERE g.group_id = ? AND a.deleted_at IS NULL AND g.box IS NOT NULL) \
+                     SELECT asset_id, idx, box FROM days ORDER BY rank, quality DESC, asset_id, idx LIMIT ?",
                 )?;
                 let rows = statement.query_map(rusqlite::params![group_id, limit.max(0)], |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?, parse_box(row.get(2)?)))
