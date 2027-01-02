@@ -58,6 +58,8 @@ jobs:
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           brew install xcodegen
           xcodebuild -version
+          # Report every Swift compile error in one run instead of stopping at the first module.
+          defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
           xcodegen --version
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -65,6 +67,8 @@ jobs:
           shared-key: ios
           # Pull requests save too: each engine build takes ~30 min cold on the macOS runner.
           save-if: true
+          # Keep the engine build even when a later Swift step fails.
+          cache-on-failure: true
       - name: Laca tokens are up to date
         run: node apps/ios/scripts/generate_tokens.mjs --check
       - name: API client is up to date with the engine contract
@@ -90,7 +94,7 @@ jobs:
         working-directory: apps/ios/BentoKit
         run: |
           set -euo pipefail
-          xcodebuild test -continue-building-after-errors -scheme BentoKit-Package -destination "id=${{ steps.simulator.outputs.udid }}" \
+          xcodebuild test -scheme BentoKit-Package -destination "id=${{ steps.simulator.outputs.udid }}" \
             -resultBundlePath "$RUNNER_TEMP/bentokit.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/bentokit.log" \
             | grep -E "error:|warning: .*BentoEngine|Test Case|Executed|engine start|\*\*" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/bentokit.log"
@@ -103,7 +107,7 @@ jobs:
         working-directory: apps/ios
         run: |
           set -euo pipefail
-          xcodebuild test -continue-building-after-errors -project Bento.xcodeproj -scheme Bento -destination "id=${{ steps.simulator.outputs.udid }}" \
+          xcodebuild test -project Bento.xcodeproj -scheme Bento -destination "id=${{ steps.simulator.outputs.udid }}" \
             -resultBundlePath "$RUNNER_TEMP/app.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/app.log" \
             | grep -E "error:|Test Case|Executed|\*\*" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/app.log"
@@ -112,7 +116,7 @@ jobs:
         working-directory: apps/ios
         run: |
           set -euo pipefail
-          xcodebuild build -continue-building-after-errors -project Bento.xcodeproj -scheme Bento -configuration Release \
+          xcodebuild build -project Bento.xcodeproj -scheme Bento -configuration Release \
             -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/device.log" \
             | grep -E "error:|\*\*" || true
           grep -q "\*\* BUILD SUCCEEDED \*\*" "$RUNNER_TEMP/device.log"
