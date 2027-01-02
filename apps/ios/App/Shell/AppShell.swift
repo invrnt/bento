@@ -15,6 +15,7 @@ enum AppRoute: Hashable {
     case settings
     case devices
     case collection(CollectionKind)
+    case collections(CollectionsDestination)
 }
 
 /// App shell: one navigation stack per tab (each keeps its path and scroll position), the lacquer tab bar, the
@@ -85,6 +86,7 @@ struct AppShell: View {
         }
         // After the sheets, so their content finds the snackbar center in the environment too.
         .bentoSnackbarHost(snackbar, bottomPadding: tabBarHidden ? 0 : tabBarHeight)
+        .environment(\.collections, model.collections)
     }
 
     private var tabItems: [BentoTabItem<AppTab>] {
@@ -144,6 +146,7 @@ struct AppShell: View {
         case .settings: SettingsScreen(model: model)
         case .devices: DevicesScreen()
         case let .collection(kind): CollectionDetailScreen(kind: kind)
+        case let .collections(destination): CollectionsDestinationView(destination: destination)
         }
     }
 }
@@ -198,6 +201,7 @@ struct TabRoot<Content: View>: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { SpaceSwitcherBar() }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: BentoSpacing.s2) {
                 BentoSearchPill("Buscar en Bento", action: onSearch)

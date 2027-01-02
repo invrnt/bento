@@ -82,4 +82,16 @@ final class AppModel {
             health = try? await client.get("/api/health")
         }
     }
+    // MARK: - Collections
+
+    @ObservationIgnored private var collectionsStorage: CollectionsServices?
+
+    /// Colecciones, shared spaces and sharing (`App/Features/Collections`), made on first use.
+    var collections: CollectionsServices? {
+        if let collectionsStorage { return collectionsStorage }
+        guard let engine, let client else { return nil }
+        let made = CollectionsServices(engine: engine, client: client)
+        collectionsStorage = made
+        return made
+    }
 }
