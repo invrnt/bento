@@ -252,10 +252,10 @@ private struct IconButtonStyle: ButtonStyle {
     let tint: Color?
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, style: self)
+        StyledBody(configuration: configuration, style: self)
     }
 
-    struct Body: View {
+    struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let style: IconButtonStyle
         @Environment(\.isEnabled) private var isEnabled

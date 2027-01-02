@@ -89,10 +89,10 @@ struct RowButtonStyle: ButtonStyle {
     let isSelected: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, isSelected: isSelected)
+        StyledBody(configuration: configuration, isSelected: isSelected)
     }
 
-    struct Body: View {
+    struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let isSelected: Bool
         @Environment(\.isEnabled) private var isEnabled

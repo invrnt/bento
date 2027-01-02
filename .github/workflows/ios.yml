@@ -63,7 +63,8 @@ jobs:
         with:
           workspaces: apps/engine -> target
           shared-key: ios
-          save-if: ${{ github.event_name != 'pull_request' }}
+          # Pull requests save too: each engine build takes ~30 min cold on the macOS runner.
+          save-if: true
       - name: Laca tokens are up to date
         run: node apps/ios/scripts/generate_tokens.mjs --check
       - name: API client is up to date with the engine contract
