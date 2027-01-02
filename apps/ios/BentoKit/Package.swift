@@ -24,6 +24,8 @@ let package = Package(
                 .linkedFramework("Security"),
                 .linkedFramework("SystemConfiguration"),
                 .linkedFramework("CoreFoundation"),
+                // sysinfo (memory, disks) reads the IOKit registry.
+                .linkedFramework("IOKit"),
                 .linkedLibrary("c++"),
             ]
         ),
