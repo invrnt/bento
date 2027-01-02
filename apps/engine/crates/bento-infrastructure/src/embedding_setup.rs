@@ -468,6 +468,7 @@ pub fn build_worker_embedding(settings: &Settings, options: BuildWorkerEmbedding
     let runtime = build_runtime(settings, options.environ.as_ref());
     let stale_cleanup: Option<StaleCleanupFn> = match &runtime {
         EmbeddingRuntime::Process(process) => {
+            process.reap_orphans();
             let process = process.clone();
             Some(Arc::new(move |info: &EndpointInfo| {
                 process.terminate_stale(info);
