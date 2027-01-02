@@ -1,6 +1,162 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "%@ de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@ de %@ caracteres" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@ characters"
+          }
+        }
+      }
+    },
+    "%@ no guarda copias de este código. Si generas uno nuevo, este dejará de funcionar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ keeps no copy of this code. If you generate a new one, this one stops working."
+          }
+        }
+      }
+    },
+    "%lld de 3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of 3"
+          }
+        }
+      }
+    },
+    "%lld dispositivos, según el otro dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld device, according to the other device"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld devices, according to the other device"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dispositivo, según el otro dispositivo"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld de dispositivos, según el otro dispositivo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dispositivos, según el otro dispositivo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "12 caracteres. También puedes pegar el enlace que muestra el equipo nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 characters. You can also paste the link the new device shows."
+          }
+        }
+      }
+    },
+    "12 caracteres. También puedes pegar el enlace que te muestra el otro dispositivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 characters. You can also paste the link your other device shows."
+          }
+        }
+      }
+    },
+    "Abre Bento en otro dispositivo: verás un aviso para revisar esta solicitud." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Bento on another device: you’ll see a notice to review this request."
+          }
+        }
+      }
+    },
+    "Abre Bento en tu computador o en otro dispositivo donde ya lo uses. Te preguntará si eres tú: escribe el número que ves aquí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Bento on your computer or another device where you already use it. It will ask if it’s you: type the number you see here."
+          }
+        }
+      }
+    },
+    "Abre Telegram en el otro teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Telegram on the other phone."
+          }
+        }
+      }
+    },
+    "Abrir Ajustes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        }
+      }
+    },
+    "Abrir Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Telegram"
+          }
+        }
+      }
+    },
     "Acerca de" : {
       "localizations" : {
         "en" : {
@@ -21,12 +177,42 @@
         }
       }
     },
+    "Ahora no" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        }
+      }
+    },
     "Ajustes" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings"
+          }
+        }
+      }
+    },
+    "Al pedir acceso verás los mismos emojis aquí y en tu otro dispositivo para aprobarlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you ask, you’ll see the same emojis here and on your other device to approve it."
+          }
+        }
+      }
+    },
+    "Algo falló durante el emparejamiento. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something went wrong while pairing. Try again."
           }
         }
       }
@@ -51,6 +237,46 @@
         }
       }
     },
+    "Aprobar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approve"
+          }
+        }
+      }
+    },
+    "Apunta al código QR de tu kit de recuperación." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point at the QR code on your recovery kit."
+          }
+        }
+      }
+    },
+    "Apunta al código QR de tu otro dispositivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point at the QR code on your other device."
+          }
+        }
+      }
+    },
+    "Apunta al código QR del equipo nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point at the QR code on the new device."
+          }
+        }
+      }
+    },
     "Archivos" : {
       "localizations" : {
         "en" : {
@@ -71,12 +297,82 @@
         }
       }
     },
+    "Asegúrate de que el código que guardaste sigue funcionando. No se cambia nada." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make sure the code you saved still works. Nothing is changed."
+          }
+        }
+      }
+    },
+    "Atrás" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        }
+      }
+    },
     "Automático" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatic"
+          }
+        }
+      }
+    },
+    "Añadiendo «%@»…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adding “%@”…"
+          }
+        }
+      }
+    },
+    "Añadir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        }
+      }
+    },
+    "Añadir dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add device"
+          }
+        }
+      }
+    },
+    "Añadir equipo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add device"
+          }
+        }
+      }
+    },
+    "Aún no confirmaste que guardaste tu kit. Genera uno nuevo y guárdalo para no perder el acceso." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You haven’t confirmed that you saved your kit. Generate a new one and keep it so you don’t lose access."
           }
         }
       }
@@ -121,6 +417,16 @@
         }
       }
     },
+    "Aún no tienes una nube de Bento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t have a Bento cloud yet"
+          }
+        }
+      }
+    },
     "Aún no tienes álbumes" : {
       "localizations" : {
         "en" : {
@@ -144,12 +450,112 @@
     "Bento" : {
       "shouldTranslate" : false
     },
+    "Bento creará un código nuevo para tu kit y cualquier código anterior dejará de funcionar. También cambian las claves de tu nube y de tus espacios compartidos; tus otros equipos se actualizan solos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento will create a new code for your kit and any previous code will stop working. The keys of your cloud and shared spaces change too; your other devices update on their own."
+          }
+        }
+      }
+    },
+    "Bento guardará tu nube cifrada en tu propia cuenta. Tus mensajes no se tocan." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento will keep your encrypted cloud in your own account. Your messages aren’t touched."
+          }
+        }
+      }
+    },
+    "Bento lee el texto de tus fotos y documentos en el teléfono para que lo encuentres al buscar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento reads the text in your photos and documents on the phone so you can find it when you search."
+          }
+        }
+      }
+    },
+    "Bento no guarda el código: solo lo verás al generarlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento doesn’t keep the code: you only see it when it’s generated."
+          }
+        }
+      }
+    },
+    "Bento nunca te pedirá este número. Si alguien te lo dicta por teléfono o por chat, es una estafa: toca «No fui yo»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento will never ask you for this number. If someone reads it to you by phone or chat, it’s a scam: tap “It wasn’t me”."
+          }
+        }
+      }
+    },
+    "Bento oculta este código mientras se graba o se comparte la pantalla." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento hides this code while the screen is being recorded or shared."
+          }
+        }
+      }
+    },
+    "Bento se desconectó de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento was disconnected from Telegram"
+          }
+        }
+      }
+    },
     "Bento tuvo un problema al iniciar." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bento had a problem starting."
+          }
+        }
+      }
+    },
+    "Bento usa la API de Telegram y no está afiliado a Telegram." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento uses the Telegram API and is not affiliated with Telegram."
+          }
+        }
+      }
+    },
+    "Bento usa la cámara solo para leer el código QR. No guarda imágenes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento uses the camera only to read the QR code. It keeps no images."
+          }
+        }
+      }
+    },
+    "Bento ya está conectado aquí. Para añadir otro dispositivo, abre Ajustes › Dispositivos en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento is already connected here. To add another device, open Settings › Devices on this phone."
           }
         }
       }
@@ -164,6 +570,16 @@
         }
       }
     },
+    "Busca por texto dentro de tus fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search the text inside your photos"
+          }
+        }
+      }
+    },
     "Buscar en Bento" : {
       "localizations" : {
         "en" : {
@@ -174,12 +590,62 @@
         }
       }
     },
+    "Buscar país o código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search country or code"
+          }
+        }
+      }
+    },
     "Búsquedas recientes" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recent searches"
+          }
+        }
+      }
+    },
+    "Caduca en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires in %@"
+          }
+        }
+      }
+    },
+    "Cambiar número" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change number"
+          }
+        }
+      }
+    },
+    "Cambiar país" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change country"
+          }
+        }
+      }
+    },
+    "Canales privados en tu Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private channels in your Telegram"
           }
         }
       }
@@ -244,6 +710,26 @@
         }
       }
     },
+    "Claves de cifrado en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encryption keys on this phone"
+          }
+        }
+      }
+    },
+    "Coinciden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They match"
+          }
+        }
+      }
+    },
     "Colecciones" : {
       "localizations" : {
         "en" : {
@@ -254,12 +740,322 @@
         }
       }
     },
+    "Como no lo confirmaste, este teléfono no aceptó ningún acceso. Vuelve a pedirlo o usa tu código de recuperación." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Because you didn’t confirm it, this phone accepted no access. Ask again or use your recovery code."
+          }
+        }
+      }
+    },
+    "Compara estos emojis con los que muestra el dispositivo nuevo. Si coinciden, añádelo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare these emojis with the ones the new device shows. If they match, add it."
+          }
+        }
+      }
+    },
+    "Comparte a Bento desde cualquier app" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share to Bento from any app"
+          }
+        }
+      }
+    },
+    "Compartir enlace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share link"
+          }
+        }
+      }
+    },
+    "Comprobando el código…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the code…"
+          }
+        }
+      }
+    },
+    "Comprobando tu nube…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking your cloud…"
+          }
+        }
+      }
+    },
+    "Comprueba que el otro dispositivo muestra estos mismos emojis." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check that the other device shows these same emojis."
+          }
+        }
+      }
+    },
+    "Comprueba que tu computador muestra estos mismos emojis y pulsa «Añadir» allí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check that your computer shows these same emojis and press “Add” there."
+          }
+        }
+      }
+    },
+    "Comprueba que tu otro dispositivo muestra estos mismos emojis y pulsa «Añadir» allí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check that your other device shows these same emojis and press “Add” there."
+          }
+        }
+      }
+    },
+    "Comprueba tu conexión a internet e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your internet connection and try again."
+          }
+        }
+      }
+    },
+    "Compáralos con los que muestra tu otro dispositivo al pulsar «Revisar». Si alguno es distinto, otra persona respondió a esta solicitud." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare them with the ones your other device shows after pressing “Review”. If any is different, someone else answered this request."
+          }
+        }
+      }
+    },
+    "Con el kit escribes o escaneas el código de 36 caracteres." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the kit you type or scan the 36-character code."
+          }
+        }
+      }
+    },
+    "Con el respaldo activo, tus fotos y archivos en todos tus dispositivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With backup on, your photos and files on all your devices"
+          }
+        }
+      }
+    },
     "Con la cámara, como PDF" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "With the camera, as a PDF"
+          }
+        }
+      }
+    },
+    "Con tu Telegram y este código puedes recuperar tu nube en un dispositivo nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With your Telegram and this code you can recover your cloud on a new device."
+          }
+        }
+      }
+    },
+    "Conecta tu Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect your Telegram"
+          }
+        }
+      }
+    },
+    "Conectado como %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected as %@"
+          }
+        }
+      }
+    },
+    "Conectando con el equipo nuevo…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting to the new device…"
+          }
+        }
+      }
+    },
+    "Conectando con tu otro dispositivo…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting to your other device…"
+          }
+        }
+      }
+    },
+    "Conectando…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting…"
+          }
+        }
+      }
+    },
+    "Confirma en tu computador" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm on your computer"
+          }
+        }
+      }
+    },
+    "Confirma en tu otro dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm on your other device"
+          }
+        }
+      }
+    },
+    "Confirmar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm"
+          }
+        }
+      }
+    },
+    "Consejo %lld de %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tip %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Contraseña de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram password"
+          }
+        }
+      }
+    },
+    "Copiado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "Copiado. Se borrará del portapapeles en 1 minuto; pégalo ya donde lo vayas a guardar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied. It will be cleared from the clipboard in 1 minute; paste it where you keep it now."
+          }
+        }
+      }
+    },
+    "Copiar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "Copiar código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy code"
+          }
+        }
+      }
+    },
+    "Creada el %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Created %@"
+          }
+        }
+      }
+    },
+    "Creando tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating your cloud"
+          }
+        }
+      }
+    },
+    "Crear mi nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create my cloud"
           }
         }
       }
@@ -284,12 +1080,122 @@
         }
       }
     },
+    "Cuenta de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram account"
+          }
+        }
+      }
+    },
     "Cuenta y actividad" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Account and activity"
+          }
+        }
+      }
+    },
+    "Código +%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code +%@"
+          }
+        }
+      }
+    },
+    "Código QR para añadir un dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR code to add a device"
+          }
+        }
+      }
+    },
+    "Código QR para vincular tu cuenta de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR code to link your Telegram account"
+          }
+        }
+      }
+    },
+    "Código de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram code"
+          }
+        }
+      }
+    },
+    "Código de emparejamiento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing code"
+          }
+        }
+      }
+    },
+    "Código de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recovery code"
+          }
+        }
+      }
+    },
+    "Código de recuperación: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recovery code: %@"
+          }
+        }
+      }
+    },
+    "Código: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code: %@"
+          }
+        }
+      }
+    },
+    "Desbloquear" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock"
+          }
+        }
+      }
+    },
+    "Descargando tu biblioteca…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading your library…"
           }
         }
       }
@@ -314,6 +1220,16 @@
         }
       }
     },
+    "Dispositivo añadido" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device added"
+          }
+        }
+      }
+    },
     "Dispositivos" : {
       "localizations" : {
         "en" : {
@@ -334,12 +1250,242 @@
         }
       }
     },
+    "El código caducó" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code expired"
+          }
+        }
+      }
+    },
+    "El código no coincide. Revisa que lo escribiste bien o genera uno nuevo en tu otro dispositivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code doesn’t match. Check that you typed it right or create a new one on your other device."
+          }
+        }
+      }
+    },
+    "El código no es correcto. Revísalo e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That code isn’t right. Check it and try again."
+          }
+        }
+      }
+    },
+    "El emparejamiento rápido no está disponible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick pairing isn’t available"
+          }
+        }
+      }
+    },
+    "El grupo %lld no coincide con el de tu kit. Revísalo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group %lld doesn’t match your kit. Check it."
+          }
+        }
+      }
+    },
+    "El inicio de sesión caducó. Empieza otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in expired. Start again."
+          }
+        }
+      }
+    },
     "El motor no pudo arrancar" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The engine could not start"
+          }
+        }
+      }
+    },
+    "El otro dispositivo cerró la ventana de emparejamiento. Puedes empezar otra vez cuando quieras." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other device closed the pairing window. You can start again whenever you like."
+          }
+        }
+      }
+    },
+    "El otro dispositivo no tiene acceso a tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other device has no access to your cloud."
+          }
+        }
+      }
+    },
+    "Elige Bento en el menú Compartir para guardar fotos, PDF o cualquier archivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick Bento in the Share menu to keep photos, PDFs or any file."
+          }
+        }
+      }
+    },
+    "Elige cómo dar acceso a este teléfono. Tus archivos siguen cifrados hasta que lo apruebes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose how to give this phone access. Your files stay encrypted until you approve it."
+          }
+        }
+      }
+    },
+    "Emojis de verificación: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verification emojis: %@"
+          }
+        }
+      }
+    },
+    "Empezar con respaldo en Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start with Telegram backup"
+          }
+        }
+      }
+    },
+    "Empieza ahora en este teléfono. Cuando quieras, respáldalo todo cifrado y sin límite de espacio en tu Telegram." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start now on this phone. Whenever you like, back everything up encrypted, with no storage limit, in your Telegram."
+          }
+        }
+      }
+    },
+    "En el equipo nuevo, abre Bento, elige «Escanear desde mi móvil» y apunta la cámara al código QR." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the new device, open Bento, choose “Scan from my phone” and point the camera at the QR code."
+          }
+        }
+      }
+    },
+    "En el otro dispositivo, abre Bento, elige «Ya uso Bento en otro dispositivo» y escanea este código." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the other device, open Bento, choose “I already use Bento on another device” and scan this code."
+          }
+        }
+      }
+    },
+    "En el otro dispositivo, inicia sesión en Telegram y elige «Pedir acceso a mis otros dispositivos». La solicitud aparecerá en Dispositivos para que la apruebes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the other device, sign in to Telegram and choose “Ask my other devices for access”. The request will appear in Devices for you to approve."
+          }
+        }
+      }
+    },
+    "En tu computador, abre Bento › Ajustes › Dispositivos › Añadir dispositivo y escanea el código QR que aparece." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On your computer, open Bento › Settings › Devices › Add device and scan the QR code it shows."
+          }
+        }
+      }
+    },
+    "Enlace para unirse a tu nube de Bento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link to join your Bento cloud"
+          }
+        }
+      }
+    },
+    "Enviar código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send code"
+          }
+        }
+      }
+    },
+    "Escanea este código con Telegram en el teléfono donde ya tienes tu cuenta." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan this code with Telegram on the phone where you’re already signed in."
+          }
+        }
+      }
+    },
+    "Escanea este código. Se renueva solo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan this code. It refreshes automatically."
+          }
+        }
+      }
+    },
+    "Escanea solo un código que esté en tu propio equipo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only scan a code that’s on your own device."
+          }
+        }
+      }
+    },
+    "Escanear código del otro equipo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the other device’s code"
           }
         }
       }
@@ -354,12 +1500,332 @@
         }
       }
     },
+    "Escanear el QR del kit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the kit’s QR"
+          }
+        }
+      }
+    },
+    "Escanear el código QR" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the QR code"
+          }
+        }
+      }
+    },
+    "Escanear otra vez" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan again"
+          }
+        }
+      }
+    },
+    "Escribe el código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the code"
+          }
+        }
+      }
+    },
+    "Escribe el código desde donde lo guardaste: el papel, el PDF o tu gestor de contraseñas. Así sabemos que está bien copiado antes de que lo necesites." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the code from where you saved it: the paper, the PDF or your password manager. That way we know it was copied right before you need it."
+          }
+        }
+      }
+    },
+    "Escribe el código que muestra el equipo nuevo debajo del código QR." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the code the new device shows below the QR code."
+          }
+        }
+      }
+    },
+    "Escribe el código que muestra tu otro dispositivo en Ajustes › Dispositivos › Añadir dispositivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the code your other device shows in Settings › Devices › Add device."
+          }
+        }
+      }
+    },
+    "Escribe el número que ves en la pantalla de ese equipo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the number you see on that computer’s screen."
+          }
+        }
+      }
+    },
+    "Escribe este número en tu otro dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type this number on your other device"
+          }
+        }
+      }
+    },
+    "Escribe los 36 caracteres, tal como los guardaste." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type all 36 characters, as you saved them."
+          }
+        }
+      }
+    },
+    "Escribe tu código de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your recovery code"
+          }
+        }
+      }
+    },
+    "Escribir el código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the code"
+          }
+        }
+      }
+    },
+    "Ese QR no es un código de Bento para añadir dispositivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That QR isn’t a Bento code for adding devices."
+          }
+        }
+      }
+    },
+    "Ese QR no es un kit de recuperación de Bento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That QR isn’t a Bento recovery kit."
+          }
+        }
+      }
+    },
+    "Ese código es para unirse desde un equipo nuevo. Escanea el que muestra el equipo que quieres añadir." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That code is for joining from a new device. Scan the one shown by the device you want to add."
+          }
+        }
+      }
+    },
+    "Ese código no abre esta nube. Revísalo e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That code doesn’t open this cloud. Check it and try again."
+          }
+        }
+      }
+    },
+    "Ese código no coincide con el de tu kit. Revisa cada grupo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That code doesn’t match your kit. Check every group."
+          }
+        }
+      }
+    },
+    "Ese dispositivo se quitó de tu nube, así que no puede volver con la misma identidad. Inténtalo otra vez desde el dispositivo nuevo para que se una como uno nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That device was removed from your cloud, so it can’t come back with the same identity. Try again from the new device so it joins as a new one."
+          }
+        }
+      }
+    },
+    "Ese no era el número, así que no se compartió nada. Si fuiste tú, vuelve a intentarlo desde el dispositivo nuevo. Para entrar otra vez con tu teléfono, espera 15 minutos o usa el código QR." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That wasn’t the number, so nothing was shared. If it was you, try again from the new device. To sign in with your phone again, wait 15 minutes or use the QR code."
+          }
+        }
+      }
+    },
+    "Ese número no parece válido. Revisa el país y el número." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That number doesn’t look valid. Check the country and the number."
+          }
+        }
+      }
+    },
+    "Esperando a Telegram…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for Telegram…"
+          }
+        }
+      }
+    },
+    "Esperando a que escanees el código…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for you to scan the code…"
+          }
+        }
+      }
+    },
+    "Esperando a que lo confirmes…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for you to confirm…"
+          }
+        }
+      }
+    },
+    "Esperando a que «%@» inicie sesión en Telegram…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for “%@” to sign in to Telegram…"
+          }
+        }
+      }
+    },
+    "Esperando a tus otros dispositivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your other devices"
+          }
+        }
+      }
+    },
+    "Esperando al otro dispositivo…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the other device…"
+          }
+        }
+      }
+    },
+    "Esperando el acceso…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for access…"
+          }
+        }
+      }
+    },
+    "Esperando la confirmación…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for confirmation…"
+          }
+        }
+      }
+    },
+    "Esperando los emojis del dispositivo nuevo…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the new device’s emojis…"
+          }
+        }
+      }
+    },
     "Esta carpeta está vacía" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This folder is empty"
+          }
+        }
+      }
+    },
+    "Esta cuenta de Telegram todavía no tiene una nube. Puedes crearla ahora desde este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Telegram account doesn’t have a cloud yet. You can create it now from this phone."
+          }
+        }
+      }
+    },
+    "Esta versión de Bento no puede conectarse a Telegram. Puedes usar Bento solo en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of Bento can’t connect to Telegram. You can use Bento only on this phone."
+          }
+        }
+      }
+    },
+    "Estado del kit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit status"
           }
         }
       }
@@ -374,6 +1840,46 @@
         }
       }
     },
+    "Este código es válido para tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code is valid for your cloud."
+          }
+        }
+      }
+    },
+    "Este código no abre tu nube. Si lo perdiste, genera uno nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code doesn’t open your cloud. If you lost it, generate a new one."
+          }
+        }
+      }
+    },
+    "Este código ya no es válido. Genera uno nuevo en tu otro dispositivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code is no longer valid. Create a new one on your other device."
+          }
+        }
+      }
+    },
+    "Este dispositivo no tiene cámara. Escribe el código." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device has no camera. Type the code."
+          }
+        }
+      }
+    },
     "Este teléfono" : {
       "localizations" : {
         "en" : {
@@ -384,12 +1890,82 @@
         }
       }
     },
+    "Este teléfono en tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone in your cloud"
+          }
+        }
+      }
+    },
+    "Este teléfono perdió su llave" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone lost its key"
+          }
+        }
+      }
+    },
+    "Este teléfono se quitó de tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone was removed from your cloud"
+          }
+        }
+      }
+    },
+    "Este teléfono ya está en tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone is already in your cloud"
+          }
+        }
+      }
+    },
+    "Este teléfono ya forma parte de tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone is now part of your cloud."
+          }
+        }
+      }
+    },
     "Esto llega pronto a la app de iPhone." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This is coming soon to the iPhone app."
+          }
+        }
+      }
+    },
+    "Esto tarda unos segundos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This takes a few seconds."
+          }
+        }
+      }
+    },
+    "Está en tu kit de recuperación de Bento: 9 grupos de 4 caracteres." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s in your Bento recovery kit: 9 groups of 4 characters."
           }
         }
       }
@@ -444,6 +2020,116 @@
         }
       }
     },
+    "Genera uno nuevo cuando tengas el otro dispositivo a mano." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a new one when you have the other device at hand."
+          }
+        }
+      }
+    },
+    "Generar código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate code"
+          }
+        }
+      }
+    },
+    "Generar nuevo código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate new code"
+          }
+        }
+      }
+    },
+    "Generar otro código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create another code"
+          }
+        }
+      }
+    },
+    "Guarda tu kit de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save your recovery kit"
+          }
+        }
+      }
+    },
+    "Guarda tu nuevo kit de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save your new recovery kit"
+          }
+        }
+      }
+    },
+    "Guardado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "Guardar PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save PDF"
+          }
+        }
+      }
+    },
+    "Guárdalo fuera de este teléfono. Cualquiera que tenga tu Telegram y este código puede abrir tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep it away from this phone. Anyone with your Telegram and this code can open your cloud."
+          }
+        }
+      }
+    },
+    "Guárdalo fuera de tus dispositivos. Con tu Telegram y este código puedes recuperar todo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep it away from your devices. With your Telegram and this code you can recover everything."
+          }
+        }
+      }
+    },
+    "Hubo demasiados intentos. Espera un momento e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many attempts. Wait a moment and try again."
+          }
+        }
+      }
+    },
     "Importado de Telegram" : {
       "localizations" : {
         "en" : {
@@ -454,12 +2140,112 @@
         }
       }
     },
+    "Importante:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Important:"
+          }
+        }
+      }
+    },
+    "Imprimir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Print"
+          }
+        }
+      }
+    },
+    "Inicia sesión desde otro teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in from another phone"
+          }
+        }
+      }
+    },
+    "Inicia sesión en Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to Telegram"
+          }
+        }
+      }
+    },
+    "Iniciar sesión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in"
+          }
+        }
+      }
+    },
+    "Iniciar sesión en Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to Telegram"
+          }
+        }
+      }
+    },
+    "Ir a mis fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to my photos"
+          }
+        }
+      }
+    },
     "Kit de recuperación" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recovery kit"
+          }
+        }
+      }
+    },
+    "Kit de recuperación de Bento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento recovery kit"
+          }
+        }
+      }
+    },
+    "Kit de recuperación de Bento.pdf" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento recovery kit.pdf"
+          }
+        }
+      }
+    },
+    "Kit generado el" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit generated on"
           }
         }
       }
@@ -484,12 +2270,62 @@
         }
       }
     },
+    "La contraseña no es correcta. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That password isn’t right. Try again."
+          }
+        }
+      }
+    },
+    "La sesión de Bento en tu Telegram se cerró. Tu biblioteca sigue en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento’s session in your Telegram was closed. Your library is still on this phone."
+          }
+        }
+      }
+    },
+    "La solicitud fue rechazada" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request was declined"
+          }
+        }
+      }
+    },
     "Las capturas de tus dispositivos se reúnen aquí solas." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Screenshots from your devices gather here on their own."
+          }
+        }
+      }
+    },
+    "Las claves de tu nube cambiaron (por ejemplo, al quitar un dispositivo) y el código que guardaste ya no la abre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cloud’s keys changed (for example, when a device was removed) and the code you saved no longer opens it."
+          }
+        }
+      }
+    },
+    "Las claves de tu nube cambiaron al quitar el dispositivo, así que tu código anterior ya no funciona. Guarda este." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cloud’s keys changed when the device was removed, so your previous code no longer works. Save this one."
           }
         }
       }
@@ -524,12 +2360,42 @@
         }
       }
     },
+    "Listo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
     "Listo · puerto %lld" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ready · port %lld"
+          }
+        }
+      }
+    },
+    "Llega a Telegram, en tus otros dispositivos, o por SMS. Seguimos en cuanto escribas el último número." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It arrives in Telegram, on your other devices, or by SMS. We continue as soon as you type the last digit."
+          }
+        }
+      }
+    },
+    "Lo estamos intentando otra vez…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trying again…"
           }
         }
       }
@@ -544,6 +2410,16 @@
         }
       }
     },
+    "Lo que reenvíes a ese chat aparecerá en Bento, cifrado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whatever you forward to that chat shows up in Bento, encrypted."
+          }
+        }
+      }
+    },
     "Los PDF, documentos y hojas de cálculo aparecerán aquí." : {
       "localizations" : {
         "en" : {
@@ -554,12 +2430,42 @@
         }
       }
     },
+    "Los códigos duran unos minutos. Genera uno nuevo en tu otro dispositivo (Ajustes › Dispositivos › Añadir dispositivo)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes last a few minutes. Create a new one on your other device (Settings › Devices › Add device)."
+          }
+        }
+      }
+    },
     "Los videos que respaldes o subas aparecerán aquí." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The videos you back up or upload will show up here."
+          }
+        }
+      }
+    },
+    "Mantén Bento abierto en los dos dispositivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Bento open on both devices."
+          }
+        }
+      }
+    },
+    "Mostrar mi código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show my code"
           }
         }
       }
@@ -584,12 +2490,302 @@
         }
       }
     },
+    "Más tarde" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
     "Nada importado todavía" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing imported yet"
+          }
+        }
+      }
+    },
+    "Ningún equipo muestra ese código. Revisa que siga abierto en la otra pantalla." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No device is showing that code. Check that it’s still open on the other screen."
+          }
+        }
+      }
+    },
+    "No coinciden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They don’t match"
+          }
+        }
+      }
+    },
+    "No fui yo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It wasn’t me"
+          }
+        }
+      }
+    },
+    "No hay conexión con Telegram. Comprueba tu internet e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection to Telegram. Check your internet and try again."
+          }
+        }
+      }
+    },
+    "No hay conexión. Comprueba internet en los dos dispositivos e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection. Check the internet on both devices and try again."
+          }
+        }
+      }
+    },
+    "No pudimos conectar con el servicio que une tus dispositivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn’t reach the service that connects your devices."
+          }
+        }
+      }
+    },
+    "No pudimos usar el servicio de emparejamiento. Inicia sesión en Telegram en este teléfono y pide acceso a tus otros dispositivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn’t use the pairing service. Sign in to Telegram on this phone and ask your other devices for access."
+          }
+        }
+      }
+    },
+    "No se añadió el dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device wasn’t added"
+          }
+        }
+      }
+    },
+    "No se añadió este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone wasn’t added"
+          }
+        }
+      }
+    },
+    "No se pudo abrir la impresión. Guarda el PDF en su lugar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Printing couldn’t open. Save the PDF instead."
+          }
+        }
+      }
+    },
+    "No se pudo añadir el dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device couldn’t be added"
+          }
+        }
+      }
+    },
+    "No se pudo completar la acción. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The action couldn’t be completed. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo comprobar el código. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code couldn’t be checked. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo conectar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t connect"
+          }
+        }
+      }
+    },
+    "No se pudo confirmar. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t confirm. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo consultar tu kit de recuperación." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your recovery kit status couldn’t be loaded."
+          }
+        }
+      }
+    },
+    "No se pudo copiar. Guarda el PDF o escríbelo a mano." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t copy. Save the PDF or write it down."
+          }
+        }
+      }
+    },
+    "No se pudo crear tu nube. Tu cuenta sigue intacta." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cloud couldn’t be created. Your account is untouched."
+          }
+        }
+      }
+    },
+    "No se pudo desbloquear tu nube. Comprueba tu conexión e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cloud couldn’t be unlocked. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "No se pudo generar un código nuevo. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new code couldn’t be generated. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo guardar el PDF. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PDF couldn’t be saved. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo iniciar sesión en Telegram desde el otro dispositivo. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram sign-in from the other device failed. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo iniciar sesión en Telegram. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t sign in to Telegram. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo preparar un código. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A code couldn’t be prepared. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo restablecer este teléfono. Inténtalo de nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone could not be reset. Try again."
+          }
+        }
+      }
+    },
+    "No se puede revisar esta solicitud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This request can’t be reviewed"
+          }
+        }
+      }
+    },
+    "No soy yo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not me"
+          }
+        }
+      }
+    },
+    "No tengo el otro dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I don’t have the other device"
           }
         }
       }
@@ -610,6 +2806,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name"
+          }
+        }
+      }
+    },
+    "Nube a la que se unirá este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud this phone will join"
+          }
+        }
+      }
+    },
+    "Nube creada el" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud created on"
           }
         }
       }
@@ -644,12 +2860,92 @@
         }
       }
     },
+    "Número de dos cifras" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two-digit number"
+          }
+        }
+      }
+    },
+    "Número de teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone number"
+          }
+        }
+      }
+    },
+    "Número para confirmar: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Number to confirm: %@"
+          }
+        }
+      }
+    },
+    "Olvidé mi contraseña" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I forgot my password"
+          }
+        }
+      }
+    },
     "Oscuro" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dark"
+          }
+        }
+      }
+    },
+    "Otro de tus dispositivos lo quitó, así que dejó de sincronizarse. Tu biblioteca sigue en este teléfono: no se borró nada." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another of your devices removed it, so it stopped syncing. Your library is still on this phone: nothing was deleted."
+          }
+        }
+      }
+    },
+    "Otro dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other device"
+          }
+        }
+      }
+    },
+    "Otro dispositivo respondió a esta solicitud. Si no fuiste tú, cancela en el dispositivo nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another device answered this request. If it wasn’t you, cancel on the new device."
+          }
+        }
+      }
+    },
+    "PDF guardado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF saved."
           }
         }
       }
@@ -674,12 +2970,92 @@
         }
       }
     },
+    "Para usarlo: abre Bento en un dispositivo nuevo, elige «Ya uso Bento en otro dispositivo» › «No tengo el otro dispositivo», inicia sesión en Telegram y escribe este código o escanea el QR." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To use it: open Bento on a new device, choose “I already use Bento on another device” › “I don’t have the other device”, sign in to Telegram and type this code or scan the QR."
+          }
+        }
+      }
+    },
     "Para volver a entrar si pierdes tus dispositivos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "To get back in if you lose your devices"
+          }
+        }
+      }
+    },
+    "Para volver a sincronizar, únelo otra vez desde otro dispositivo o con tu kit de recuperación. Bento lo añadirá como un dispositivo nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To sync again, add it back from another device or with your recovery kit. Bento will add it as a new device."
+          }
+        }
+      }
+    },
+    "País" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Country"
+          }
+        }
+      }
+    },
+    "Pedir acceso a mis otros dispositivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask my other devices for access"
+          }
+        }
+      }
+    },
+    "Permitir avisos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications"
+          }
+        }
+      }
+    },
+    "Permitir cámara" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow camera"
+          }
+        }
+      }
+    },
+    "Pista: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hint: %@"
+          }
+        }
+      }
+    },
+    "Preparando el código QR…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the QR code…"
           }
         }
       }
@@ -694,12 +3070,32 @@
         }
       }
     },
+    "Preparando tu biblioteca…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing your library…"
+          }
+        }
+      }
+    },
     "Preparando tu nube…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Getting your cloud ready…"
+          }
+        }
+      }
+    },
+    "Preparando un código…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing a code…"
           }
         }
       }
@@ -714,6 +3110,26 @@
         }
       }
     },
+    "Probar otra vez" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "Probar sin cuenta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try without an account"
+          }
+        }
+      }
+    },
     "Pronto podrás vincularlo con tu Telegram o con otro dispositivo de Bento." : {
       "localizations" : {
         "en" : {
@@ -724,12 +3140,92 @@
         }
       }
     },
+    "Puedes escribirlo con o sin guiones, pegarlo o escanear el QR del kit." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type it with or without dashes, paste it, or scan the kit’s QR."
+          }
+        }
+      }
+    },
+    "Pulsa «Añadir» en tu otro dispositivo si aún no lo hiciste. Este teléfono solo aceptará el acceso de ese dispositivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press “Add” on your other device if you haven’t yet. This phone only accepts access from that device."
+          }
+        }
+      }
+    },
     "Qué respaldar" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "What to back up"
+          }
+        }
+      }
+    },
+    "Recibiendo acceso a tu nube…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receiving access to your cloud…"
+          }
+        }
+      }
+    },
+    "Recomendado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommended"
+          }
+        }
+      }
+    },
+    "Reenviar código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resend code"
+          }
+        }
+      }
+    },
+    "Reenviar en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resend in %@"
+          }
+        }
+      }
+    },
+    "Reenvía cosas a «Bento · Bandeja» en Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward things to “Bento · Inbox” in Telegram"
+          }
+        }
+      }
+    },
+    "Reintentar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
           }
         }
       }
@@ -764,6 +3260,66 @@
         }
       }
     },
+    "Respaldo gratis y cifrado en tu Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free, encrypted backup in your Telegram"
+          }
+        }
+      }
+    },
+    "Restablecer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset"
+          }
+        }
+      }
+    },
+    "Restablecer este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset this phone"
+          }
+        }
+      }
+    },
+    "Revisa el código: algún carácter no es correcto." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the code: a character isn’t right."
+          }
+        }
+      }
+    },
+    "Se borran los datos locales de Bento en este teléfono; lo que está en tu Telegram no se toca." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento’s local data on this phone is deleted; what is in your Telegram is not touched."
+          }
+        }
+      }
+    },
+    "Se canceló el emparejamiento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing was cancelled"
+          }
+        }
+      }
+    },
     "Se vacía sola a los 30 días" : {
       "localizations" : {
         "en" : {
@@ -774,12 +3330,102 @@
         }
       }
     },
+    "Seguir mientras se descarga" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue while it downloads"
+          }
+        }
+      }
+    },
+    "Seguir viendo mi biblioteca" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep browsing my library"
+          }
+        }
+      }
+    },
+    "Si no coinciden, elige «No soy yo»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If they don’t match, choose “Not me”."
+          }
+        }
+      }
+    },
+    "Si pierdes todos tus dispositivos, tu Telegram y este código son la única forma de recuperar tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you lose all your devices, your Telegram and this code are the only way to recover your cloud."
+          }
+        }
+      }
+    },
+    "Si prefieres no recibirlos, el progreso seguirá visible dentro de Bento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you’d rather not get them, progress stays visible inside Bento."
+          }
+        }
+      }
+    },
+    "Sin acceso a la cámara. Puedes escribir el código o permitir la cámara en Ajustes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No camera access. You can type the code or allow the camera in Settings."
+          }
+        }
+      }
+    },
     "Sin conexión. Se reanudará solo." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Offline. It will resume on its own."
+          }
+        }
+      }
+    },
+    "Sin cuenta, tus fotos y archivos solo están en este teléfono hasta que actives el respaldo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without an account, your photos and files stay only on this phone until you turn on backup."
+          }
+        }
+      }
+    },
+    "Sin el +%@; ya lo añadimos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without +%@; we add it for you."
+          }
+        }
+      }
+    },
+    "Sin guardar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved"
           }
         }
       }
@@ -800,6 +3446,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No other devices"
+          }
+        }
+      }
+    },
+    "Sin resultados" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No results"
           }
         }
       }
@@ -844,6 +3500,16 @@
         }
       }
     },
+    "Solo te avisaremos del progreso del respaldo y si algo necesita tu atención." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We’ll only tell you about backup progress and when something needs your attention."
+          }
+        }
+      }
+    },
     "Sube archivos o crea una carpeta con «Nuevo»." : {
       "localizations" : {
         "en" : {
@@ -884,6 +3550,106 @@
         }
       }
     },
+    "Sí, fui yo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, it was me"
+          }
+        }
+      }
+    },
+    "Te enviamos un código a tu app de Telegram (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We sent a code to your Telegram app (%@)."
+          }
+        }
+      }
+    },
+    "Te enviamos un código al correo de tu cuenta de Telegram (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We sent a code to the email of your Telegram account (%@)."
+          }
+        }
+      }
+    },
+    "Te enviamos un código por SMS al %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We sent a code by SMS to %@."
+          }
+        }
+      }
+    },
+    "Telegram pidió esperar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram asked to wait"
+          }
+        }
+      }
+    },
+    "Telegram pidió esperar %@. Lo intentaremos solo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram asked to wait %@. We’ll try again automatically."
+          }
+        }
+      }
+    },
+    "Telegram te llamará al %@ para darte el código." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram will call %@ with the code."
+          }
+        }
+      }
+    },
+    "Telegram va lento, sigue en marcha…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram is slow, still working…"
+          }
+        }
+      }
+    },
+    "Telegram › Ajustes › Dispositivos › Vincular dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram › Settings › Devices › Link Desktop Device"
+          }
+        }
+      }
+    },
+    "Tengo un código de emparejamiento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I have a pairing code"
+          }
+        }
+      }
+    },
     "Toca el corazón en una foto para guardarla aquí." : {
       "localizations" : {
         "en" : {
@@ -900,6 +3666,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All up to date"
+          }
+        }
+      }
+    },
+    "Todo lo que guardes aquí estará también en tu Telegram, cifrado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything you keep here is also in your Telegram, encrypted."
           }
         }
       }
@@ -924,6 +3700,136 @@
         }
       }
     },
+    "Tu biblioteca está lista" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your library is ready"
+          }
+        }
+      }
+    },
+    "Tu cuenta de Telegram tiene varias nubes de Bento y no sabemos a cuál unirte. Usa un código de emparejamiento o tu código de recuperación." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Telegram account has several Bento clouds and we don’t know which one to join. Use a pairing code or your recovery code."
+          }
+        }
+      }
+    },
+    "Tu cuenta tiene verificación en dos pasos. Escribe la contraseña que creaste en Telegram para terminar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account has two-step verification. Enter the password you created in Telegram to finish."
+          }
+        }
+      }
+    },
+    "Tu cuenta tiene verificación en dos pasos. Escribe la contraseña que creaste en Telegram." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account has two-step verification. Enter the password you created in Telegram."
+          }
+        }
+      }
+    },
+    "Tu código actual dejará de funcionar y tendrás que guardar el kit nuevo. También cambian las claves de tu nube y de tus espacios compartidos; tus otros equipos se actualizan solos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your current code will stop working and you’ll need to save the new kit. The keys of your cloud and shared spaces change too; your other devices update on their own."
+          }
+        }
+      }
+    },
+    "Tu código anterior ya no funciona. Guarda este para poder recuperar tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your previous code no longer works. Save this one so you can recover your cloud."
+          }
+        }
+      }
+    },
+    "Tu kit de recuperación ya no sirve. Genera uno nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your recovery kit no longer works. Generate a new one."
+          }
+        }
+      }
+    },
+    "Tu nube privada, en orden." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your private cloud, in order."
+          }
+        }
+      }
+    },
+    "Tu nube ya existe en esta cuenta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cloud already exists in this account"
+          }
+        }
+      }
+    },
+    "Tu número de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Telegram number"
+          }
+        }
+      }
+    },
+    "Tu otro dispositivo aprobó la entrada. Confirma solo si acabas de escribir %@ allí; si no, alguien más respondió." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your other device approved the sign-in. Confirm only if you just typed %@ there; if not, someone else answered."
+          }
+        }
+      }
+    },
+    "Tu otro dispositivo eligió «No soy yo». Si fuiste tú, genera un código nuevo e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your other device chose “Not me”. If it was you, create a new code and try again."
+          }
+        }
+      }
+    },
+    "Tu otro dispositivo no pudo iniciar sesión por ti. Inicia sesión con tu número o escanea este código con Telegram en otro teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your other device couldn’t sign in for you. Sign in with your phone number, or scan this code with Telegram on another phone."
+          }
+        }
+      }
+    },
     "Tus fotos aparecerán aquí" : {
       "localizations" : {
         "en" : {
@@ -934,12 +3840,182 @@
         }
       }
     },
+    "Tus fotos y archivos irán apareciendo poco a poco. Puedes empezar a usar Bento mientras tanto." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your photos and files will appear little by little. You can start using Bento meanwhile."
+          }
+        }
+      }
+    },
     "Tus fotos y archivos, cifrados en tu Telegram." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your photos and files, encrypted in your Telegram."
+          }
+        }
+      }
+    },
+    "Tus fotos y archivos, en orden y privados." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your photos and files, tidy and private."
+          }
+        }
+      }
+    },
+    "Un dispositivo nuevo quiere unirse" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new device wants to join"
+          }
+        }
+      }
+    },
+    "Une este teléfono a tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add this phone to your cloud"
+          }
+        }
+      }
+    },
+    "Unirme" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join"
+          }
+        }
+      }
+    },
+    "Usa el número con el que entras a Telegram. Te enviaremos un código a tu app de Telegram." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the number you sign in to Telegram with. We’ll send a code to your Telegram app."
+          }
+        }
+      }
+    },
+    "Usar código QR en otro dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use QR code on another device"
+          }
+        }
+      }
+    },
+    "Usar mi kit de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use my recovery kit"
+          }
+        }
+      }
+    },
+    "Usar mi número de teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use my phone number"
+          }
+        }
+      }
+    },
+    "Vas a dar acceso a tu nube a «%@»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re giving “%@” access to your cloud."
+          }
+        }
+      }
+    },
+    "Ve a Ajustes › Dispositivos › Vincular dispositivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Settings › Devices › Link Desktop Device."
+          }
+        }
+      }
+    },
+    "Vemos qué cambió mientras este teléfono estaba desconectado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We are looking at what changed while this phone was disconnected."
+          }
+        }
+      }
+    },
+    "Ver el código otra vez" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the code again"
+          }
+        }
+      }
+    },
+    "Ver mi biblioteca" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View my library"
+          }
+        }
+      }
+    },
+    "Verificación en dos pasos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two-step verification"
+          }
+        }
+      }
+    },
+    "Verificar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify"
+          }
+        }
+      }
+    },
+    "Verificar código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify code"
           }
         }
       }
@@ -974,8 +4050,238 @@
         }
       }
     },
+    "Visor de la cámara" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera viewfinder"
+          }
+        }
+      }
+    },
+    "Volver a Bento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Bento"
+          }
+        }
+      }
+    },
+    "Volver a conectar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect"
+          }
+        }
+      }
+    },
+    "Volver a unirme" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join again"
+          }
+        }
+      }
+    },
+    "Vuelve a conectar tu Telegram para seguir sincronizando y respaldando. Mientras tanto puedes ver todo lo que ya está aquí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect your Telegram again to keep syncing and backing up. Meanwhile you can see everything that’s already here."
+          }
+        }
+      }
+    },
+    "Ya lo guardé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I saved it"
+          }
+        }
+      }
+    },
+    "Ya no sirve" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No longer works"
+          }
+        }
+      }
+    },
+    "Ya uso Bento en otro dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I already use Bento on another device"
+          }
+        }
+      }
+    },
+    "cualquier persona con acceso a tu Telegram y a este código puede abrir tu nube. No lo compartas ni lo guardes junto a tu teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "anyone with access to your Telegram and this code can open your cloud. Don’t share it or keep it next to your phone."
+          }
+        }
+      }
+    },
+    "en marcha" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in progress"
+          }
+        }
+      }
+    },
+    "iOS ya no tiene la llave que protegía los datos de Bento en este teléfono y ya no se pueden leer. Tus archivos siguen en tu Telegram. Restablece este teléfono y vuelve a vincularlo, o usa tu kit de recuperación." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS no longer has the key that protected Bento’s data on this phone, so it can’t be read. Your files are still in your Telegram. Reset this phone and link it again, or use your recovery kit."
+          }
+        }
+      }
+    },
     "iPhone" : {
       "shouldTranslate" : false
+    },
+    "listo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "done"
+          }
+        }
+      }
+    },
+    "no se pudo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "failed"
+          }
+        }
+      }
+    },
+    "pendiente" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "waiting"
+          }
+        }
+      }
+    },
+    "«%@» ya forma parte de tu nube y está descargando tu biblioteca." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is now part of your cloud and is downloading your library."
+          }
+        }
+      }
+    },
+    "¿Añadir «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add “%@”?"
+          }
+        }
+      }
+    },
+    "¿Eres tú entrando en «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is it you signing in on “%@”?"
+          }
+        }
+      }
+    },
+    "¿Fuiste tú?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was it you?"
+          }
+        }
+      }
+    },
+    "¿Generar un nuevo código?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate a new code?"
+          }
+        }
+      }
+    },
+    "¿Restablecer este teléfono?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset this phone?"
+          }
+        }
+      }
+    },
+    "¿Te avisamos del respaldo?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get notified about your backup?"
+          }
+        }
+      }
+    },
+    "¿Tu otro dispositivo muestra emojis?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Does your other device show emojis?"
+          }
+        }
+      }
+    },
+    "¿Ves los mismos emojis en tu otro dispositivo?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do you see the same emojis on your other device?"
+          }
+        }
+      }
     },
     "Álbumes" : {
       "localizations" : {
@@ -983,6 +4289,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Albums"
+          }
+        }
+      }
+    },
+    "Úsalo ya, sin cuenta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it now, no account"
           }
         }
       }
