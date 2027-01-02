@@ -197,12 +197,15 @@ tool on GitHub-hosted runners (`release-build.yml`) and signed with `publish-rem
 
 ## Releasing, step by step
 
-1. **Changelog and version.** On a branch: `bento-release version bump <kind>` (or `changelog cut`), review
-   `CHANGELOG.md`, open the pull request and merge it.
-2. **CI on the merged commit** of `main`. `ci.yml`, `android.yml` and `android-journeys.yml` must be green on that
-   commit (`gh run list --branch main --commit <sha>`); the emulator journeys run in `android-journeys.yml`, so
-   nothing Android-heavy runs on this machine. `publish-remote` checks those runs and takes them as the release
-   evidence. A local `scripts/local-ci.sh --full --record ~/.local/state/bento/local-ci.md` is only a fallback
+1. **Changelog and version.** On a branch from the latest `main`: `bento-release version bump <kind>` (or
+   `changelog cut`), review `CHANGELOG.md`, open the pull request and merge it. The pull request changes `VERSION`,
+   so it runs the whole release CI: `ci.yml` with every job, `android.yml` and `android-journeys.yml`.
+2. **CI evidence.** `ci.yml`, `android.yml` and `android-journeys.yml` must each have a successful run of this
+   repository whose commit is the release commit or has the same git tree. A squash merge of a branch that is up to
+   date with `main` keeps the tree, so the release pull request's runs count and the merge is not tested again; if
+   `main` moved before the merge, the trees differ and the runs on `main` are needed instead. The emulator journeys
+   run in `android-journeys.yml`, so nothing Android-heavy runs on this machine. `publish-remote` checks those runs
+   (it reads each run's `head_commit.tree_id`) and takes them as the release evidence. A local `scripts/local-ci.sh --full --record ~/.local/state/bento/local-ci.md` is only a fallback
    (`publish-remote` accepts its PASS when the Actions evidence is missing) and is still required by the local
    `build --release` path. Also run `make e2e` (the multi-process journeys, a few minutes): neither CI nor local CI
    runs them ([multi-device](multi-device.md#automated-tests)).
@@ -220,7 +223,8 @@ tool on GitHub-hosted runners (`release-build.yml`) and signed with `publish-rem
    gh run list --workflow release-build.yml          # note the run id; wait until it succeeds
    ```
 
-   Every component is built unsigned on GitHub runners (about an hour), and `stage-draft` puts the product assets
+   Every component is built unsigned on GitHub runners (about 50 minutes cold, less with the caches that
+   `release-cache.yml` keeps warm; see [CI](ci.md#release-caches)), and `stage-draft` puts the product assets
    on a **Draft** release `vX.Y.Z` (see [GitHub Actions](#github-actions)). Nothing heavy is built on this machine.
 5. **Sign and publish** with the production environment sourced:
 

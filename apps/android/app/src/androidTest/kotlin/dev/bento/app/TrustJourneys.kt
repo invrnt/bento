@@ -14,6 +14,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -162,10 +163,32 @@ internal class Journey(val compose: ComposeTestRule) {
         phoneStep("Usar mi número de teléfono", "Número de teléfono")
         if (seeded != null) pickColombia()
         type("Número de teléfono", seeded ?: "3001234567")
-        tap("Enviar código")
+        sendPhoneCode()
         // An account that is still (or again) authorized skips the code: the flow simply moves on.
         val codeShown = runCatching { waitText("Escribe el código", 20_000) }.isSuccess
         if (codeShown) type("Código de Telegram", FAKE_CODE)
+    }
+
+    /**
+     * Taps "Enviar código" until the phone step is left. On a freshly booted CI emulator the first tap sometimes
+     * lands while the keyboard is still opening and the button is relaid out, and nothing happens: the journey then
+     * waited minutes for a screen that never came (j12 on 1 Jan 2027).
+     */
+    private fun sendPhoneCode() {
+        val send = hasText("Enviar código") and hasClickAction() and isEnabled()
+        val field = hasContentDescription("Número de teléfono", substring = true)
+        fun left() = compose.onAllNodes(field, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        repeat(SEND_CODE_ATTEMPTS) { attempt ->
+            // While a request is in flight the button is disabled; the step may also be left meanwhile.
+            compose.waitUntil(60_000) { left() || compose.onAllNodes(send).fetchSemanticsNodes().isNotEmpty() }
+            if (left()) return
+            compose.waitForIdle()
+            compose.onNode(send).performClick()
+            if (runCatching { compose.waitUntil(SEND_CODE_WAIT_MS) { left() } }.isSuccess) return
+            android.util.Log.w("BentoJourney", "still on the phone step after tap ${attempt + 1}; tapping again")
+        }
+        dumpScreen("send-code")
+        throw AssertionError("still on the phone step after $SEND_CODE_ATTEMPTS taps on Enviar código")
     }
 
     private fun pickColombia() {
@@ -203,6 +226,8 @@ internal class Journey(val compose: ComposeTestRule) {
 
     companion object {
         const val FAKE_CODE = "12345"
+        private const val SEND_CODE_ATTEMPTS = 3
+        private const val SEND_CODE_WAIT_MS = 15_000L
     }
 }
 

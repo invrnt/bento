@@ -84,9 +84,13 @@ class FilesJourneysTest {
     fun j06_shareToBento() {
         joinHostCloud()
         val folder = runBlocking { journey.phone.createFolder(FolderCreateRequest(name = "Compartidos")) }
+        // A freshly booted emulator's MediaProvider is still scanning the volumes it just mounted. An item inserted
+        // during that scan can lose its owner, and the share intent below then fails with "UID … does not have
+        // permission to content://media/…" (seen on CI, Dec 2026 and Jan 2027). Wait for the scan to settle first.
+        waitForMediaIdle()
         val uris =
-            (1..3).map { insertImage("Playa $it $run.jpg", Color.rgb(40 * it, 120, 200)) } +
-                insertDownload("BentoShare", "Contrato $run.pdf", "application/pdf", pdf("Contrato"))
+            (1..3).map { readable { insertImage("Playa $it $run.jpg", Color.rgb(40 * it, 120, 200)) } } +
+                readable { insertDownload("BentoShare", "Contrato $run.pdf", "application/pdf", pdf("Contrato")) }
         journey.scenario?.close()
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE)
             .setClass(journey.context, ShareActivity::class.java)
@@ -336,6 +340,29 @@ class FilesJourneysTest {
         }
     }
 
+    /**
+     * What the test-only `MediaStore.waitForIdle` does: MediaProvider's `wait_for_idle` call returns once its pending
+     * work (the boot-time volume scans included) is done. Best effort: an older provider just returns.
+     */
+    private fun waitForMediaIdle() {
+        runCatching { resolver.call(MediaStore.AUTHORITY, "wait_for_idle", null, null) }
+    }
+
+    /** Inserts with [insert] until this app can read the item back (a scan racing the insert can drop its owner). */
+    private fun readable(insert: () -> Uri): Uri {
+        repeat(MEDIA_INSERT_ATTEMPTS - 1) {
+            val uri = insert()
+            waitForMediaIdle()
+            if (runCatching { resolver.openInputStream(uri)!!.close() }.isSuccess) return uri
+            android.util.Log.w("BentoJourney", "lost access to $uri after inserting it; inserting again")
+            runCatching { resolver.delete(uri, null, null) }
+        }
+        val uri = insert()
+        waitForMediaIdle()
+        resolver.openInputStream(uri)!!.close() // fails here, clearly, if access is lost again
+        return uri
+    }
+
     private fun insertImage(name: String, color: Int): Uri {
         val bitmap = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
         val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
@@ -416,6 +443,7 @@ class FilesJourneysTest {
     private companion object {
         const val SHEET_BUDGET_MS = 200L
         const val MENU_ATTEMPTS = 3
+        const val MEDIA_INSERT_ATTEMPTS = 3
         const val SEARCH_PILL = "Buscar en Bento"
     }
 }

@@ -1,0 +1,131 @@
+# Warms the build caches that release-build.yml reads, so a release does not compile its dependencies from scratch
+# (the Intel Mac CLI took 33 minutes cold in 0.10.0, most of the release's wall time).
+#
+# Who may write what release-build.yml restores: only this workflow, and only its runs on main count. GitHub scopes
+# caches by ref: a release run on a vX.Y.Z tag sees the caches of that tag and of main, never those of a pull request
+# or another branch. Pull requests cannot write main's caches at all, and release-build.yml itself never saves one,
+# dry runs included. So every cached object in a signed build was compiled from code merged into main. A run of this
+# workflow on another branch (to try it) only fills that branch's caches, which no release can see.
+# scripts/ci/release-cache.test.ts checks the keys and that nothing else saves them.
+#
+# Runs on main when the dependencies or the build scripts change, daily (GitHub evicts a cache unused for 7 days),
+# and by hand. A run whose cache is already current only restores it and stops.
+name: Release cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/engine/Cargo.lock
+      - apps/engine/Cargo.toml
+      - apps/engine/.cargo/**
+      - scripts/build-engine.sh
+      - scripts/build-addons.sh
+      - scripts/build-llama-server.sh
+      - scripts/build-llama-server.ps1
+      - scripts/build-libheif.sh
+      - .github/actions/rust-engine-setup/**
+      - .github/workflows/release-cache.yml
+  schedule:
+    - cron: "23 7 * * *" # daily, 02:23 in Bogotá
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: "1.4.5"
+  RUST_TOOLCHAIN: "1.98.0" # keep equal to RUST_TOOLCHAIN in ci.yml and release-build.yml
+
+jobs:
+  # Mirrors release-build.yml's desktop-cli job up to the cargo build, with the same environment (rust-cache hashes
+  # RUST*/CARGO* variables into its key) and no secrets: the Telegram values only reach the workspace crates, which
+  # rust-cache never stores and every release recompiles.
+  engine:
+    name: engine / ${{ matrix.id }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: windows-x64, runner: windows-2025 }
+          - { id: macos-x64, runner: macos-15-intel }
+          - { id: macos-arm64, runner: macos-15 }
+          - { id: linux-x64, runner: ubuntu-22.04 }
+          - { id: linux-arm64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: Keep LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust engine toolchain and libheif
+        id: setup
+        uses: ./.github/actions/rust-engine-setup
+        with:
+          cache-key: ${{ matrix.id }}
+          cache-prefix: release
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Release-profile engine build (what bento-release's cli-build runs)
+        if: steps.setup.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/build-engine.sh --out "$RUNNER_TEMP/engine"
+
+  # Mirrors release-build.yml's addons job: bento-ocr and bento-faces (cargo) and llama-server (CMake).
+  addons:
+    name: addons / ${{ matrix.id }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: windows-x64, runner: windows-2025 }
+          - { id: macos-x64, runner: macos-15-intel }
+          - { id: macos-arm64, runner: macos-15 }
+          - { id: linux-x64, runner: ubuntu-22.04 }
+          - { id: linux-arm64, runner: ubuntu-22.04-arm, llama-cc: clang-15, llama-cxx: clang++-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: Keep LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain (bento-ocr)
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+      - id: cargo-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/engine -> target
+          shared-key: release-addons-${{ matrix.id }}
+      - id: llama-cache
+        name: Cache llama-server build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/llama-server
+          key: release-llama-${{ matrix.id }}-${{ hashFiles('scripts/build-llama-server.sh', 'scripts/build-llama-server.ps1') }}
+      - name: Linux build tools
+        if: runner.os == 'Linux' && (steps.cargo-cache.outputs.cache-hit != 'true' || steps.llama-cache.outputs.cache-hit != 'true')
+        env:
+          LLAMA_CC: ${{ matrix.llama-cc }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake ninja-build build-essential ${LLAMA_CC:+"$LLAMA_CC"}
+      - name: Addons build (what bento-release's addons-build runs)
+        if: steps.cargo-cache.outputs.cache-hit != 'true' || steps.llama-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          BENTO_LLAMA_CC: ${{ matrix.llama-cc }}
+          BENTO_LLAMA_CXX: ${{ matrix.llama-cxx }}
+        run: bash scripts/build-addons.sh --out "$RUNNER_TEMP/addons" --only all
