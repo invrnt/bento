@@ -265,7 +265,7 @@ public final class IOSPhotoLibrary: BentoFFI.MediaStoreSource, @unchecked Sendab
             }
             if let history {
                 let changes = ChangeAccumulator()
-                history.enumerateChanges { change, _ in
+                for change in history {
                     if let details = try? change.changeDetails(for: .asset) {
                         changes.touched.formUnion(details.insertedLocalIdentifiers)
                         changes.touched.formUnion(details.updatedLocalIdentifiers)
