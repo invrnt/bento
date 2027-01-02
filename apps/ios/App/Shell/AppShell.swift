@@ -18,6 +18,7 @@ enum AppRoute: Hashable {
     case settingsPage(SettingsPage)
     case activity
     case deviceReview(String)
+    case collections(CollectionsDestination)
 }
 
 /// App shell: one navigation stack per tab (each keeps its path and scroll position), the lacquer tab bar, the
@@ -107,6 +108,7 @@ struct AppShell: View {
             showsAccount = false
             path(for: tab).wrappedValue.append(target.route)
         }
+        .environment(\.collections, model.collections)
     }
 
     private var tabItems: [BentoTabItem<AppTab>] {
@@ -172,6 +174,7 @@ struct AppShell: View {
             SettingsPageScreen(page: page, model: model, navigation: settingsNavigation(item))
         case .activity: ActivityScreen(model: model, navigation: activityNavigation(item))
         case let .deviceReview(id): DeviceReviewScreen(deviceID: id, model: model)
+        case let .collections(destination): CollectionsDestinationView(destination: destination)
         }
     }
 
@@ -255,6 +258,7 @@ struct TabRoot<Content: View>: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { SpaceSwitcherBar() }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: BentoSpacing.s2) {
                 BentoSearchPill("Buscar en Bento", action: onSearch)

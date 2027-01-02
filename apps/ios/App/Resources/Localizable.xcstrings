@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "%@ (tú)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (you)"
+          }
+        }
+      }
+    },
     "%@ de %@" : {
       "localizations" : {
         "en" : {
@@ -17,6 +27,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ of %2$@ characters"
+          }
+        }
+      }
+    },
+    "%@ eliminó %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ deleted %@"
           }
         }
       }
@@ -81,12 +101,92 @@
         }
       }
     },
+    "%@ no la necesitaba: su Bento todavía puede abrir %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ didn’t need it: their Bento can still open %@."
+          }
+        }
+      }
+    },
+    "%@ no llegó a entrar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ didn’t get in"
+          }
+        }
+      }
+    },
+    "%@ pide recuperar el acceso" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is asking to get access back"
+          }
+        }
+      }
+    },
     "%@ quiere entrar en %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ wants to join %@"
+          }
+        }
+      }
+    },
+    "%@ te invita a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ invites you to %@"
+          }
+        }
+      }
+    },
+    "%@ te quitó de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ removed you from %@"
+          }
+        }
+      }
+    },
+    "%@ todavía está enviando cambios a Telegram. Inténtalo de nuevo en un momento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is still sending changes to Telegram. Try again in a moment."
+          }
+        }
+      }
+    },
+    "%@ todavía no está listo en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn’t ready on this phone yet."
+          }
+        }
+      }
+    },
+    "%@ todavía no está listo en este teléfono. Inténtalo de nuevo en un momento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn’t ready on this phone yet. Try again in a moment."
           }
         }
       }
@@ -101,6 +201,36 @@
         }
       }
     },
+    "%@ ya está en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is now in %@"
+          }
+        }
+      }
+    },
+    "%@ ya no está en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is no longer in %@"
+          }
+        }
+      }
+    },
+    "%@ ya no está en %@. Esa cuenta de Telegram no puede volver." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is no longer in %@. That Telegram account can’t come back."
+          }
+        }
+      }
+    },
     "%@ ya no existe" : {
       "localizations" : {
         "en" : {
@@ -111,12 +241,52 @@
         }
       }
     },
+    "%@ ya no se muestra" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is no longer shown"
+          }
+        }
+      }
+    },
+    "%@ ya puede abrir %@ otra vez" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can open %@ again"
+          }
+        }
+      }
+    },
+    "%@ ya tiene el máximo de personas. Para admitir a alguien, antes tiene que salir otra." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ already has the most people it can. Someone has to leave before you let anyone in."
+          }
+        }
+      }
+    },
     "%@ · hubo un problema, se reintentará" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · there was a problem, it will retry"
+          }
+        }
+      }
+    },
+    "%@ · pendiente" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · pending"
           }
         }
       }
@@ -171,6 +341,16 @@
         }
       }
     },
+    "%@. Necesita tu atención" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Needs your attention"
+          }
+        }
+      }
+    },
     "%lld GB" : {
       "localizations" : {
         "en" : {
@@ -187,6 +367,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld files couldn’t be uploaded"
+          }
+        }
+      }
+    },
+    "%lld archivos que añadiste solo están en este teléfono. Si sales ahora, se perderán." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file you added is only on this phone. If you leave now, it’ll be lost."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files you added are only on this phone. If you leave now, they’ll be lost."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld archivo que añadiste solo está en este teléfono. Si sales ahora, se perderá."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld archivos que añadiste solo están en este teléfono. Si sales ahora, se perderán."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld archivos · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld files · %@"
           }
         }
       }
@@ -317,6 +547,86 @@
         }
       }
     },
+    "%lld elementos enviados a la papelera" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item moved to the trash"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items moved to the trash"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elemento enviado a la papelera"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elementos enviados a la papelera"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld elementos quitados del álbum" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item removed from the album"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items removed from the album"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elemento quitado del álbum"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elementos quitados del álbum"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld elementos siguen en la papelera: solo puede eliminarlos quien los añadió o quien organiza el espacio." : {
       "localizations" : {
         "en" : {
@@ -357,6 +667,46 @@
         }
       }
     },
+    "%lld fotos" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fotos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld fotos de «%@» no se pudieron respaldar" : {
       "localizations" : {
         "en" : {
@@ -377,12 +727,132 @@
         }
       }
     },
+    "%lld me gusta" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld like"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld likes"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld me gusta"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld me gusta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld minutos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld minutes"
+          }
+        }
+      }
+    },
+    "%lld personas" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld persona"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld personas"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld personas perderán el acceso y los archivos se borrarán de Telegram. No se puede deshacer." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person will lose access and the files will be deleted from Telegram. This can’t be undone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people will lose access and the files will be deleted from Telegram. This can’t be undone."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld persona perderá el acceso y los archivos se borrarán de Telegram. No se puede deshacer."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld personas perderán el acceso y los archivos se borrarán de Telegram. No se puede deshacer."
+                }
+              }
+            }
           }
         }
       }
@@ -487,6 +957,16 @@
         }
       }
     },
+    "1 día" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 day"
+          }
+        }
+      }
+    },
     "1 elemento" : {
       "localizations" : {
         "en" : {
@@ -557,6 +1037,16 @@
         }
       }
     },
+    "1. Envíale el enlace o muéstrale el código." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Send them the link or show them the code."
+          }
+        }
+      }
+    },
     "12 caracteres. También puedes pegar el enlace que muestra el equipo nuevo." : {
       "localizations" : {
         "en" : {
@@ -587,12 +1077,52 @@
         }
       }
     },
+    "2. Te avisaremos cuando pida entrar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. We’ll let you know when they ask to join."
+          }
+        }
+      }
+    },
+    "3. Tú decides si entra." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. You decide whether they get in."
+          }
+        }
+      }
+    },
     "5 min" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "5 min"
+          }
+        }
+      }
+    },
+    "7 días" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7 days"
+          }
+        }
+      }
+    },
+    "Abeja" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bee"
           }
         }
       }
@@ -637,6 +1167,16 @@
         }
       }
     },
+    "Abriendo la invitación…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening the invitation…"
+          }
+        }
+      }
+    },
     "Abriendo tu nube…" : {
       "localizations" : {
         "en" : {
@@ -663,6 +1203,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open"
+          }
+        }
+      }
+    },
+    "Abrir %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@"
           }
         }
       }
@@ -867,12 +1417,42 @@
         }
       }
     },
+    "Admite solo a quien conozcas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only let in people you know."
+          }
+        }
+      }
+    },
+    "Admitir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let in"
+          }
+        }
+      }
+    },
     "Agrupa fotos de cualquier fecha en un álbum. Las fotos no se mueven." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Group photos from any date in an album. The photos don’t move."
+          }
+        }
+      }
+    },
+    "Ahora es %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now it’s %@"
           }
         }
       }
@@ -887,12 +1467,32 @@
         }
       }
     },
+    "Ahí no hay ningún enlace de invitación completo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s no complete invitation link in there."
+          }
+        }
+      }
+    },
     "Ajustes" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings"
+          }
+        }
+      }
+    },
+    "Ajustes del espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space settings"
           }
         }
       }
@@ -913,6 +1513,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Right away"
+          }
+        }
+      }
+    },
+    "Algo cambió mientras decidías, así que no se hizo nada. Mira cómo está ahora." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something changed while you were deciding, so nothing was done. Look at how it is now."
+          }
+        }
+      }
+    },
+    "Algo falló al entrar. Pídele a %@ una invitación nueva." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something went wrong while joining. Ask %@ for a new invitation."
           }
         }
       }
@@ -957,12 +1577,32 @@
         }
       }
     },
+    "Ancla" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anchor"
+          }
+        }
+      }
+    },
     "Antes de continuar" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Before you continue"
+          }
+        }
+      }
+    },
+    "Antes de devolver el acceso, confirma que los emojis coinciden." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before giving access back, confirm that the emojis match."
           }
         }
       }
@@ -1057,6 +1697,16 @@
         }
       }
     },
+    "Arcoíris" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rainbow"
+          }
+        }
+      }
+    },
     "Arrancó en %lld ms · puerto %lld" : {
       "localizations" : {
         "en" : {
@@ -1097,6 +1747,16 @@
         }
       }
     },
+    "Auriculares" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Headphones"
+          }
+        }
+      }
+    },
     "Automático" : {
       "localizations" : {
         "en" : {
@@ -1117,12 +1777,72 @@
         }
       }
     },
+    "Avisamos a %@. Puedes cerrar esta pantalla: te avisaremos cuando te admita." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We told %@. You can close this screen: we’ll let you know when they let you in."
+          }
+        }
+      }
+    },
+    "Avisarme de novedades" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell me about new things"
+          }
+        }
+      }
+    },
     "Avisos de Bento" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bento alerts"
+          }
+        }
+      }
+    },
+    "Azul" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blue"
+          }
+        }
+      }
+    },
+    "Añade fotos de cualquier fecha. No se mueven de su sitio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add photos from any date. They don’t move from where they are."
+          }
+        }
+      }
+    },
+    "Añade un comentario (opcional)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a comment (optional)"
+          }
+        }
+      }
+    },
+    "Añadido a «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to “%@”"
           }
         }
       }
@@ -1157,6 +1877,36 @@
         }
       }
     },
+    "Añadir %lld a un álbum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %lld to an album"
+          }
+        }
+      }
+    },
+    "Añadir a favoritos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to favorites"
+          }
+        }
+      }
+    },
+    "Añadir a un álbum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to an album"
+          }
+        }
+      }
+    },
     "Añadir a «%@»" : {
       "localizations" : {
         "en" : {
@@ -1183,6 +1933,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add device"
+          }
+        }
+      }
+    },
+    "Añadir fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add photos"
+          }
+        }
+      }
+    },
+    "Añadir nombre" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add name"
           }
         }
       }
@@ -1303,6 +2073,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not linked yet"
+          }
+        }
+      }
+    },
+    "Balón" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ball"
           }
         }
       }
@@ -1430,6 +2210,16 @@
         }
       }
     },
+    "Bento no está conectado a Telegram. Vuelve a conectarlo en Ajustes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento isn’t connected to Telegram. Connect it again in Settings."
+          }
+        }
+      }
+    },
     "Bento no guarda el código: solo lo verás al generarlo." : {
       "localizations" : {
         "en" : {
@@ -1446,6 +2236,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bento can’t see your photos"
+          }
+        }
+      }
+    },
+    "Bento no responde. Espera un momento e inténtalo de nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento isn’t responding. Wait a moment and try again."
           }
         }
       }
@@ -1480,12 +2280,32 @@
         }
       }
     },
+    "Bento renovará el acceso de las personas que están ahora en %@. Nadie sale y no se pierde nada." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento will renew access for the people in %@ now. Nobody leaves and nothing is lost."
+          }
+        }
+      }
+    },
     "Bento se desconectó de Telegram" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bento was disconnected from Telegram"
+          }
+        }
+      }
+    },
+    "Bento se está preparando" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento is getting ready"
           }
         }
       }
@@ -1516,6 +2336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bento can only see 1 photo"
+          }
+        }
+      }
+    },
+    "Bento todavía está borrando lo que había de %@ en este teléfono. Inténtalo de nuevo en un momento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento is still deleting what this phone had from %@. Try again in a moment."
           }
         }
       }
@@ -1580,6 +2410,16 @@
         }
       }
     },
+    "Bicicleta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bicycle"
+          }
+        }
+      }
+    },
     "Bloquear después de" : {
       "localizations" : {
         "en" : {
@@ -1596,6 +2436,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App lock"
+          }
+        }
+      }
+    },
+    "Bombilla" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light bulb"
           }
         }
       }
@@ -1810,6 +2660,16 @@
         }
       }
     },
+    "Caballo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horse"
+          }
+        }
+      }
+    },
     "Caché y elementos sin conexión" : {
       "localizations" : {
         "en" : {
@@ -1820,12 +2680,42 @@
         }
       }
     },
+    "Cactus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cactus"
+          }
+        }
+      }
+    },
     "Cada día, cuántas veces usas cada función; cada semana, rangos de tamaño. Con un seudónimo aleatorio, sin archivos, nombres, búsquedas ni tu cuenta." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Each day, how many times you use each feature; each week, size ranges. With a random pseudonym, never files, names, searches or your account."
+          }
+        }
+      }
+    },
+    "Cada una sirve para una persona." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each one works for one person."
+          }
+        }
+      }
+    },
+    "Caduca en" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires in"
           }
         }
       }
@@ -1880,6 +2770,26 @@
         }
       }
     },
+    "Cambiar nombre" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename"
+          }
+        }
+      }
+    },
+    "Cambiar nombre y color" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change name and color"
+          }
+        }
+      }
+    },
     "Cambiar número" : {
       "localizations" : {
         "en" : {
@@ -1920,6 +2830,26 @@
         }
       }
     },
+    "Campana" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bell"
+          }
+        }
+      }
+    },
+    "Canal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channel"
+          }
+        }
+      }
+    },
     "Canales privados en tu Telegram" : {
       "localizations" : {
         "en" : {
@@ -1936,6 +2866,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Cancelar invitación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel invitation"
+          }
+        }
+      }
+    },
+    "Cancelar selección" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel selection"
+          }
+        }
+      }
+    },
+    "Cancelar solicitud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel request"
+          }
+        }
+      }
+    },
+    "Cancelaste tu solicitud." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You cancelled your request."
+          }
+        }
+      }
+    },
+    "Candado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock"
           }
         }
       }
@@ -1966,6 +2946,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Faces in photos"
+          }
+        }
+      }
+    },
+    "Cargando" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading"
+          }
+        }
+      }
+    },
+    "Cargando las personas…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading people…"
           }
         }
       }
@@ -2070,6 +3070,16 @@
         }
       }
     },
+    "Cerdo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pig"
+          }
+        }
+      }
+    },
     "Cerrado" : {
       "localizations" : {
         "en" : {
@@ -2120,6 +3130,36 @@
         }
       }
     },
+    "Chat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        }
+      }
+    },
+    "Chats" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats"
+          }
+        }
+      }
+    },
+    "Chincheta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pushpin"
+          }
+        }
+      }
+    },
     "Cierra Bento y vuelve a abrirlo para empezar de nuevo. Tu nube y tus otros dispositivos no cambiaron." : {
       "localizations" : {
         "en" : {
@@ -2140,6 +3180,16 @@
         }
       }
     },
+    "Cifrando y subiendo la foto…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypting and uploading the photo…"
+          }
+        }
+      }
+    },
     "Claro" : {
       "localizations" : {
         "en" : {
@@ -2156,6 +3206,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Encryption keys on this phone"
+          }
+        }
+      }
+    },
+    "Clip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperclip"
+          }
+        }
+      }
+    },
+    "Coche" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Car"
+          }
+        }
+      }
+    },
+    "Cohete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rocket"
           }
         }
       }
@@ -2200,6 +3280,36 @@
         }
       }
     },
+    "Color" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
+          }
+        }
+      }
+    },
+    "Comentario eliminado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment deleted"
+          }
+        }
+      }
+    },
+    "Comentarios" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comments"
+          }
+        }
+      }
+    },
     "Como no lo confirmaste, este teléfono no aceptó ningún acceso. Vuelve a pedirlo o usa tu código de recuperación." : {
       "localizations" : {
         "en" : {
@@ -2216,6 +3326,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compare these emojis with the ones the new device shows. If they match, add it."
+          }
+        }
+      }
+    },
+    "Comparar con %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with %@"
+          }
+        }
+      }
+    },
+    "Comparar emojis" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare emojis"
           }
         }
       }
@@ -2260,6 +3390,16 @@
         }
       }
     },
+    "Compartir…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share…"
+          }
+        }
+      }
+    },
     "Comprobando el archivo…" : {
       "localizations" : {
         "en" : {
@@ -2286,6 +3426,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Checking your cloud…"
+          }
+        }
+      }
+    },
+    "Comprueba con %@, en persona o por llamada, que ve los mismos emojis en su Bento. Así sabes que nadie se metió en medio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check with %@, in person or on a call, that they see the same emojis in their Bento. That way you know nobody got in between."
           }
         }
       }
@@ -2510,6 +3660,16 @@
         }
       }
     },
+    "Conejo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rabbit"
+          }
+        }
+      }
+    },
     "Configura un código en el teléfono para usarlo." : {
       "localizations" : {
         "en" : {
@@ -2670,12 +3830,52 @@
         }
       }
     },
+    "Copiar enlace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy link"
+          }
+        }
+      }
+    },
+    "Crea uno para tu familia o un viaje: todos ven y añaden fotos y archivos en el mismo sitio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create one for your family or a trip: everyone sees and adds photos and files in the same place."
+          }
+        }
+      }
+    },
     "Creada el %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Created %@"
+          }
+        }
+      }
+    },
+    "Creado por %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Created by %@"
+          }
+        }
+      }
+    },
+    "Creando %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating %@…"
           }
         }
       }
@@ -2710,12 +3910,72 @@
         }
       }
     },
+    "Crear enlace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create link"
+          }
+        }
+      }
+    },
+    "Crear enlace público" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create public link"
+          }
+        }
+      }
+    },
+    "Crear espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create space"
+          }
+        }
+      }
+    },
     "Crear mi nube" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create my cloud"
+          }
+        }
+      }
+    },
+    "Crear un espacio compartido…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a shared space…"
+          }
+        }
+      }
+    },
+    "Crear álbum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create album"
+          }
+        }
+      }
+    },
+    "Creaste muchos enlaces hoy. Vuelve a intentarlo mañana." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You created a lot of links today. Try again tomorrow."
           }
         }
       }
@@ -2736,6 +3996,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Any"
+          }
+        }
+      }
+    },
+    "Cualquiera con el enlace podrá ver esta foto, aunque no use Bento. Se cifra en este teléfono y la clave va en el enlace: ni siquiera Bento puede verla." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anyone with the link can see this photo, even without Bento. It’s encrypted on this phone and the key is in the link: not even Bento can see it."
+          }
+        }
+      }
+    },
+    "Cuando entres, tú y %@ podrán comparar estos emojis en Personas › Verificar, para comprobar que nadie se metió en medio:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once you’re in, you and %@ can compare these emojis in People › Verify, to check that nobody got in between:"
           }
         }
       }
@@ -2870,12 +4150,32 @@
         }
       }
     },
+    "Código para entrar en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code to join %@"
+          }
+        }
+      }
+    },
     "Código: %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code: %@"
+          }
+        }
+      }
+    },
+    "Dando acceso a %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giving %@ access…"
           }
         }
       }
@@ -2920,6 +4220,36 @@
         }
       }
     },
+    "Dejará de ver el espacio en todos sus dispositivos. No podrá volver a este espacio con esa cuenta de Telegram." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They’ll stop seeing the space on all their devices. They won’t be able to come back to this space with that Telegram account."
+          }
+        }
+      }
+    },
+    "Dejarás de pedir entrar en %@. Mientras la invitación siga abierta, puedes volver a pedirlo con el mismo enlace." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ll stop asking to join %@. While the invitation is open, you can ask again with the same link."
+          }
+        }
+      }
+    },
+    "Dejarás de ver %@ en todos tus dispositivos. Lo que añadiste se queda para los demás. Si quieres conservar algo, guárdalo antes en tu espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ll stop seeing %@ on all your devices. What you added stays for the others. If you want to keep something, save it to your space first."
+          }
+        }
+      }
+    },
     "Desaparecerá para siempre para todas las personas de %@. No se puede deshacer." : {
       "localizations" : {
         "en" : {
@@ -2960,6 +4290,26 @@
         }
       }
     },
+    "Descargando %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading %@…"
+          }
+        }
+      }
+    },
+    "Descargando %@… %@ de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading %@… %@ of %@"
+          }
+        }
+      }
+    },
     "Descargando %lld archivos" : {
       "localizations" : {
         "en" : {
@@ -2986,6 +4336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Downloading your library…"
+          }
+        }
+      }
+    },
+    "Descargando…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading…"
           }
         }
       }
@@ -3066,6 +4426,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "From your photo library"
+          }
+        }
+      }
+    },
+    "Despertador" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm clock"
           }
         }
       }
@@ -3180,6 +4550,26 @@
         }
       }
     },
+    "Editando comentario" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editing comment"
+          }
+        }
+      }
+    },
+    "Editar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        }
+      }
+    },
     "El acceso se quitó en los ajustes del teléfono. Lo ya respaldado sigue en tu nube." : {
       "localizations" : {
         "en" : {
@@ -3206,6 +4596,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The file or its saved copy is gone."
+          }
+        }
+      }
+    },
+    "El archivo tal como lo guardaste." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file just as you saved it."
           }
         }
       }
@@ -3260,6 +4660,26 @@
         }
       }
     },
+    "El enlace está incompleto o no es de una invitación. Pide que te lo envíen otra vez, o pégalo aquí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link is incomplete or isn’t an invitation. Ask them to send it again, or paste it here."
+          }
+        }
+      }
+    },
+    "El enlace y el código dejarán de funcionar. Puedes crear otra invitación cuando quieras." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link and the code will stop working. You can create another invitation whenever you want."
+          }
+        }
+      }
+    },
     "El grupo %lld no coincide con el de tu kit. Revísalo." : {
       "localizations" : {
         "en" : {
@@ -3306,6 +4726,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The engine could not start"
+          }
+        }
+      }
+    },
+    "El nombre no coincide. Escríbelo tal como aparece." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The name doesn’t match. Type it exactly as shown."
           }
         }
       }
@@ -3370,6 +4800,16 @@
         }
       }
     },
+    "El servicio de enlaces está lleno por ahora. Inténtalo más tarde." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link service is full right now. Try again later."
+          }
+        }
+      }
+    },
     "El servidor de emparejamiento solo se usa al añadir un dispositivo y tampoco ve tus datos." : {
       "localizations" : {
         "en" : {
@@ -3396,6 +4836,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The phone ran out of space."
+          }
+        }
+      }
+    },
+    "Elefante" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elephant"
           }
         }
       }
@@ -3450,6 +4900,36 @@
         }
       }
     },
+    "Elige un chat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a chat"
+          }
+        }
+      }
+    },
+    "Elige un chat, marca lo que quieres y se importa en segundo plano. Lo importado aparece también en Fotos y Archivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a chat, check what you want and it’s imported in the background. What you import also shows up in Photos and Files."
+          }
+        }
+      }
+    },
+    "Eliminando %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleting %@…"
+          }
+        }
+      }
+    },
     "Eliminar" : {
       "localizations" : {
         "en" : {
@@ -3460,12 +4940,72 @@
         }
       }
     },
+    "Eliminar %@ para todos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@ for everyone"
+          }
+        }
+      }
+    },
+    "Eliminar %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@…"
+          }
+        }
+      }
+    },
     "Eliminar para siempre" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete forever"
+          }
+        }
+      }
+    },
+    "Eliminar para todos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete for everyone"
+          }
+        }
+      }
+    },
+    "Eliminar álbum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete album"
+          }
+        }
+      }
+    },
+    "Eliminaste %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You deleted %@"
+          }
+        }
+      }
+    },
+    "Emojis de seguridad: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safety emojis: %@"
           }
         }
       }
@@ -3520,6 +5060,16 @@
         }
       }
     },
+    "En cuanto el motor esté listo verás aquí tus colecciones." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As soon as the engine is ready you’ll see your collections here."
+          }
+        }
+      }
+    },
     "En curso" : {
       "localizations" : {
         "en" : {
@@ -3556,6 +5106,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "On the other device, sign in to Telegram and choose “Ask my other devices for access”. The request will appear in Devices for you to approve."
+          }
+        }
+      }
+    },
+    "En esas fotos no hay ninguna cara de esta persona." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s no face of this person in those photos."
           }
         }
       }
@@ -3640,12 +5200,52 @@
         }
       }
     },
+    "Enlace borrado. Ya nadie puede abrirlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link deleted. Nobody can open it anymore."
+          }
+        }
+      }
+    },
+    "Enlace copiado. Se borrará del portapapeles en 5 minutos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link copied. It will be removed from the clipboard in 5 minutes."
+          }
+        }
+      }
+    },
+    "Enlace o mensaje de la invitación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitation link or message"
+          }
+        }
+      }
+    },
     "Enlace para unirse a tu nube de Bento" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Link to join your Bento cloud"
+          }
+        }
+      }
+    },
+    "Enlace público" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public link"
           }
         }
       }
@@ -3670,6 +5270,26 @@
         }
       }
     },
+    "Entra en un espacio compartido" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join a shared space"
+          }
+        }
+      }
+    },
+    "Entrar con una invitación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join with an invitation"
+          }
+        }
+      }
+    },
     "Entrar en «%@»" : {
       "localizations" : {
         "en" : {
@@ -3680,12 +5300,52 @@
         }
       }
     },
+    "Entre tus espacios y tus solicitudes ya llegas al máximo. Para entrar en este, cancela una solicitud o sal de un espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Between your spaces and your requests you’re at the limit. To join this one, cancel a request or leave a space."
+          }
+        }
+      }
+    },
+    "Enviado a la papelera" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved to the trash"
+          }
+        }
+      }
+    },
+    "Enviado a «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to “%@”"
+          }
+        }
+      }
+    },
     "Enviado al instante a «%@»" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sent instantly to “%@”"
+          }
+        }
+      }
+    },
+    "Enviando" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending"
           }
         }
       }
@@ -3720,6 +5380,26 @@
         }
       }
     },
+    "Enviar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Enviar a la papelera" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to trash"
+          }
+        }
+      }
+    },
     "Enviar código" : {
       "localizations" : {
         "en" : {
@@ -3736,6 +5416,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send usage statistics"
+          }
+        }
+      }
+    },
+    "Enviar la versión ligera" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send the light version"
           }
         }
       }
@@ -3990,6 +5680,26 @@
         }
       }
     },
+    "Escribe un comentario" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a comment"
+          }
+        }
+      }
+    },
+    "Escribe un nombre de 1 a 40 caracteres." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type a name of 1 to 40 characters."
+          }
+        }
+      }
+    },
     "Escribe un nombre." : {
       "localizations" : {
         "en" : {
@@ -4060,6 +5770,16 @@
         }
       }
     },
+    "Ese dato no sirve. Revísalo e inténtalo de nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That doesn’t work. Check it and try again."
+          }
+        }
+      }
+    },
     "Ese dispositivo se quitó de tu nube, así que no puede volver con la misma identidad. Inténtalo otra vez desde el dispositivo nuevo para que se una como uno nuevo." : {
       "localizations" : {
         "en" : {
@@ -4090,6 +5810,36 @@
         }
       }
     },
+    "Eso solo lo puede hacer quien organiza %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the organizer of %@ can do that."
+          }
+        }
+      }
+    },
+    "Espacio actual: %@. Cambiar de espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current space: %@. Switch space"
+          }
+        }
+      }
+    },
+    "Espacio compartido" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared space"
+          }
+        }
+      }
+    },
     "Espacio en este teléfono" : {
       "localizations" : {
         "en" : {
@@ -4100,12 +5850,42 @@
         }
       }
     },
+    "Espacios" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spaces"
+          }
+        }
+      }
+    },
+    "Espacios que ya no tienes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spaces you no longer have"
+          }
+        }
+      }
+    },
     "Esperando a Telegram…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting for Telegram…"
+          }
+        }
+      }
+    },
+    "Esperando a que %@ te devuelva el acceso" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for %@ to give your access back"
           }
         }
       }
@@ -4126,6 +5906,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting for you to confirm…"
+          }
+        }
+      }
+    },
+    "Esperando a que te admitan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to be let in"
+          }
+        }
+      }
+    },
+    "Esperando a que te admitan en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to be let in to %@"
           }
         }
       }
@@ -4200,6 +6000,16 @@
         }
       }
     },
+    "Esperar a que se envíen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait until they’re sent"
+          }
+        }
+      }
+    },
     "Esta carpeta está vacía" : {
       "localizations" : {
         "en" : {
@@ -4220,12 +6030,152 @@
         }
       }
     },
+    "Esta cuenta de Telegram ya estuvo en %@ y no puede volver. Invita a otra cuenta suya o crea un espacio nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Telegram account was already in %@ and can’t come back. Invite another of their accounts or create a new space."
+          }
+        }
+      }
+    },
+    "Esta foto es demasiado grande para un enlace. Prueba en tamaño estándar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This photo is too large for a link. Try the standard size."
+          }
+        }
+      }
+    },
+    "Esta invitación caducó. Crea una nueva." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation expired. Create a new one."
+          }
+        }
+      }
+    },
+    "Esta invitación caducó. Pídele a %@ una nueva." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation expired. Ask %@ for a new one."
+          }
+        }
+      }
+    },
+    "Esta invitación es tuya. Envíasela a quien quieras invitar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation is yours. Send it to whoever you want to invite."
+          }
+        }
+      }
+    },
+    "Esta invitación ya estaba cancelada. Crea una nueva." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation was already cancelled. Create a new one."
+          }
+        }
+      }
+    },
+    "Esta invitación ya no está abierta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation is no longer open"
+          }
+        }
+      }
+    },
+    "Esta invitación ya se usó o se canceló. Pídele a %@ una nueva." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation was already used or cancelled. Ask %@ for a new one."
+          }
+        }
+      }
+    },
+    "Esta invitación ya se usó." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation was already used."
+          }
+        }
+      }
+    },
     "Esta opción la controla la configuración de este teléfono." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This option is controlled by this phone’s configuration."
+          }
+        }
+      }
+    },
+    "Esta persona" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This person"
+          }
+        }
+      }
+    },
+    "Esta persona ya está en %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This person is already in %@."
+          }
+        }
+      }
+    },
+    "Esta persona ya no está" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This person is gone"
+          }
+        }
+      }
+    },
+    "Esta persona ya no está en %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This person is no longer in %@."
+          }
+        }
+      }
+    },
+    "Esta solicitud ya no está pendiente." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This request is no longer pending."
           }
         }
       }
@@ -4280,6 +6230,26 @@
         }
       }
     },
+    "Estamos preparando tu acceso. Puede tardar un poco si %@ no tiene Bento abierto. Puedes cerrar esta pantalla." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We’re preparing your access. It may take a while if %@ doesn’t have Bento open. You can close this screen."
+          }
+        }
+      }
+    },
+    "Este chat no tiene fotos, videos ni archivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This chat has no photos, videos or files."
+          }
+        }
+      }
+    },
     "Este código es válido para tu nube." : {
       "localizations" : {
         "en" : {
@@ -4316,6 +6286,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This device has no camera. Type the code."
+          }
+        }
+      }
+    },
+    "Este formato no se ve en los navegadores. Prueba en tamaño estándar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browsers can’t show this format. Try the standard size."
+          }
+        }
+      }
+    },
+    "Este formato no se ve en los navegadores; se comparte en tamaño estándar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browsers can’t show this format; it’s shared in standard size."
           }
         }
       }
@@ -4360,6 +6350,16 @@
         }
       }
     },
+    "Este teléfono está recuperando el acceso a %@. Abre Bento en otro de tus dispositivos o espera un momento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone is recovering access to %@. Open Bento on another of your devices or wait a moment."
+          }
+        }
+      }
+    },
     "Este teléfono perdió su llave" : {
       "localizations" : {
         "en" : {
@@ -4400,6 +6400,16 @@
         }
       }
     },
+    "Este álbum está vacío" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This album is empty"
+          }
+        }
+      }
+    },
     "Esto llega pronto a la app de iPhone." : {
       "localizations" : {
         "en" : {
@@ -4420,12 +6430,32 @@
         }
       }
     },
+    "Estrella" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Star"
+          }
+        }
+      }
+    },
     "Está en tu kit de recuperación de Bento: 9 grupos de 4 caracteres." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "It’s in your Bento recovery kit: 9 groups of 4 characters."
+          }
+        }
+      }
+    },
+    "Está en tus contactos de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In your Telegram contacts"
           }
         }
       }
@@ -4490,6 +6520,26 @@
         }
       }
     },
+    "Falta renovar el acceso a %@. Usa «Reparar acceso» en Personas y vuelve a intentarlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access to %@ needs renewing. Use “Repair access” in People and try again."
+          }
+        }
+      }
+    },
+    "Familia" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Family"
+          }
+        }
+      }
+    },
     "Favorito" : {
       "localizations" : {
         "en" : {
@@ -4506,6 +6556,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Favorites"
+          }
+        }
+      }
+    },
+    "Favoritos de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorites of %@"
           }
         }
       }
@@ -4560,6 +6620,16 @@
         }
       }
     },
+    "Foto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo"
+          }
+        }
+      }
+    },
     "Foto, %@" : {
       "localizations" : {
         "en" : {
@@ -4576,6 +6646,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photos"
+          }
+        }
+      }
+    },
+    "Fotos que compartiste con un enlace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos you shared with a link"
           }
         }
       }
@@ -4650,12 +6730,62 @@
         }
       }
     },
+    "Fresa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strawberry"
+          }
+        }
+      }
+    },
+    "Fuego" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fire"
+          }
+        }
+      }
+    },
     "Funciona con el bloqueo de la app." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Works with the app lock."
+          }
+        }
+      }
+    },
+    "Gafas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glasses"
+          }
+        }
+      }
+    },
+    "Gallo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rooster"
+          }
+        }
+      }
+    },
+    "Gato" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cat"
           }
         }
       }
@@ -4706,6 +6836,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create another code"
+          }
+        }
+      }
+    },
+    "Girasol" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunflower"
+          }
+        }
+      }
+    },
+    "Grupo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group"
           }
         }
       }
@@ -4790,6 +6940,16 @@
         }
       }
     },
+    "Guitarra" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guitar"
+          }
+        }
+      }
+    },
     "Guárdalo fuera de este teléfono. Cualquiera que tenga tu Telegram y este código puede abrir tu nube." : {
       "localizations" : {
         "en" : {
@@ -4816,6 +6976,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "To"
+          }
+        }
+      }
+    },
+    "Hasta 1600 px, como en los chats. Carga al instante." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 1600 px, like in chats. Loads instantly."
           }
         }
       }
@@ -4850,12 +7020,52 @@
         }
       }
     },
+    "Hay cosas sin enviar a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are things not sent to %@ yet"
+          }
+        }
+      }
+    },
+    "Hay demasiadas invitaciones abiertas. Cancela alguna en Personas › Invitaciones y vuelve a intentarlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are too many open invitations. Cancel one in People › Invitations and try again."
+          }
+        }
+      }
+    },
+    "Hay que reparar el acceso a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access to %@ needs repairing"
+          }
+        }
+      }
+    },
     "Hecho" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Done"
+          }
+        }
+      }
+    },
+    "Hiciste cambios que los demás todavía no han recibido. Si sales ahora, no les llegarán." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You made changes the others haven’t received yet. If you leave now, they won’t get them."
           }
         }
       }
@@ -4940,12 +7150,62 @@
         }
       }
     },
+    "Importando %lld elementos. Lo verás en Actividad." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Importing %lld item. You’ll see it in Activity."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Importing %lld items. You’ll see it in Activity."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Importando %lld elemento. Lo verás en Actividad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Importando %lld elementos. Lo verás en Actividad."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Importante:" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Important:"
+          }
+        }
+      }
+    },
+    "Importar %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import %lld"
           }
         }
       }
@@ -5020,6 +7280,66 @@
         }
       }
     },
+    "Invita a alguien a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite someone to %@"
+          }
+        }
+      }
+    },
+    "Invitaciones" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitations"
+          }
+        }
+      }
+    },
+    "Invitación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitation"
+          }
+        }
+      }
+    },
+    "Invitación cancelada" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitation cancelled"
+          }
+        }
+      }
+    },
+    "Invitar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite"
+          }
+        }
+      }
+    },
+    "Invitar a otra persona" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite someone else"
+          }
+        }
+      }
+    },
     "Ir a la página %lld" : {
       "localizations" : {
         "en" : {
@@ -5090,6 +7410,16 @@
         }
       }
     },
+    "La app que elijas recibirá el archivo tal cual, fuera de Bento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app you choose will get the file as it is, outside Bento."
+          }
+        }
+      }
+    },
     "La búsqueda llegará con tu biblioteca a esta app." : {
       "localizations" : {
         "en" : {
@@ -5140,6 +7470,16 @@
         }
       }
     },
+    "La invitación caducó antes de que entraras. Pídele a %@ una nueva." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The invitation expired before you got in. Ask %@ for a new one."
+          }
+        }
+      }
+    },
     "La lista de dispositivos cambió mientras la revisabas. Revísala otra vez y vuelve a intentarlo." : {
       "localizations" : {
         "en" : {
@@ -5180,12 +7520,32 @@
         }
       }
     },
+    "La seguridad de %@ cambió. Vuelve a verificar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s security changed. Verify again."
+          }
+        }
+      }
+    },
     "La sesión de Bento en tu Telegram se cerró. Tu biblioteca sigue en este teléfono." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bento’s session in your Telegram was closed. Your library is still on this phone."
+          }
+        }
+      }
+    },
+    "La solicitud cambió mientras la veías. Revísala otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request changed while you were looking at it. Check it again."
           }
         }
       }
@@ -5206,6 +7566,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Screenshots from your devices gather here on their own."
+          }
+        }
+      }
+    },
+    "Las caras que encontró tu escritorio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The faces your desktop found"
           }
         }
       }
@@ -5240,6 +7610,16 @@
         }
       }
     },
+    "Las fotos no se borran: siguen en Fotos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photos aren’t deleted: they stay in Photos."
+          }
+        }
+      }
+    },
     "Las fotos que marcas con el corazón" : {
       "localizations" : {
         "en" : {
@@ -5260,12 +7640,32 @@
         }
       }
     },
+    "Las personas las encuentra Bento en el escritorio. Aparecerán aquí cuando tu computador revise tus fotos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento finds people on the desktop. They’ll show up here once your computer goes through your photos."
+          }
+        }
+      }
+    },
     "Lectura de texto" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text reading"
+          }
+        }
+      }
+    },
+    "León" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lion"
           }
         }
       }
@@ -5296,6 +7696,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Free up space"
+          }
+        }
+      }
+    },
+    "Libro" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book"
           }
         }
       }
@@ -5370,12 +7780,52 @@
         }
       }
     },
+    "Llave" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key"
+          }
+        }
+      }
+    },
+    "Llave inglesa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrench"
+          }
+        }
+      }
+    },
     "Llega a Telegram, en tus otros dispositivos, o por SMS. Seguimos en cuanto escribas el último número." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "It arrives in Telegram, on your other devices, or by SMS. We continue as soon as you type the last digit."
+          }
+        }
+      }
+    },
+    "Llegaste al límite de hoy en este espacio. Inténtalo mañana." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You reached today’s limit in this space. Try again tomorrow."
+          }
+        }
+      }
+    },
+    "Lo eliminó %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted by %@"
           }
         }
       }
@@ -5406,6 +7856,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "We tried several times. You can try again now."
+          }
+        }
+      }
+    },
+    "Lo que añadiste se queda para los demás." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you added stays for the others."
           }
         }
       }
@@ -5460,6 +7920,16 @@
         }
       }
     },
+    "Lo verán así todas las personas del espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone in the space will see it like this."
+          }
+        }
+      }
+    },
     "Los PDF, documentos y hojas de cálculo aparecerán aquí." : {
       "localizations" : {
         "en" : {
@@ -5476,6 +7946,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDFs, documents and spreadsheets you keep in Files show up here."
+          }
+        }
+      }
+    },
+    "Los archivos se borrarán de Telegram. No se puede deshacer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The files will be deleted from Telegram. This can’t be undone."
           }
         }
       }
@@ -5510,6 +7990,26 @@
         }
       }
     },
+    "Los emojis no coinciden. No admitas ni verifiques a %@ y habla con quien organiza %@ por otro medio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The emojis don’t match. Don’t let in or verify %@, and talk to the organizer of %@ some other way."
+          }
+        }
+      }
+    },
+    "Los espacios compartidos no están activados" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared spaces aren’t turned on"
+          }
+        }
+      }
+    },
     "Los iconos son SF Symbols de Apple, usados según sus condiciones. El resto de bibliotecas y sus avisos están en el repositorio de Bento." : {
       "localizations" : {
         "en" : {
@@ -5540,6 +8040,16 @@
         }
       }
     },
+    "Luna" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moon"
+          }
+        }
+      }
+    },
     "Límite de caché" : {
       "localizations" : {
         "en" : {
@@ -5560,12 +8070,92 @@
         }
       }
     },
+    "Manzana" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple"
+          }
+        }
+      }
+    },
     "Marca archivos como «Disponible sin conexión» en Archivos para verlos sin internet." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mark files as “Available offline” in Files to see them without internet."
+          }
+        }
+      }
+    },
+    "Mariposa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Butterfly"
+          }
+        }
+      }
+    },
+    "Martillo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hammer"
+          }
+        }
+      }
+    },
+    "Maíz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corn"
+          }
+        }
+      }
+    },
+    "Me gusta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like"
+          }
+        }
+      }
+    },
+    "Mensajes guardados" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Messages"
+          }
+        }
+      }
+    },
+    "Mi espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My space"
+          }
+        }
+      }
+    },
+    "Miembro" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Member"
           }
         }
       }
@@ -5630,12 +8220,32 @@
         }
       }
     },
+    "Mostrar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        }
+      }
+    },
     "Mostrar mi código" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show my code"
+          }
+        }
+      }
+    },
+    "Mostrar personas ocultas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show hidden people"
           }
         }
       }
@@ -5696,6 +8306,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move to…"
+          }
+        }
+      }
+    },
+    "Más acciones" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More actions"
+          }
+        }
+      }
+    },
+    "Más opciones" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More options"
           }
         }
       }
@@ -5800,6 +8430,26 @@
         }
       }
     },
+    "No conozco a esta persona" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I don’t know this person"
+          }
+        }
+      }
+    },
+    "No devolver" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t give access back"
+          }
+        }
+      }
+    },
     "No disponible en este iPhone: necesita más memoria y un procesador más reciente." : {
       "localizations" : {
         "en" : {
@@ -5840,6 +8490,36 @@
         }
       }
     },
+    "No es %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not %@"
+          }
+        }
+      }
+    },
+    "No es esta persona" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not this person"
+          }
+        }
+      }
+    },
+    "No está en tus contactos de Telegram. Admite la solicitud solo si sabes quién es." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in your Telegram contacts. Only let them in if you know who they are."
+          }
+        }
+      }
+    },
     "No fui yo" : {
       "localizations" : {
         "en" : {
@@ -5856,6 +8536,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No folders here."
+          }
+        }
+      }
+    },
+    "No hay chats con ese nombre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No chats with that name."
           }
         }
       }
@@ -5910,12 +8600,32 @@
         }
       }
     },
+    "No hay otras personas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no other people."
+          }
+        }
+      }
+    },
     "No hay resultados con estos filtros" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No results with these filters"
+          }
+        }
+      }
+    },
+    "No llegó la confirmación de que %@ está listo. Reintenta cuando quieras: no se creará dos veces." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No confirmation arrived that %@ is ready. Retry whenever you want: it won’t be created twice."
           }
         }
       }
@@ -5960,12 +8670,52 @@
         }
       }
     },
+    "No pudimos leer este chat." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn’t read this chat."
+          }
+        }
+      }
+    },
+    "No pudimos leer tus chats de Telegram." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn’t read your Telegram chats."
+          }
+        }
+      }
+    },
     "No pudimos usar el servicio de emparejamiento. Inicia sesión en Telegram en este teléfono y pide acceso a tus otros dispositivos." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "We couldn’t use the pairing service. Sign in to Telegram on this phone and ask your other devices for access."
+          }
+        }
+      }
+    },
+    "No pudiste entrar en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You couldn’t join %@"
+          }
+        }
+      }
+    },
+    "No se admitió a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wasn’t let in"
           }
         }
       }
@@ -6040,12 +8790,42 @@
         }
       }
     },
+    "No se pudieron cargar las personas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load people."
+          }
+        }
+      }
+    },
+    "No se pudieron cargar los comentarios." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load the comments."
+          }
+        }
+      }
+    },
     "No se pudieron cargar tus dispositivos." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your devices couldn’t be loaded."
+          }
+        }
+      }
+    },
+    "No se pudo abrir %@ en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ couldn’t be opened on this phone."
           }
         }
       }
@@ -6120,6 +8900,16 @@
         }
       }
     },
+    "No se pudo cambiar el aviso. Inténtalo de nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t change the notification. Try again."
+          }
+        }
+      }
+    },
     "No se pudo cambiar el nombre. Inténtalo otra vez." : {
       "localizations" : {
         "en" : {
@@ -6160,6 +8950,16 @@
         }
       }
     },
+    "No se pudo cargar la lista de enlaces." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load the list of links."
+          }
+        }
+      }
+    },
     "No se pudo completar la acción. Inténtalo otra vez." : {
       "localizations" : {
         "en" : {
@@ -6176,6 +8976,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It couldn’t be completed."
+          }
+        }
+      }
+    },
+    "No se pudo completar. Inténtalo de nuevo en un momento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t complete it. Try again in a moment."
           }
         }
       }
@@ -6200,6 +9010,16 @@
         }
       }
     },
+    "No se pudo conectar con el servicio de enlaces. Revisa tu conexión." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t connect to the link service. Check your connection."
+          }
+        }
+      }
+    },
     "No se pudo confirmar. Inténtalo otra vez." : {
       "localizations" : {
         "en" : {
@@ -6220,12 +9040,32 @@
         }
       }
     },
+    "No se pudo contactar con Telegram. Comprueba tu conexión e inténtalo de nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t reach Telegram. Check your connection and try again."
+          }
+        }
+      }
+    },
     "No se pudo copiar. Guarda el PDF o escríbelo a mano." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t copy. Save the PDF or write it down."
+          }
+        }
+      }
+    },
+    "No se pudo crear el enlace. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create the link. Try again."
           }
         }
       }
@@ -6390,6 +9230,16 @@
         }
       }
     },
+    "No se pudo quitar de la lista. Inténtalo de nuevo en un momento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t remove it from the list. Try again in a moment."
+          }
+        }
+      }
+    },
     "No se pudo quitar el dispositivo. Inténtalo otra vez." : {
       "localizations" : {
         "en" : {
@@ -6460,6 +9310,16 @@
         }
       }
     },
+    "No se puede quitar a quien organiza %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The organizer of %@ can’t be removed."
+          }
+        }
+      }
+    },
     "No se puede revisar esta solicitud" : {
       "localizations" : {
         "en" : {
@@ -6476,6 +9336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not me"
+          }
+        }
+      }
+    },
+    "No te admitieron o la invitación se cerró. Si crees que es un error, pídele otra a %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You weren’t let in or the invitation closed. If you think it’s a mistake, ask %@ for another one."
           }
         }
       }
@@ -6546,6 +9416,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Device name"
+          }
+        }
+      }
+    },
+    "Nombre del álbum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album name"
           }
         }
       }
@@ -6730,12 +9610,42 @@
         }
       }
     },
+    "Opciones de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options for %@"
+          }
+        }
+      }
+    },
+    "Opciones de la invitación creada el %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options for the invitation created on %@"
+          }
+        }
+      }
+    },
     "Opciones de «%@»" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Options for “%@”"
+          }
+        }
+      }
+    },
+    "Opciones del enlace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link options"
           }
         }
       }
@@ -6766,6 +9676,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sort this folder"
+          }
+        }
+      }
+    },
+    "Organizador/a" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizer"
+          }
+        }
+      }
+    },
+    "Organizas %@, así que no puedes salir. Puedes eliminarlo para todos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You organize %@, so you can’t leave. You can delete it for everyone."
           }
         }
       }
@@ -6890,12 +9820,32 @@
         }
       }
     },
+    "Panda" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda"
+          }
+        }
+      }
+    },
     "Papelera" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trash"
+          }
+        }
+      }
+    },
+    "Para asegurarte, llama a %@ y comprueben que ven los mismos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To be sure, call %@ and check that you both see the same ones."
           }
         }
       }
@@ -6936,6 +9886,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "To sync again, add it back from another device or with your recovery kit. Bento will add it as a new device."
+          }
+        }
+      }
+    },
+    "Paraguas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umbrella"
           }
         }
       }
@@ -6990,6 +9950,36 @@
         }
       }
     },
+    "Pedir entrar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask to join"
+          }
+        }
+      }
+    },
+    "Pega el enlace que te enviaron. Puedes pegar el mensaje entero." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste the link they sent you. You can paste the whole message."
+          }
+        }
+      }
+    },
+    "Pegar otro enlace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste another link"
+          }
+        }
+      }
+    },
     "Permitir acceso" : {
       "localizations" : {
         "en" : {
@@ -7030,12 +10020,182 @@
         }
       }
     },
+    "Perro" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dog"
+          }
+        }
+      }
+    },
+    "Persona oculta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden person"
+          }
+        }
+      }
+    },
+    "Persona sin nombre" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unnamed person"
+          }
+        }
+      }
+    },
+    "Persona sin nombre, %lld fotos" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unnamed person, %lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unnamed person, %lld photos"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Persona sin nombre, %lld foto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Persona sin nombre, %lld fotos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Personas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People"
+          }
+        }
+      }
+    },
+    "Personas está apagado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People is off"
+          }
+        }
+      }
+    },
+    "Personas y ajustes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People and settings"
+          }
+        }
+      }
+    },
+    "Pez" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fish"
+          }
+        }
+      }
+    },
+    "Pingüino" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penguin"
+          }
+        }
+      }
+    },
     "Pista: %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hint: %@"
+          }
+        }
+      }
+    },
+    "Pizza" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pizza"
+          }
+        }
+      }
+    },
+    "Planeta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Globe"
+          }
+        }
+      }
+    },
+    "Plátano" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Banana"
+          }
+        }
+      }
+    },
+    "Por ahora solo estás tú. Invita a alguien para empezar a compartir." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For now it’s just you. Invite someone to start sharing."
+          }
+        }
+      }
+    },
+    "Portada cambiada" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover changed"
           }
         }
       }
@@ -7076,6 +10236,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preparing the engine…"
+          }
+        }
+      }
+    },
+    "Preparando la invitación…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the invitation…"
           }
         }
       }
@@ -7190,6 +10360,26 @@
         }
       }
     },
+    "Puede que se haya unido con otra o que sus fotos se hayan borrado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They may have been merged with someone else or their photos deleted."
+          }
+        }
+      }
+    },
+    "Puedes encenderlo en Ajustes de Bento en tu computador." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can turn it on in Bento Settings on your computer."
+          }
+        }
+      }
+    },
     "Puedes escribirlo con o sin guiones, pegarlo o escanear el QR del kit." : {
       "localizations" : {
         "en" : {
@@ -7200,12 +10390,62 @@
         }
       }
     },
+    "Puedes tener hasta %lld espacios compartidos, contando tus solicitudes." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You can have up to %lld shared space, counting your requests."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You can have up to %lld shared spaces, counting your requests."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Puedes tener hasta %lld espacio compartido, contando tus solicitudes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Puedes tener hasta %lld espacios compartidos, contando tus solicitudes."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Puedes ver lo que ya está aquí. Quien organiza el espacio puede reparar tu acceso." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "You can see what is already here. The space’s organizer can repair your access."
+          }
+        }
+      }
+    },
+    "Pulpo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Octopus"
           }
         }
       }
@@ -7236,6 +10476,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pages"
+          }
+        }
+      }
+    },
+    "Pégalo en cualquier chat o correo. Quien lo abra verá la foto en su navegador." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste it in any chat or email. Whoever opens it will see the photo in their browser."
+          }
+        }
+      }
+    },
+    "Pídele a %@ que abra Personas y elija «Reparar acceso»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask %@ to open People and choose “Repair access”."
           }
         }
       }
@@ -7280,6 +10540,106 @@
         }
       }
     },
+    "Quitadas %lld fotos de %@" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Removed %lld photo from %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Removed %lld photos from %@"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quitada %lld foto de %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quitadas %lld fotos de %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Quitadas %lld fotos de esta persona" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Removed %lld photo from this person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Removed %lld photos from this person"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quitada %lld foto de esta persona"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quitadas %lld fotos de esta persona"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Quitado del álbum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from the album"
+          }
+        }
+      }
+    },
+    "Quitando…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing…"
+          }
+        }
+      }
+    },
     "Quitar" : {
       "localizations" : {
         "en" : {
@@ -7296,6 +10656,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove %lld devices"
+          }
+        }
+      }
+    },
+    "Quitar de %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from %@…"
           }
         }
       }
@@ -7320,6 +10690,16 @@
         }
       }
     },
+    "Quitar del álbum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from album"
+          }
+        }
+      }
+    },
     "Quitar dispositivo" : {
       "localizations" : {
         "en" : {
@@ -7340,6 +10720,16 @@
         }
       }
     },
+    "Quitar la marca de verificado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the verified mark"
+          }
+        }
+      }
+    },
     "Quitar otros dispositivos a la vez" : {
       "localizations" : {
         "en" : {
@@ -7356,6 +10746,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove “%@” from recent"
+          }
+        }
+      }
+    },
+    "Quitaste la marca de verificado de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You removed the verified mark from %@"
           }
         }
       }
@@ -7436,6 +10836,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "RESET"
+          }
+        }
+      }
+    },
+    "Rana" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frog"
           }
         }
       }
@@ -7530,6 +10940,16 @@
         }
       }
     },
+    "Regalo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gift"
+          }
+        }
+      }
+    },
     "Reintentar" : {
       "localizations" : {
         "en" : {
@@ -7550,6 +10970,16 @@
         }
       }
     },
+    "Reloj de arena" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hourglass"
+          }
+        }
+      }
+    },
     "Renombrar" : {
       "localizations" : {
         "en" : {
@@ -7566,6 +10996,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rename device"
+          }
+        }
+      }
+    },
+    "Reparando el acceso…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repairing access…"
+          }
+        }
+      }
+    },
+    "Reparar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repair"
+          }
+        }
+      }
+    },
+    "Reparar acceso" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repair access"
           }
         }
       }
@@ -7760,6 +11220,16 @@
         }
       }
     },
+    "Revisando tus fotos · %@ de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Going through your photos · %@ of %@"
+          }
+        }
+      }
+    },
     "Revisar" : {
       "localizations" : {
         "en" : {
@@ -7770,12 +11240,102 @@
         }
       }
     },
+    "Revísalo en Personas › Solicitudes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check it in People › Requests."
+          }
+        }
+      }
+    },
+    "Robot" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Robot"
+          }
+        }
+      }
+    },
+    "Rojo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Red"
+          }
+        }
+      }
+    },
+    "Rosquilla" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doughnut"
+          }
+        }
+      }
+    },
     "Ruta: %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Path: %@"
+          }
+        }
+      }
+    },
+    "Saliendo de %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leaving %@…"
+          }
+        }
+      }
+    },
+    "Salir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave"
+          }
+        }
+      }
+    },
+    "Salir de %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave %@…"
+          }
+        }
+      }
+    },
+    "Salir y descartarlo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave and discard it"
+          }
+        }
+      }
+    },
+    "Saliste de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You left %@"
           }
         }
       }
@@ -7866,6 +11426,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The model is deleted and %@ is freed. Searching by name, date and text keeps working, and you can turn it back on whenever you like."
+          }
+        }
+      }
+    },
+    "Se borra para todas las personas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s deleted for everyone."
           }
         }
       }
@@ -8026,6 +11596,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld items (%@) will be deleted forever. This can’t be undone."
+          }
+        }
+      }
+    },
+    "Se eliminó o saliste de él." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was deleted or you left it."
           }
         }
       }
@@ -8350,12 +11930,72 @@
         }
       }
     },
+    "Se usó, se canceló o caducó. Puedes crear otra." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was used, cancelled or expired. You can create another one."
+          }
+        }
+      }
+    },
+    "Se vació lo que podías eliminar. Quedan %lld elementos que añadieron otras personas." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "What you could delete is gone. %lld item added by other people remains."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "What you could delete is gone. %lld items added by other people remain."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se vació lo que podías eliminar. Queda %lld elemento que añadieron otras personas."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se vació lo que podías eliminar. Quedan %lld elementos que añadieron otras personas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Se vacía sola a los 30 días" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Empties itself after 30 days"
+          }
+        }
+      }
+    },
+    "Seguir esperando" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep waiting"
           }
         }
       }
@@ -8410,12 +12050,32 @@
         }
       }
     },
+    "Seta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mushroom"
+          }
+        }
+      }
+    },
     "Si borras algo del teléfono, tu copia sigue en Bento." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "If you delete something from your phone, your copy stays in Bento."
+          }
+        }
+      }
+    },
+    "Si nadie responde antes del %@, la solicitud caduca." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If nobody answers before %@, the request expires."
           }
         }
       }
@@ -8550,6 +12210,16 @@
         }
       }
     },
+    "Sin comentarios" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No comments"
+          }
+        }
+      }
+    },
     "Sin conexión" : {
       "localizations" : {
         "en" : {
@@ -8620,12 +12290,32 @@
         }
       }
     },
+    "Sin enlaces" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No links"
+          }
+        }
+      }
+    },
     "Sin fecha" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No date"
+          }
+        }
+      }
+    },
+    "Sin fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photos"
           }
         }
       }
@@ -8710,6 +12400,26 @@
         }
       }
     },
+    "Solicitudes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests"
+          }
+        }
+      }
+    },
+    "Solicitudes para entrar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests to join"
+          }
+        }
+      }
+    },
     "Solo con Wi-Fi" : {
       "localizations" : {
         "en" : {
@@ -8770,6 +12480,16 @@
         }
       }
     },
+    "Solo quien organiza el espacio puede eliminar para siempre lo que añadieron otros." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the organizer can delete forever what others added."
+          }
+        }
+      }
+    },
     "Solo se borran las que están subidas y verificadas. Bento conserva las miniaturas: tu línea de tiempo no cambia." : {
       "localizations" : {
         "en" : {
@@ -8816,6 +12536,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "We’ll only tell you about backup progress and when something needs your attention."
+          }
+        }
+      }
+    },
+    "Solo tuyo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only yours"
+          }
+        }
+      }
+    },
+    "Sombrero" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hat"
           }
         }
       }
@@ -8970,6 +12710,26 @@
         }
       }
     },
+    "Suele tardar unos segundos. Puedes salir de esta pantalla: seguirá por su cuenta." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It usually takes a few seconds. You can leave this screen: it will carry on by itself."
+          }
+        }
+      }
+    },
+    "Sé la primera persona en comentar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Be the first to comment."
+          }
+        }
+      }
+    },
     "Sí, fui yo" : {
       "localizations" : {
         "en" : {
@@ -8986,6 +12746,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Size"
+          }
+        }
+      }
+    },
+    "Tarta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cake"
           }
         }
       }
@@ -9030,6 +12800,26 @@
         }
       }
     },
+    "Te invitaron a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You were invited to %@"
+          }
+        }
+      }
+    },
+    "Te invito a %@, un espacio compartido de Bento: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’m inviting you to %@, a Bento shared space: %@"
+          }
+        }
+      }
+    },
     "Telegram" : {
       "localizations" : {
         "en" : {
@@ -9066,6 +12856,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Telegram asked to wait %lld min"
+          }
+        }
+      }
+    },
+    "Telegram pidió esperar %lld minutos. Inténtalo después." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Telegram asked to wait %lld minute. Try again later."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Telegram asked to wait %lld minutes. Try again later."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Telegram pidió esperar %lld minuto. Inténtalo después."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Telegram pidió esperar %lld minutos. Inténtalo después."
+                }
+              }
+            }
           }
         }
       }
@@ -9136,6 +12966,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Telegram › Settings › Devices › Link Desktop Device"
+          }
+        }
+      }
+    },
+    "Teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone"
           }
         }
       }
@@ -9270,6 +13110,36 @@
         }
       }
     },
+    "Todavía no compartes ningún espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t share any space yet"
+          }
+        }
+      }
+    },
+    "Todavía no hay personas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No people yet"
+          }
+        }
+      }
+    },
+    "Todo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        }
+      }
+    },
     "Todo al día" : {
       "localizations" : {
         "en" : {
@@ -9360,6 +13230,16 @@
         }
       }
     },
+    "Todo sigue cifrado: solo las personas del espacio pueden verlo. Telegram sabe qué cuentas participan y el tamaño de los archivos, no su contenido." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything stays encrypted: only the people in the space can see it. Telegram knows which accounts take part and the size of the files, not what’s in them."
+          }
+        }
+      }
+    },
     "Todos los dispositivos conectados a tu nube. Cada uno tiene su propia sesión de Telegram." : {
       "localizations" : {
         "en" : {
@@ -9370,12 +13250,42 @@
         }
       }
     },
+    "Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone you invite will see and can add photos and files here. Your personal space stays yours alone."
+          }
+        }
+      }
+    },
     "Todos tus videos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "All your videos"
+          }
+        }
+      }
+    },
+    "Tortuga" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turtle"
+          }
+        }
+      }
+    },
+    "Trae fotos y archivos de tus chats" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bring photos and files from your chats"
           }
         }
       }
@@ -9400,12 +13310,82 @@
         }
       }
     },
+    "Tren" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Train"
+          }
+        }
+      }
+    },
+    "Trofeo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trophy"
+          }
+        }
+      }
+    },
+    "Trompeta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trumpet"
+          }
+        }
+      }
+    },
+    "Tu Bento todavía se está preparando. En un momento podrás crear un espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Bento is still getting ready. You’ll be able to create a space in a moment."
+          }
+        }
+      }
+    },
+    "Tu Bento todavía se está preparando. En un momento podrás pedir entrar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Bento is still getting ready. You’ll be able to ask to join in a moment."
+          }
+        }
+      }
+    },
+    "Tu Bento todavía se está preparando. Inténtalo de nuevo en un momento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Bento is still getting ready. Try again in a moment."
+          }
+        }
+      }
+    },
     "Tu Telegram, cifrado" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your Telegram, encrypted"
+          }
+        }
+      }
+    },
+    "Tu acceso cambió después de enviar el enlace y, por seguridad, ese enlace ya no sirve. Crea otra invitación." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your access changed after the link was sent and, for safety, that link no longer works. Create another invitation."
           }
         }
       }
@@ -9440,6 +13420,16 @@
         }
       }
     },
+    "Tu cuenta de Telegram ya estuvo en este espacio y no puede volver a entrar. Pídele a %@ que cree un espacio nuevo o que invite a otra cuenta tuya." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Telegram account was already in this space and can’t join again. Ask %@ to create a new space or invite another of your accounts."
+          }
+        }
+      }
+    },
     "Tu cuenta tiene verificación en dos pasos. Escribe la contraseña que creaste en Telegram para terminar." : {
       "localizations" : {
         "en" : {
@@ -9460,6 +13450,16 @@
         }
       }
     },
+    "Tu cuenta ya estaba en %@. Compara estos emojis con %@, en persona o por llamada: si ven los mismos y en el mismo orden, te devolverá el acceso." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account was already in %@. Compare these emojis with %@, in person or on a call: if you see the same ones in the same order, they’ll give your access back."
+          }
+        }
+      }
+    },
     "Tu código actual dejará de funcionar y tendrás que guardar el kit nuevo. También cambian las claves de tu nube y de tus espacios compartidos; tus otros equipos se actualizan solos." : {
       "localizations" : {
         "en" : {
@@ -9476,6 +13476,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your previous code no longer works. Save this one so you can recover your cloud."
+          }
+        }
+      }
+    },
+    "Tu espacio personal sigue siendo solo tuyo. Los espacios compartidos están en beta: guarda también en otro lugar lo que no quieras perder." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your personal space stays yours alone. Shared spaces are in beta: also keep what you don’t want to lose somewhere else."
           }
         }
       }
@@ -9570,6 +13580,16 @@
         }
       }
     },
+    "Tulipán" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tulip"
+          }
+        }
+      }
+    },
     "Tus cambios están guardados en este teléfono y se enviarán al reintentar." : {
       "localizations" : {
         "en" : {
@@ -9586,6 +13606,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your devices and adding a new one"
+          }
+        }
+      }
+    },
+    "Tus espacios" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your spaces"
+          }
+        }
+      }
+    },
+    "Tus espacios compartidos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your shared spaces"
           }
         }
       }
@@ -9616,6 +13656,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your photos and files will appear little by little. You can start using Bento meanwhile."
+          }
+        }
+      }
+    },
+    "Tus fotos y archivos siguen en tu espacio, como siempre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your photos and files stay in your space, as always."
           }
         }
       }
@@ -9670,12 +13720,42 @@
         }
       }
     },
+    "Un aviso al día como máximo por persona cuando añada algo. Solo en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At most one notification a day per person when they add something. Only on this phone."
+          }
+        }
+      }
+    },
     "Un dispositivo nuevo quiere unirse" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "A new device wants to join"
+          }
+        }
+      }
+    },
+    "Un espacio compartido de Bento. Verás lo que hay y podrás añadir fotos y archivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Bento shared space. You’ll see what’s there and can add photos and files."
+          }
+        }
+      }
+    },
+    "Un espacio para compartir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A space to share"
           }
         }
       }
@@ -9720,6 +13800,56 @@
         }
       }
     },
+    "Unicornio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unicorn"
+          }
+        }
+      }
+    },
+    "Unidas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merged"
+          }
+        }
+      }
+    },
+    "Unir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge"
+          }
+        }
+      }
+    },
+    "Unir con otra persona" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge with another person"
+          }
+        }
+      }
+    },
+    "Unir con…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge with…"
+          }
+        }
+      }
+    },
     "Unirme" : {
       "localizations" : {
         "en" : {
@@ -9760,6 +13890,16 @@
         }
       }
     },
+    "Usar como portada en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use as cover on this phone"
+          }
+        }
+      }
+    },
     "Usar código QR en otro dispositivo" : {
       "localizations" : {
         "en" : {
@@ -9796,6 +13936,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use my phone number"
+          }
+        }
+      }
+    },
+    "Uvas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grapes"
+          }
+        }
+      }
+    },
+    "Vacaciones" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vacation"
           }
         }
       }
@@ -9850,6 +14010,16 @@
         }
       }
     },
+    "Velero" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sailboat"
+          }
+        }
+      }
+    },
     "Vemos qué cambió mientras este teléfono estaba desconectado." : {
       "localizations" : {
         "en" : {
@@ -9890,6 +14060,16 @@
         }
       }
     },
+    "Ver código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View code"
+          }
+        }
+      }
+    },
     "Ver detalles" : {
       "localizations" : {
         "en" : {
@@ -9906,6 +14086,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show the code again"
+          }
+        }
+      }
+    },
+    "Ver invitación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View invitation"
+          }
+        }
+      }
+    },
+    "Ver las fotos de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See the photos of %@"
           }
         }
       }
@@ -9970,12 +14170,32 @@
         }
       }
     },
+    "Verde" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Green"
+          }
+        }
+      }
+    },
     "Verificación en dos pasos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Two-step verification"
+          }
+        }
+      }
+    },
+    "Verificado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified"
           }
         }
       }
@@ -9990,12 +14210,42 @@
         }
       }
     },
+    "Verificar a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify %@"
+          }
+        }
+      }
+    },
     "Verificar código" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verify code"
+          }
+        }
+      }
+    },
+    "Verificar…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify…"
+          }
+        }
+      }
+    },
+    "Verificaste a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You verified %@"
           }
         }
       }
@@ -10016,6 +14266,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version, privacy and licenses"
+          }
+        }
+      }
+    },
+    "Verá todo lo que ya hay en %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They’ll see everything already in %@."
+          }
+        }
+      }
+    },
+    "Verás todas sus fotos juntas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ll see all their photos together."
+          }
+        }
+      }
+    },
+    "Video" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
           }
         }
       }
@@ -10070,12 +14350,32 @@
         }
       }
     },
+    "Vista previa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        }
+      }
+    },
     "Visto %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seen %@"
+          }
+        }
+      }
+    },
+    "Volver" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
           }
         }
       }
@@ -10130,12 +14430,42 @@
         }
       }
     },
+    "Válida hasta el %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valid until %@"
+          }
+        }
+      }
+    },
+    "Válida hasta el %@ · sirve para una persona" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valid until %@ · works for one person"
+          }
+        }
+      }
+    },
     "Ya estaba en tu nube" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already in your cloud"
+          }
+        }
+      }
+    },
+    "Ya está en %@, pero su Bento perdió el acceso. Antes de devolvérselo, compara los emojis en persona o por llamada." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They’re already in %@, but their Bento lost access. Before giving it back, compare the emojis in person or on a call."
           }
         }
       }
@@ -10150,12 +14480,32 @@
         }
       }
     },
+    "Ya estás en este espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re already in this space."
+          }
+        }
+      }
+    },
     "Ya hay una carpeta con ese nombre aquí." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "There’s already a folder with that name here."
+          }
+        }
+      }
+    },
+    "Ya llegaste al máximo de espacios compartidos, contando tus solicitudes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re at the limit of shared spaces, counting your requests."
           }
         }
       }
@@ -10180,6 +14530,26 @@
         }
       }
     },
+    "Ya no hay fotos de esta persona." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no photos of this person anymore."
+          }
+        }
+      }
+    },
+    "Ya no me gusta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlike"
+          }
+        }
+      }
+    },
     "Ya no sirve" : {
       "localizations" : {
         "en" : {
@@ -10190,12 +14560,92 @@
         }
       }
     },
+    "Ya no tienes %@ en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You no longer have %@ on this phone."
+          }
+        }
+      }
+    },
+    "Ya no tienes acceso a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You no longer have access to %@"
+          }
+        }
+      }
+    },
+    "Ya no tienes acceso a %@. Volviste a Mi espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You no longer have access to %@. You’re back in My space."
+          }
+        }
+      }
+    },
+    "Ya no tienes este espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You no longer have this space"
+          }
+        }
+      }
+    },
     "Ya puede ver y añadir cosas en el espacio." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "They can now see and add things in the space."
+          }
+        }
+      }
+    },
+    "Ya puedes entrar: lo que hay irá apareciendo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can go in now: what’s there will keep appearing."
+          }
+        }
+      }
+    },
+    "Ya te admitieron en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You were let in to %@"
+          }
+        }
+      }
+    },
+    "Ya te admitieron. Preparando tu acceso…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You were let in. Preparing your access…"
+          }
+        }
+      }
+    },
+    "Ya te admitieron: %@ está a punto de aparecer. Si no lo quieres, podrás salir desde Personas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You were already let in: %@ is about to appear. If you don’t want it, you can leave from People."
           }
         }
       }
@@ -10226,6 +14676,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "anyone with access to your Telegram and this code can open your cloud. Don’t share it or keep it next to your phone."
+          }
+        }
+      }
+    },
+    "el espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the space"
           }
         }
       }
@@ -10276,6 +14736,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "waiting to charge"
+          }
+        }
+      }
+    },
+    "favorito" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "favorite"
           }
         }
       }
@@ -10369,6 +14839,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "waiting"
+          }
+        }
+      }
+    },
+    "quien organiza el espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the organizer of the space"
+          }
+        }
+      }
+    },
+    "quien te invitó" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "whoever invited you"
           }
         }
       }
@@ -10473,6 +14963,16 @@
         }
       }
     },
+    "· editado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· edited"
+          }
+        }
+      }
+    },
     "¿Añadir «%@»?" : {
       "localizations" : {
         "en" : {
@@ -10493,6 +14993,26 @@
         }
       }
     },
+    "¿Cancelar esta invitación?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel this invitation?"
+          }
+        }
+      }
+    },
+    "¿Cancelar tu solicitud?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel your request?"
+          }
+        }
+      }
+    },
     "¿Cerrar sesión en este teléfono?" : {
       "localizations" : {
         "en" : {
@@ -10509,6 +15029,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete forever?"
+          }
+        }
+      }
+    },
+    "¿Eliminar «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@”?"
           }
         }
       }
@@ -10543,6 +15073,16 @@
         }
       }
     },
+    "¿Quitar a %@ de %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ from %@?"
+          }
+        }
+      }
+    },
     "¿Quitar la búsqueda por significado?" : {
       "localizations" : {
         "en" : {
@@ -10563,12 +15103,32 @@
         }
       }
     },
+    "¿Reparar el acceso a %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repair access to %@?"
+          }
+        }
+      }
+    },
     "¿Restablecer este teléfono?" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reset this phone?"
+          }
+        }
+      }
+    },
+    "¿Salir de %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave %@?"
           }
         }
       }
@@ -10589,6 +15149,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Does your other device show emojis?"
+          }
+        }
+      }
+    },
+    "¿Unir con %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge with %@?"
           }
         }
       }
@@ -10633,12 +15203,52 @@
         }
       }
     },
+    "Álbum eliminado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album deleted"
+          }
+        }
+      }
+    },
     "Álbumes" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Albums"
+          }
+        }
+      }
+    },
+    "Ámbar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amber"
+          }
+        }
+      }
+    },
+    "Árbol" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tree"
+          }
+        }
+      }
+    },
+    "Úsalo si alguien no puede ver lo nuevo de %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it if someone can’t see what’s new in %@."
           }
         }
       }
