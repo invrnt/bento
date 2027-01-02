@@ -295,6 +295,8 @@ struct ProcessState {
     binary: Option<PathBuf>,
     launched_for: Option<(String, String, PathBuf, Option<PathBuf>)>,
     key_file: Option<PathBuf>,
+    /// `embedder-<tag>.pid`: the server and engine pids, so the next start can stop a server this engine left.
+    pid_file: Option<PathBuf>,
     socket_path: Option<PathBuf>,
     socket_dir: Option<PathBuf>,
     started_at: f64,
@@ -446,21 +448,57 @@ impl LlamaServerProcess {
         self.failures.store(0, Ordering::SeqCst);
     }
 
-    /// Stop a server left behind by a killed worker (Linux: only if its argv names that key file).
+    /// Stop a server left behind by a killed worker (only if its command line names that key file).
     pub fn terminate_stale(&self, info: &EndpointInfo) {
         let Some(pid) = info.pid else { return };
         if pid == i64::from(std::process::id()) || Some(pid) == self.pid() || pid <= 0 {
             return;
         }
-        let cmdline: Vec<Vec<u8>> = std::fs::read(format!("/proc/{pid}/cmdline"))
-            .map(|raw| raw.split(|b| *b == 0).map(<[u8]>::to_vec).collect())
-            .unwrap_or_default();
-        let key = info.api_key_file.as_os_str().as_encoded_bytes().to_vec();
-        if !key.is_empty() && cmdline.contains(&key) && send_terminate(pid) {
+        if runs_with_key_file(pid, &info.api_key_file) && send_terminate(pid) {
             tracing::info!(target: LOGGER, "Stopped a leftover embedding server (pid {})", pid);
         }
         if info.api_key_file.parent() == Some(self.run_dir.as_path()) {
             let _ = std::fs::remove_file(&info.api_key_file);
+        }
+    }
+
+    /// Stop the servers an engine that is gone left in this run dir, ready or still loading, and remove their files.
+    /// Each launch records `embedder-<tag>.pid` ("<server pid> <engine pid>"); a server is stopped only while its
+    /// engine is not running and its command line still names `embedder-<tag>.key`, so a reused pid is left alone.
+    /// Linux and Windows already stop the server with the engine (`tied_child`); this covers macOS.
+    pub fn reap_orphans(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.run_dir) else {
+            return;
+        };
+        let own = self.pid();
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(tag) = name
+                .strip_prefix("embedder-")
+                .and_then(|rest| rest.strip_suffix(".pid"))
+            else {
+                continue;
+            };
+            let recorded = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            let mut fields = recorded.split_whitespace().map(str::parse::<i64>);
+            let (Some(Ok(server)), Some(Ok(engine))) = (fields.next(), fields.next()) else {
+                let _ = std::fs::remove_file(entry.path());
+                continue;
+            };
+            if engine == i64::from(std::process::id()) || Some(server) == own || process_exists(engine) {
+                continue;
+            }
+            let key_file = self.run_dir.join(format!("embedder-{tag}.key"));
+            if runs_with_key_file(server, &key_file) && send_terminate(server) {
+                tracing::info!(target: LOGGER, "Stopped an embedding server left by a stopped engine (pid {})", server);
+            }
+            for file in [
+                entry.path(),
+                key_file,
+                self.run_dir.join(format!("embedder-{tag}.sock")),
+            ] {
+                let _ = std::fs::remove_file(file);
+            }
         }
     }
 
@@ -584,7 +622,7 @@ impl LlamaServerProcess {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let child = match command.spawn() {
+        let child = match super::tied_child::spawn_tied(command).await {
             Ok(child) => child,
             Err(err) => {
                 cleanup_files(state);
@@ -597,6 +635,13 @@ impl LlamaServerProcess {
         let pid = child.id().map(i64::from);
         state.child = Some(child);
         *self.pid.lock() = pid;
+        if let Some(pid) = pid {
+            let pid_file = self.run_dir.join(format!("embedder-{tag}.pid"));
+            match write_secret(&pid_file, &format!("{pid} {}", std::process::id())) {
+                Ok(()) => state.pid_file = Some(pid_file),
+                Err(err) => tracing::warn!(target: LOGGER, "Could not record the embedding server ({:?})", err.kind()),
+            }
+        }
         self.wait_ready(state, &base_url).await?;
         state.started_at = (self.monotonic)();
         state.launched_for = Some((
@@ -833,6 +878,9 @@ fn cleanup_files(state: &mut ProcessState) {
     if let Some(key_file) = state.key_file.take() {
         let _ = std::fs::remove_file(key_file);
     }
+    if let Some(pid_file) = state.pid_file.take() {
+        let _ = std::fs::remove_file(pid_file);
+    }
     if let Some(socket_path) = state.socket_path.take() {
         let _ = std::fs::remove_file(socket_path);
     }
@@ -855,6 +903,41 @@ fn send_terminate(pid: i64) -> bool {
             .unwrap_or_else(|| process.kill_with(sysinfo::Signal::Kill).unwrap_or(false)),
         None => false,
     }
+}
+
+fn process_exists(pid: i64) -> bool {
+    let Ok(pid) = u32::try_from(pid) else { return false };
+    let Ok(mut system) = sysinfo::System::new() else {
+        return false;
+    };
+    let target = sysinfo::Pid::from_u32(pid);
+    system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[target]), true);
+    system.process(target).is_some_and(|process| {
+        !matches!(
+            process.status(),
+            sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
+        )
+    })
+}
+
+/// Whether process `pid` has `key_file` as one of its arguments: the check that it is the server Bento started.
+fn runs_with_key_file(pid: i64, key_file: &Path) -> bool {
+    let Ok(pid) = u32::try_from(pid) else { return false };
+    if key_file.as_os_str().is_empty() {
+        return false;
+    }
+    let Ok(mut system) = sysinfo::System::new() else {
+        return false;
+    };
+    let target = sysinfo::Pid::from_u32(pid);
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[target]),
+        true,
+        sysinfo::ProcessRefreshKind::nothing().with_cmd(sysinfo::UpdateKind::Always),
+    );
+    system
+        .process(target)
+        .is_some_and(|process| process.cmd().iter().any(|part| part == key_file.as_os_str()))
 }
 
 fn token_bytes(count: usize) -> Vec<u8> {
@@ -1452,5 +1535,211 @@ mod tests {
             .ensure(&spec, &space, Path::new("/x"))
             .await;
         assert!(matches!(result, Err(LlamaServerError::Start(_))));
+    }
+
+    /// Where the victim test writes the server's pid; set only in the child engine of the orphan tests.
+    const VICTIM_DIR_ENV: &str = "BENTO_TEST_ORPHAN_VICTIM_DIR";
+
+    /// Not a real test: the stand-in for an engine that starts llama-server and then aborts (`panic = "abort"`). It
+    /// returns at once unless the orphan tests below run this binary with [`VICTIM_DIR_ENV`].
+    #[test]
+    fn orphan_victim_entry() {
+        let Ok(dir) = std::env::var(VICTIM_DIR_ENV) else { return };
+        let dir = PathBuf::from(dir);
+        let loading = std::env::var("BENTO_TEST_ORPHAN_LOADING").is_ok();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async move {
+            let run_dir = dir.join("run");
+            let control = if loading {
+                serde_json::json!({"loading_health_responses": 1_000_000})
+            } else {
+                serde_json::json!({})
+            };
+            let weights = weights_with(&dir, control);
+            let (sleep, _) = recording_sleep();
+            let process = Arc::new(fake_process(&dir, &run_dir, sleep, None));
+            let spec = eg2();
+            let space = spec.space(None, false).expect("space");
+            let ensuring = process.clone();
+            let task = tokio::spawn(async move { ensuring.ensure(&spec, &space, &weights).await });
+            if loading {
+                while process.pid().is_none() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            } else {
+                task.await.expect("join").expect("ensure");
+            }
+            let pid = process.pid().expect("pid");
+            std::fs::write(dir.join("server.pid"), pid.to_string()).expect("pid file");
+            std::process::abort();
+        });
+    }
+
+    /// Runs [`orphan_victim_entry`] as a child engine and returns the pid of the llama-server it left.
+    fn run_victim(dir: &Path, loading: bool) -> i64 {
+        let name = format!(
+            "{}::orphan_victim_entry",
+            module_path!().split_once("::").map_or("", |(_, rest)| rest)
+        );
+        let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
+        command
+            .args(["--exact", &name, "--nocapture", "--test-threads=1"])
+            .env(VICTIM_DIR_ENV, dir)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if loading {
+            command.env("BENTO_TEST_ORPHAN_LOADING", "1");
+        }
+        let status = command.status().expect("victim");
+        assert!(!status.success(), "the victim engine must abort");
+        std::fs::read_to_string(dir.join("server.pid"))
+            .expect("the victim wrote the server pid")
+            .trim()
+            .parse()
+            .expect("pid")
+    }
+
+    fn assert_no_orphan(pid: i64) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while process_exists(pid) && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let alive = process_exists(pid);
+        if alive {
+            send_terminate(pid);
+        }
+        assert!(!alive, "llama-server {pid} outlived its aborted engine");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_ready_server_dies_with_its_aborted_engine() {
+        let dir = short_run_dir();
+        assert_no_orphan(run_victim(dir.path(), false));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_loading_server_dies_with_its_aborted_engine() {
+        let dir = short_run_dir();
+        assert_no_orphan(run_victim(dir.path(), true));
+    }
+
+    /// macOS has no death signal: the next start stops what the pid file names, once its engine is gone.
+    #[cfg(unix)]
+    #[test]
+    fn reap_orphans_stops_a_server_whose_engine_is_gone() {
+        let run_dir = short_run_dir();
+        let runtime =
+            LlamaServerProcess::new(run_dir.path(), None, 1, LlamaServerProcessOptions::default()).expect("process");
+        let gone = {
+            let mut engine = std::process::Command::new("true").spawn().expect("engine");
+            let pid = engine.id();
+            engine.wait().expect("wait");
+            pid
+        };
+        let spawn_server = |tag: &str| {
+            let key = run_dir.path().join(format!("embedder-{tag}.key"));
+            std::fs::write(&key, "k").expect("key");
+            std::process::Command::new("sh")
+                .args(["-c", "sleep 30", "sh"])
+                .arg(&key)
+                .spawn()
+                .expect("server")
+        };
+        let mut orphan = spawn_server("aaaa");
+        std::fs::write(
+            run_dir.path().join("embedder-aaaa.pid"),
+            format!("{} {gone}", orphan.id()),
+        )
+        .expect("pid");
+        // A server whose engine still runs (this test) is left alone, and so is a reused pid without the key file.
+        let mut owned = spawn_server("bbbb");
+        let live = std::process::id();
+        std::fs::write(
+            run_dir.path().join("embedder-bbbb.pid"),
+            format!("{} {}", owned.id(), live),
+        )
+        .expect("pid");
+        let mut stranger = std::process::Command::new("sleep").arg("30").spawn().expect("stranger");
+        std::fs::write(
+            run_dir.path().join("embedder-cccc.pid"),
+            format!("{} {gone}", stranger.id()),
+        )
+        .expect("pid");
+
+        runtime.reap_orphans();
+
+        assert!(
+            orphan.wait().expect("orphan").code().is_none(),
+            "the orphan was signalled"
+        );
+        assert!(!run_dir.path().join("embedder-aaaa.pid").exists());
+        assert!(!run_dir.path().join("embedder-aaaa.key").exists());
+        assert!(matches!(owned.try_wait(), Ok(None)));
+        assert!(run_dir.path().join("embedder-bbbb.pid").exists());
+        assert!(matches!(stranger.try_wait(), Ok(None)));
+        assert!(!run_dir.path().join("embedder-cccc.pid").exists());
+        for mut child in [owned, stranger] {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_launch_records_the_server_and_stop_forgets_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run_dir = short_run_dir();
+        let weights = weights_with(dir.path(), serde_json::json!({}));
+        let (sleep, _) = recording_sleep();
+        let runtime = fake_process(dir.path(), run_dir.path(), sleep, None);
+        let spec = eg2();
+        runtime
+            .ensure(&spec, &spec.space(None, false).expect("space"), &weights)
+            .await
+            .expect("ensure");
+        let pid_files: Vec<PathBuf> = std::fs::read_dir(run_dir.path())
+            .expect("run dir")
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "pid"))
+            .collect();
+        assert_eq!(pid_files.len(), 1);
+        let recorded = std::fs::read_to_string(&pid_files[0]).expect("pid file");
+        assert_eq!(
+            recorded,
+            format!("{} {}", runtime.pid().expect("pid"), std::process::id())
+        );
+        runtime.reap_orphans();
+        assert!(runtime.health().await, "its own server is never reaped");
+        runtime.stop().await;
+        assert!(!pid_files[0].exists());
+    }
+
+    /// The death signal follows the thread that forked: a server started from a thread that then exits must live on.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_server_outlives_the_thread_that_asked_for_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run_dir = short_run_dir();
+        let weights = weights_with(dir.path(), serde_json::json!({}));
+        let (sleep, _) = recording_sleep();
+        let runtime = Arc::new(fake_process(dir.path(), run_dir.path(), sleep, None));
+        let spec = eg2();
+        let space = spec.space(None, false).expect("space");
+        let handle = tokio::runtime::Handle::current();
+        let starting = runtime.clone();
+        std::thread::spawn(move || handle.block_on(starting.ensure(&spec, &space, &weights)))
+            .join()
+            .expect("thread")
+            .expect("ensure");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(runtime.health().await);
+        runtime.stop().await;
     }
 }

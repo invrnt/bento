@@ -109,21 +109,23 @@ the same pull request, and bump `SCHEMA_VERSION` on both sides if old receivers 
 
 ## Public links
 
-"Create public link" in Bento uploads one photo, encrypted on the device, and gives a link such as
+"Create public link" in Bento uploads one photo, one video or an album, encrypted on the device, and gives a link such as
 `https://bentocloud.app/s/<id>#<key>`. The contract (envelope, routes, limits) is
 [public-links-contract.md](../api/public-links-contract.md).
 
-- **Server:** `functions/api/share/v1/links/` (`POST` stores, `GET` serves, `DELETE` removes with the deletion token,
-  `…/report` counts reports), with the logic and limits in `server/share.js`. The ciphertext goes to the R2 bucket
-  `bento-share` (binding `SHARE_BUCKET`, key `links/<id>`) and the rows to the D1 database `bento-share` (binding
+- **Server:** `functions/api/share/v1/links/` (`POST` stores a photo or opens a multi-part link, `…/parts/<n>` uploads
+  and serves the parts of a video or album, `GET` serves, `DELETE` removes with the deletion token, `…/report` counts
+  reports), with the logic and limits in `server/share.js`. The ciphertext goes to the R2 bucket `bento-share` (binding
+  `SHARE_BUCKET`, key `links/<id>`, or `links/<id>/<n>` for each part) and the rows to the D1 database `bento-share` (binding
   `SHARE_DB`, migrations in `migrations-share/`). Neither ever holds a key, a file name or an IP address.
 - **Page:** `/s/` and `/en/s/` (`src/s/index.html`, `src/en/s/index.html`, `src/assets/share-view.js`). `_redirects`
   serves every `/s/<id>` with that page, and `_headers` gives it the only `connect-src 'self'` and `img-src blob:` of the
-  site. The script reads the key from the fragment, fetches only `/api/share/v1/links/…`, decrypts with WebCrypto and
+  site, plus `media-src blob:` for videos. The script reads the key from the fragment, fetches only `/api/share/v1/links/…`, decrypts with WebCrypto and
   stores nothing.
 - **Cost:** everything stays inside the free tiers. Uploads refuse new links past 9 GiB live (R2 gives 10 GB free), each
-  IP address gets 50 links and 250 MiB a day, links live 1 or 7 days, and every upload deletes up to 50 expired links, so
-  no cron is needed. Downloads from R2 are free.
+  IP address gets 50 links and 250 MiB a day, one link holds at most 200 MiB (a video at most 90 MiB, re-encoded to
+  720p by the engine), links live 1 or 7 days, and every upload deletes up to 50 expired links. Downloads from R2 are
+  free. A lifecycle rule on the bucket deletes any object older than 8 days, so copies go even if nobody uploads.
 - **Keys:** the daily budget and the reports hash IP addresses with HMAC-SHA-256 keyed by `SHARE_KEY`, or, when it is not
   set, the existing `TELEMETRY_KEY` (with a distinct purpose prefix). Without either, a constant is used: still no raw
   address, but weaker.
@@ -134,6 +136,8 @@ Created once, with a token that may edit D1 and R2:
 npx --yes wrangler@4.151.3 d1 create bento-share
 npx --yes wrangler@4.151.3 r2 bucket create bento-share
 npx --yes wrangler@4.151.3 d1 migrations apply bento-share --remote
+# Safety net: nothing outlives the longest link (7 days) by more than a day.
+npx --yes wrangler@4.151.3 r2 bucket lifecycle add bento-share expire-after-8-days --expire-days 8 --force
 ```
 
 **Reports.** Three distinct reporters hide a link (`hidden = 1`), and its page says it was taken down. To review:
@@ -145,8 +149,8 @@ npx --yes wrangler@4.151.3 d1 execute bento-share --remote --command \
 
 The photo can only be seen with its key, which the server never has; someone who sends the full link (for example to
 `security@bentocloud.app`) lets a maintainer open it. To delete a link for good, remove
-`links/<id>` from the bucket (`wrangler r2 object delete bento-share/links/<id> --remote`) and its row
-(`DELETE FROM links WHERE id = '<id>'`); to restore a hidden one, `UPDATE links SET hidden = 0 …`.
+`links/<id>` from the bucket (`wrangler r2 object delete bento-share/links/<id> --remote`; for a video or album, each
+`links/<id>/<n>`) and its rows (`DELETE FROM links WHERE id = '<id>'`, and the same in `link_parts`); to restore a hidden one, `UPDATE links SET hidden = 0 …`.
 
 ## Develop and test
 

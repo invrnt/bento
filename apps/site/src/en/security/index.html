@@ -135,13 +135,13 @@
       </dl>
 
       <h2 id="public-links">Public links</h2>
-      <p>A public link lets anyone who has it see a photo, even without Bento or Telegram.</p>
+      <p>A public link lets anyone who has it see a photo, a video or an album, even without Bento or Telegram.</p>
       <ul>
-        <li><strong>It is encrypted on your device.</strong> Bento encrypts the photo with a fresh key (AES-256-GCM) and uploads only the encrypted result to this site. The key is in the link, after the “#” sign, a part that browsers never send to any server. Whoever opens the link decrypts the photo in their browser.</li>
-        <li><strong>The server cannot see it.</strong> It keeps the encrypted photo, its size and when it expires. It never receives the key, the file name or anything else from your cloud.</li>
+        <li><strong>It is encrypted on your device.</strong> Bento encrypts each photo or video with a fresh key (AES-256-GCM) and uploads only the encrypted result to this site. The key is in the link, after the “#” sign, a part that browsers never send to any server. Whoever opens the link decrypts it in their browser.</li>
+        <li><strong>The server cannot see it.</strong> It keeps the encrypted copy, its size and when it expires. It never receives the key, the file names or anything else from your cloud.</li>
         <li><strong>Anyone with the link can see it</strong> and keep a copy. Share it only with the people you want.</li>
-        <li><strong>It expires on its own</strong> after 7 days, or sooner if you choose. You can delete it from Bento at any time; after that nobody can open it.</li>
-        <li><strong>To stop abuse</strong> there is a daily limit per IP address, counted with a hash that changes every day and is deleted two days later. Anyone who opens a photo can report it; after several reports it stops showing while we review it.</li>
+        <li><strong>It expires on its own</strong> after 7 days, or sooner if you choose. You can delete it from Bento at any time; after that nobody can open it. The encrypted copy leaves the server at most a day after it expires.</li>
+        <li><strong>To stop abuse</strong> there is a daily limit per IP address, counted with a hash that changes every day and is deleted two days later. Anyone who opens a link can report it; after several reports it stops showing while we review it.</li>
       </ul>
 
       <h2 id="relay">What the pairing relay sees</h2>

@@ -8,7 +8,10 @@ const CODE_MESSAGES: Record<string, MessageKey> = {
   public_link_photos_only: "publicLink.error.unsupported",
   public_link_storage_full: "publicLink.error.storage_full",
   public_link_too_large: "publicLink.error.too_large",
+  public_link_too_many_items: "publicLink.error.too_many_items",
   public_link_unavailable: "publicLink.error.unavailable",
+  public_link_video_too_long: "publicLink.error.video_too_long",
+  public_link_video_unsupported: "publicLink.error.video_unsupported",
 };
 
 function errorCode(error: unknown): string | null {

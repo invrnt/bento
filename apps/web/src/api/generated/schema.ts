@@ -243,6 +243,18 @@ export type CodeRequest = {
   code: string;
 };
 
+export type CreateAlbumLinkRequest = {
+  /** The album the items come from, so its links can be listed. */
+  album_id?: string | null;
+  /** Photos and videos in the order the recipient sees them; at most 50. */
+  asset_ids: string[];
+  /** `en` points the link at the English page. */
+  lang?: string;
+  /** Shown as the page's title. */
+  title?: string | null;
+  ttl_days?: 1 | 7;
+};
+
 export type CreatePublicLinkRequest = {
   /** `en` points the link at the English page. */
   lang?: string;
@@ -738,12 +750,19 @@ export type PhotoTimelineResponse = {
 };
 
 export type PublicLinkResponse = {
+  /** The album the link was made from, if any. */
+  album_id: string | null;
+  /** The photo or video; for an album, its first item. */
   asset_id: string;
+  /** An album's items, in order; empty for one photo or video. */
+  asset_ids: string[];
   created_at: string;
   expires_at: string;
-  /** The name the recipient sees. */
+  /** The name the recipient sees (an album's title or its first item's name). */
   filename: string;
   id: string;
+  /** `photo`, `video` or `album`. */
+  kind: "photo" | "video" | "album";
   quality: "standard" | "original";
   size_bytes: number;
   /** The full link, key included in the fragment: whoever has it sees the photo. */

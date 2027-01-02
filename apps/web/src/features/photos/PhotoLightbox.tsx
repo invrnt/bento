@@ -337,7 +337,7 @@ function PhotoViewer({
                   variant="overlay"
                 />
               ) : null}
-              {onPublicLink && asset.kind === "image" ? (
+              {onPublicLink && (asset.kind === "image" || asset.kind === "video") ? (
                 <IconButton
                   icon={<Link2 />}
                   label={t("publicLink.action")}

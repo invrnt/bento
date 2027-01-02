@@ -240,7 +240,7 @@ class AlbumViewModel @AssistedInject constructor(
 }
 
 /** Album actions that need a sheet or a confirmation. */
-enum class AlbumDialog { Rename, Delete }
+enum class AlbumDialog { Rename, Delete, PublicLink }
 
 /** "Elige fotos": the whole timeline as a picker (Nuevo álbum, Añadir fotos). */
 @HiltViewModel

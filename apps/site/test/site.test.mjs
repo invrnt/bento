@@ -17,7 +17,7 @@ const dist = path.join(root, "dist");
 const ALLOWED_EXTERNAL_HOSTS = new Set(["github.com", "telegram.org"]);
 /** The only pages with a form: the Bento Cloud waitlist, which posts to the same-origin Pages Function. */
 const WAITLIST_PAGES = new Set(["/cloud/", "/en/cloud/"]);
-/** Public photo link pages: they fetch the encrypted photo from /api/share/v1/ and show it as a blob: image. */
+/** Public link pages: they fetch encrypted photos and videos from /api/share/v1/ and show them as blob: URLs. */
 const SHARE_PAGES = new Set(["/s/", "/en/s/"]);
 const SHARE_SCRIPT = "assets/share-view.js";
 const WAITLIST_ACTION = "/api/waitlist";
@@ -328,12 +328,13 @@ describe("no external requests", () => {
       const share = SHARE_PAGES.has(page.urlPath);
       assert.deepEqual(csp.get("connect-src"), [share ? "'self'" : "'none'"], page.urlPath);
       assert.deepEqual(csp.get("img-src"), share ? ["'self'", "blob:"] : ["'self'"], page.urlPath);
+      assert.deepEqual(csp.get("media-src"), share ? ["'self'", "blob:"] : ["'self'"], page.urlPath);
       assert.deepEqual(csp.get("form-action"), [WAITLIST_PAGES.has(page.urlPath) ? "'self'" : "'none'"], page.urlPath);
       assert.deepEqual(csp.get("frame-ancestors"), ["'none'"], page.urlPath);
       assert.deepEqual(csp.get("base-uri"), ["'none'"], page.urlPath);
       for (const [directive, sources] of csp) {
         for (const source of sources) {
-          if (share && directive === "img-src" && source === "blob:") continue;
+          if (share && (directive === "img-src" || directive === "media-src") && source === "blob:") continue;
           assert.ok(!/^(https?:|\*|'unsafe-|data:|blob:)/u.test(source), `${directive} ${source}`);
         }
       }

@@ -135,13 +135,13 @@
       </dl>
 
       <h2 id="enlaces-publicos">Enlaces públicos</h2>
-      <p>Un enlace público deja ver una foto a cualquiera que lo tenga, aunque no use Bento ni Telegram.</p>
+      <p>Un enlace público deja ver una foto, un video o un álbum a cualquiera que lo tenga, aunque no use Bento ni Telegram.</p>
       <ul>
-        <li><strong>Se cifra en tu equipo.</strong> Bento cifra la foto con una clave nueva (AES-256-GCM) y sube solo el resultado cifrado a este sitio. La clave va en el enlace, después del signo «#», una parte que los navegadores no envían a ningún servidor. Quien abre el enlace descifra la foto en su navegador.</li>
-        <li><strong>El servidor no puede verla.</strong> Guarda la foto cifrada, su tamaño y cuándo caduca. No recibe la clave, el nombre del archivo ni nada de tu nube.</li>
+        <li><strong>Se cifra en tu equipo.</strong> Bento cifra cada foto o video con una clave nueva (AES-256-GCM) y sube solo el resultado cifrado a este sitio. La clave va en el enlace, después del signo «#», una parte que los navegadores no envían a ningún servidor. Quien abre el enlace lo descifra en su navegador.</li>
+        <li><strong>El servidor no puede verla.</strong> Guarda la copia cifrada, su tamaño y cuándo caduca. No recibe la clave, los nombres de los archivos ni nada de tu nube.</li>
         <li><strong>Cualquiera con el enlace puede verla</strong> y guardar una copia. Compártelo solo con quien quieras.</li>
-        <li><strong>Caduca sola</strong> a los 7 días, o antes si lo eliges. Puedes borrarlo cuando quieras desde Bento; después nadie puede abrirlo.</li>
-        <li><strong>Para frenar abusos</strong> hay un límite diario por dirección IP, que se cuenta con un hash que cambia cada día y se borra a los dos días. Quien abre una foto puede denunciarla; tras varias denuncias deja de mostrarse mientras la revisamos.</li>
+        <li><strong>Caduca sola</strong> a los 7 días, o antes si lo eliges. Puedes borrarlo cuando quieras desde Bento; después nadie puede abrirlo. La copia cifrada se borra del servidor a más tardar un día después de caducar.</li>
+        <li><strong>Para frenar abusos</strong> hay un límite diario por dirección IP, que se cuenta con un hash que cambia cada día y se borra a los dos días. Quien abre un enlace puede denunciarlo; tras varias denuncias deja de mostrarse mientras la revisamos.</li>
       </ul>
 
       <h2 id="relay">Qué ve el relay de emparejamiento</h2>
