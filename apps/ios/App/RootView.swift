@@ -25,7 +25,11 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            if showsShell {
+            if model.settings.resetDone {
+                ResetDoneView()
+                    .transition(.opacity)
+                    .zIndex(2)
+            } else if showsShell {
                 AppShell(model: model)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985)))
             } else {
@@ -34,6 +38,7 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
+        .bentoAppLock()
         .preferredColorScheme(theme.colorScheme)
         .onChange(of: isReady, initial: true) { _, ready in
             guard ready, !showsShell else { return }

@@ -1,12 +1,562 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "%@ de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of %@"
+          }
+        }
+      }
+    },
+    "%@ en tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in your cloud"
+          }
+        }
+      }
+    },
+    "%@ en tu nube · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in your cloud · %@"
+          }
+        }
+      }
+    },
+    "%@ entró en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ joined %@"
+          }
+        }
+      }
+    },
+    "%@ movió %lld elementos a la papelera de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ moved %lld items to the trash of %@"
+          }
+        }
+      }
+    },
+    "%@ movió 1 elemento a la papelera de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ moved 1 item to the trash of %@"
+          }
+        }
+      }
+    },
+    "%@ quiere entrar en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wants to join %@"
+          }
+        }
+      }
+    },
+    "%@ usados de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ used of %@"
+          }
+        }
+      }
+    },
+    "%@ ya no existe" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no longer exists"
+          }
+        }
+      }
+    },
+    "%@ · hubo un problema, se reintentará" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · there was a problem, it will retry"
+          }
+        }
+      }
+    },
+    "%@ · preparando respaldo…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · preparing backup…"
+          }
+        }
+      }
+    },
+    "%@ · queda 1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 1 left"
+          }
+        }
+      }
+    },
+    "%@ · quedan %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %lld left"
+          }
+        }
+      }
+    },
+    "%@ · solo lo nuevo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · only new ones"
+          }
+        }
+      }
+    },
+    "%@ · todo respaldado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · all backed up"
+          }
+        }
+      }
+    },
+    "%lld GB" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld GB"
+          }
+        }
+      }
+    },
+    "%lld archivos no se pudieron subir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld files couldn’t be uploaded"
+          }
+        }
+      }
+    },
+    "%lld carpetas se respaldan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld folders are backed up"
+          }
+        }
+      }
+    },
+    "%lld cosas de la Bandeja no se pudieron importar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld things from the Inbox couldn’t be imported"
+          }
+        }
+      }
+    },
+    "%lld cosas necesitan tu atención" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld things need your attention"
+          }
+        }
+      }
+    },
+    "%lld de %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld"
+          }
+        }
+      }
+    },
+    "%lld dispositivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld devices"
+          }
+        }
+      }
+    },
+    "%lld elementos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld items"
+          }
+        }
+      }
+    },
+    "%lld elementos disponibles sin conexión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld items available offline"
+          }
+        }
+      }
+    },
+    "%lld fotos de «%@» no se pudieron respaldar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld photos from “%@” couldn’t be backed up"
+          }
+        }
+      }
+    },
+    "%lld fotos ya están en tu nube · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld photos are already in your cloud · %@"
+          }
+        }
+      }
+    },
+    "%lld minutos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld minutes"
+          }
+        }
+      }
+    },
+    "%lld segundos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld seconds"
+          }
+        }
+      }
+    },
+    "1 archivo no se pudo subir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 file couldn’t be uploaded"
+          }
+        }
+      }
+    },
+    "1 carpeta se respalda" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 folder is backed up"
+          }
+        }
+      }
+    },
+    "1 cosa de la Bandeja no se pudo importar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 thing from the Inbox couldn’t be imported"
+          }
+        }
+      }
+    },
+    "1 cosa necesita tu atención" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 thing needs your attention"
+          }
+        }
+      }
+    },
+    "1 dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 device"
+          }
+        }
+      }
+    },
+    "1 elemento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 item"
+          }
+        }
+      }
+    },
+    "1 elemento disponible sin conexión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 item available offline"
+          }
+        }
+      }
+    },
+    "1 foto de «%@» no se pudo respaldar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 photo from “%@” couldn’t be backed up"
+          }
+        }
+      }
+    },
+    "1 foto ya está en tu nube · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 photo is already in your cloud · %@"
+          }
+        }
+      }
+    },
+    "1 min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 min"
+          }
+        }
+      }
+    },
+    "1 minuto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 minute"
+          }
+        }
+      }
+    },
+    "1 segundo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 second"
+          }
+        }
+      }
+    },
+    "15 min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 min"
+          }
+        }
+      }
+    },
+    "5 min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 min"
+          }
+        }
+      }
+    },
+    "Abierto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "Abriendo tu nube…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening your cloud…"
+          }
+        }
+      }
+    },
+    "Abrir ajustes del teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open phone settings"
+          }
+        }
+      }
+    },
+    "Abrir el espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the space"
+          }
+        }
+      }
+    },
+    "Acceso a tus fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access to your photos"
+          }
+        }
+      }
+    },
     "Acerca de" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "About"
+          }
+        }
+      }
+    },
+    "Activa la fecha y hora automáticas en los ajustes del teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on automatic date and time in the phone’s settings."
+          }
+        }
+      }
+    },
+    "Activada · %@ en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On · %@ on this phone"
+          }
+        }
+      }
+    },
+    "Activado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        }
+      }
+    },
+    "Activar avisos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on alerts"
+          }
+        }
+      }
+    },
+    "Activar la búsqueda por significado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on search by meaning"
+          }
+        }
+      }
+    },
+    "Actividad" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activity"
+          }
+        }
+      }
+    },
+    "Activo ahora" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active now"
+          }
+        }
+      }
+    },
+    "Actívalos en Ajustes del iPhone para saber cuándo algo necesita tu atención." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn them on in iPhone Settings to know when something needs your attention."
           }
         }
       }
@@ -31,6 +581,26 @@
         }
       }
     },
+    "Al salir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right away"
+          }
+        }
+      }
+    },
+    "Alguien" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone"
+          }
+        }
+      }
+    },
     "Almacenamiento: %@" : {
       "localizations" : {
         "en" : {
@@ -41,12 +611,32 @@
         }
       }
     },
+    "Apagado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
     "Apariencia" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appearance"
+          }
+        }
+      }
+    },
+    "Aquí verás lo que Bento hizo en este teléfono: subidas, miniaturas, sincronización…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Here you’ll see what Bento did on this phone: uploads, thumbnails, sync…"
           }
         }
       }
@@ -71,12 +661,82 @@
         }
       }
     },
+    "Asegúrate de que el código que guardaste sigue funcionando. No se cambia nada." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make sure the code you saved still works. Nothing is changed."
+          }
+        }
+      }
+    },
     "Automático" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatic"
+          }
+        }
+      }
+    },
+    "Avanzado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Advanced"
+          }
+        }
+      }
+    },
+    "Avisos de Bento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento alerts"
+          }
+        }
+      }
+    },
+    "Añadido el %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added on %@"
+          }
+        }
+      }
+    },
+    "Añadir dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add device"
+          }
+        }
+      }
+    },
+    "Aún no confirmaste que guardaste tu kit. Genera uno nuevo y guárdalo para no perder el acceso." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You haven’t confirmed that you saved your kit. Generate a new one and keep it so you don’t lose access."
+          }
+        }
+      }
+    },
+    "Aún no has compartido fotos con un enlace. Créalo desde el menú de una foto." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have not shared photos with a link yet. Create one from a photo’s menu."
           }
         }
       }
@@ -101,12 +761,42 @@
         }
       }
     },
+    "Aún no hay fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photos yet"
+          }
+        }
+      }
+    },
+    "Aún no hay fotos · se respaldarán cuando hagas la primera" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photos yet · they’ll be backed up when you take the first one"
+          }
+        }
+      }
+    },
     "Aún no hay videos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No videos yet"
+          }
+        }
+      }
+    },
+    "Aún no lo guardaste" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved yet"
           }
         }
       }
@@ -141,8 +831,168 @@
         }
       }
     },
+    "Bandeja" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbox"
+          }
+        }
+      }
+    },
+    "Bandeja, importar y enviar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbox, import and send"
+          }
+        }
+      }
+    },
     "Bento" : {
       "shouldTranslate" : false
+    },
+    "Bento cambiará las claves de tu nube y te dará un kit de recuperación nuevo. El actual dejará de funcionar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento will change your cloud’s keys and give you a new recovery kit. The current one will stop working."
+          }
+        }
+      }
+    },
+    "Bento creará un código nuevo para tu kit y cualquier código anterior dejará de funcionar. También cambian las claves de tu nube y de tus espacios compartidos; tus otros equipos se actualizan solos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento will create a new code for your kit and any previous code will stop working. The keys of your cloud and shared spaces change too; your other devices update on their own."
+          }
+        }
+      }
+    },
+    "Bento dejó de respaldar y sincronizar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento stopped backing up and syncing"
+          }
+        }
+      }
+    },
+    "Bento descargará un modelo de %@ desde %@ y lo guardará en este teléfono. Después funciona sin internet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento will download a %@ model from %@ and keep it on this phone. After that it works without the internet."
+          }
+        }
+      }
+    },
+    "Bento está bloqueado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento is locked"
+          }
+        }
+      }
+    },
+    "Bento lee el texto de tus fotos y PDF en este teléfono para que puedas buscarlo. Nada sale del teléfono sin cifrar. El cambio se aplica la próxima vez que se abra Bento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento reads the text in your photos and PDFs on this phone so you can search it. Nothing leaves the phone unencrypted. The change applies the next time Bento opens."
+          }
+        }
+      }
+    },
+    "Bento necesita tu atención" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento needs your attention"
+          }
+        }
+      }
+    },
+    "Bento necesita ver tus fotos y videos para cifrarlos y guardarlos en tu nube. Puedes elegir solo algunas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento needs to see your photos and videos to encrypt them and save them in your cloud. You can pick just some."
+          }
+        }
+      }
+    },
+    "Bento no guarda el código: solo lo verás al generarlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento doesn’t keep the code: you only see it when it’s generated."
+          }
+        }
+      }
+    },
+    "Bento no puede ver tus fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento can’t see your photos"
+          }
+        }
+      }
+    },
+    "Bento se desconectó de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento was disconnected from Telegram"
+          }
+        }
+      }
+    },
+    "Bento se restableció en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento was reset on this phone"
+          }
+        }
+      }
+    },
+    "Bento solo ve %lld fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento can only see %lld photos"
+          }
+        }
+      }
+    },
+    "Bento solo ve 1 foto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento can only see 1 photo"
+          }
+        }
+      }
     },
     "Bento tuvo un problema al iniciar." : {
       "localizations" : {
@@ -150,6 +1000,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bento had a problem starting."
+          }
+        }
+      }
+    },
+    "Bento usa la API de Telegram y no está afiliado a Telegram." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento uses the Telegram API and is not affiliated with Telegram."
+          }
+        }
+      }
+    },
+    "Bento ya no puede ver tus fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bento can no longer see your photos"
           }
         }
       }
@@ -164,6 +1034,66 @@
         }
       }
     },
+    "Bloquear después de" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock after"
+          }
+        }
+      }
+    },
+    "Bloqueo de la app" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App lock"
+          }
+        }
+      }
+    },
+    "Borra del teléfono las fotos que ya están en tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes photos that are already in your cloud from this phone."
+          }
+        }
+      }
+    },
+    "Borra los datos y claves de este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erases this phone’s data and keys."
+          }
+        }
+      }
+    },
+    "Borrar enlace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete link"
+          }
+        }
+      }
+    },
+    "Buscando tus otros dispositivos…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for your other devices…"
+          }
+        }
+      }
+    },
     "Buscar en Bento" : {
       "localizations" : {
         "en" : {
@@ -174,12 +1104,122 @@
         }
       }
     },
+    "Buscar por significado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search by meaning"
+          }
+        }
+      }
+    },
+    "Búsqueda" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "Búsqueda de fotos nuevas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for new photos"
+          }
+        }
+      }
+    },
+    "Búsqueda por significado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search by meaning"
+          }
+        }
+      }
+    },
     "Búsquedas recientes" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recent searches"
+          }
+        }
+      }
+    },
+    "Caché y elementos sin conexión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache and offline items"
+          }
+        }
+      }
+    },
+    "Cada día, cuántas veces usas cada función; cada semana, rangos de tamaño. Con un seudónimo aleatorio, sin archivos, nombres, búsquedas ni tu cuenta." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each day, how many times you use each feature; each week, size ranges. With a random pseudonym, never files, names, searches or your account."
+          }
+        }
+      }
+    },
+    "Caduca en %lld días" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires in %lld days"
+          }
+        }
+      }
+    },
+    "Caduca en %lld h" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires in %lld h"
+          }
+        }
+      }
+    },
+    "Caduca en 1 día" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires in 1 day"
+          }
+        }
+      }
+    },
+    "Caduca en unos minutos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires in a few minutes"
+          }
+        }
+      }
+    },
+    "Cambió la clave de %@ en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s key changed in %@"
           }
         }
       }
@@ -214,6 +1254,46 @@
         }
       }
     },
+    "Caras en fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faces in photos"
+          }
+        }
+      }
+    },
+    "Cargando tus dispositivos…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading your devices…"
+          }
+        }
+      }
+    },
+    "Cargando…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading…"
+          }
+        }
+      }
+    },
+    "Carpetas del teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone folders"
+          }
+        }
+      }
+    },
     "Carpetas primero" : {
       "localizations" : {
         "en" : {
@@ -224,12 +1304,72 @@
         }
       }
     },
+    "Carpetas, Wi-Fi y liberar espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders, Wi-Fi and freeing up space"
+          }
+        }
+      }
+    },
+    "Cerrado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed"
+          }
+        }
+      }
+    },
     "Cerrar" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close"
+          }
+        }
+      }
+    },
+    "Cerrar sesión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out"
+          }
+        }
+      }
+    },
+    "Cerrar sesión en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out on this phone"
+          }
+        }
+      }
+    },
+    "Cierra Bento y vuelve a abrirlo para empezar de nuevo. Tu nube y tus otros dispositivos no cambiaron." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Bento and open it again to start over. Your cloud and your other devices didn’t change."
+          }
+        }
+      }
+    },
+    "Cifra y guarda las fotos de este teléfono en tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypts and saves this phone’s photos in your cloud."
           }
         }
       }
@@ -254,12 +1394,212 @@
         }
       }
     },
+    "Comparen otra vez los emojis para confirmar que es la misma persona." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare the emojis again to confirm it’s the same person."
+          }
+        }
+      }
+    },
+    "Compartir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share"
+          }
+        }
+      }
+    },
+    "Comprobando el archivo…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the file…"
+          }
+        }
+      }
+    },
+    "Comprueba quién es antes de aceptar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check who it is before accepting."
+          }
+        }
+      }
+    },
+    "Con la app bloqueada, el respaldo y la sincronización siguen funcionando." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While the app is locked, backup and sync keep working."
+          }
+        }
+      }
+    },
     "Con la cámara, como PDF" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "With the camera, as a PDF"
+          }
+        }
+      }
+    },
+    "Con problemas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With problems"
+          }
+        }
+      }
+    },
+    "Con tu Telegram y este código puedes recuperar tu nube en un dispositivo nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With your Telegram and this code you can recover your cloud on a new device."
+          }
+        }
+      }
+    },
+    "Conecta tu Telegram para añadir otros dispositivos y mantenerlos sincronizados." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect your Telegram to add other devices and keep them in sync."
+          }
+        }
+      }
+    },
+    "Conecta tu cuenta de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect your Telegram account"
+          }
+        }
+      }
+    },
+    "Conectados a tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected to your cloud"
+          }
+        }
+      }
+    },
+    "Conectar mi Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect my Telegram"
+          }
+        }
+      }
+    },
+    "Configura un código en el teléfono para usarlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up a passcode on the phone to use it."
+          }
+        }
+      }
+    },
+    "Confirma que eres tú para activar el bloqueo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm it’s you to turn on the lock."
+          }
+        }
+      }
+    },
+    "Confirmar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm"
+          }
+        }
+      }
+    },
+    "Continuar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "Copia a otro espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy to another space"
+          }
+        }
+      }
+    },
+    "Copia para reproducir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback copy"
+          }
+        }
+      }
+    },
+    "Copiado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "Copiar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "Creando claves nuevas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating new keys"
           }
         }
       }
@@ -284,12 +1624,172 @@
         }
       }
     },
+    "Cuenta de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram account"
+          }
+        }
+      }
+    },
     "Cuenta y actividad" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Account and activity"
+          }
+        }
+      }
+    },
+    "Cuenta y nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account and cloud"
+          }
+        }
+      }
+    },
+    "Cuándo respaldar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When to back up"
+          }
+        }
+      }
+    },
+    "Código de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recovery code"
+          }
+        }
+      }
+    },
+    "Código de recuperación: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recovery code: %@"
+          }
+        }
+      }
+    },
+    "Dejar de respaldar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop backing up"
+          }
+        }
+      }
+    },
+    "Dejar de respaldar %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop backing up %@"
+          }
+        }
+      }
+    },
+    "Dejará de sincronizarse y se cerrará su sesión de Telegram. Lo que ya descargó se queda en ese dispositivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will stop syncing and its Telegram session will be closed. What it already downloaded stays on it."
+          }
+        }
+      }
+    },
+    "Desbloquea para ver tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock to see your cloud."
+          }
+        }
+      }
+    },
+    "Desbloquear" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock"
+          }
+        }
+      }
+    },
+    "Descarga del modelo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model download"
+          }
+        }
+      }
+    },
+    "Descargando %lld archivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading %lld files"
+          }
+        }
+      }
+    },
+    "Descargando 1 archivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading 1 file"
+          }
+        }
+      }
+    },
+    "Descargando… %@ de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading… %@ of %@"
+          }
+        }
+      }
+    },
+    "Descargar y activar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download and turn on"
+          }
+        }
+      }
+    },
+    "Descargas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads"
           }
         }
       }
@@ -314,6 +1814,36 @@
         }
       }
     },
+    "Diagnóstico, emparejamiento y restablecer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics, pairing and reset"
+          }
+        }
+      }
+    },
+    "Dirección del servidor" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server address"
+          }
+        }
+      }
+    },
+    "Disponibles sin conexión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available offline"
+          }
+        }
+      }
+    },
     "Dispositivos" : {
       "localizations" : {
         "en" : {
@@ -334,12 +1864,322 @@
         }
       }
     },
+    "El acceso se quitó en los ajustes del teléfono. Lo ya respaldado sigue en tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access was removed in the phone’s settings. What’s already backed up stays in your cloud."
+          }
+        }
+      }
+    },
+    "El archivo descargado no es correcto y se borró." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The downloaded file was not right and was deleted."
+          }
+        }
+      }
+    },
+    "El archivo o su copia guardada ya no está." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file or its saved copy is gone."
+          }
+        }
+      }
+    },
+    "El kit que guardaste ya no sirve: genera uno nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The kit you saved no longer works: generate a new one."
+          }
+        }
+      }
+    },
+    "El modelo no pudo iniciar en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model could not start on this phone."
+          }
+        }
+      }
+    },
     "El motor no pudo arrancar" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The engine could not start"
+          }
+        }
+      }
+    },
+    "El respaldo de fotos está en pausa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo backup is paused"
+          }
+        }
+      }
+    },
+    "El respaldo está apagado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup is off"
+          }
+        }
+      }
+    },
+    "El respaldo se pausa solo con batería baja, si el teléfono está caliente o con el modo de bajo consumo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup pauses by itself on low battery, when the phone is hot, or in Low Power Mode."
+          }
+        }
+      }
+    },
+    "El respaldo sigue apagado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup stays off"
+          }
+        }
+      }
+    },
+    "El servidor de emparejamiento solo se usa al añadir un dispositivo y tampoco ve tus datos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The pairing server is used only when adding a device and can’t see your data either."
+          }
+        }
+      }
+    },
+    "El teléfono entiende lo que escribes con un modelo que guarda aquí. Tus fotos y documentos los describe Bento en tu computador, con esta función activada allí; el teléfono solo recibe esa descripción, cifrada. Lo que buscas no sale del teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your phone understands what you type with a model it keeps here. Bento on your computer describes your photos and documents, with this feature turned on there; the phone only receives that description, encrypted. What you search for never leaves your phone."
+          }
+        }
+      }
+    },
+    "El teléfono se quedó sin espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The phone ran out of space."
+          }
+        }
+      }
+    },
+    "Elegir más" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose more"
+          }
+        }
+      }
+    },
+    "Elige qué respaldar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose what to back up"
+          }
+        }
+      }
+    },
+    "Empezará cuando haya Wi-Fi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will start when there’s Wi-Fi"
+          }
+        }
+      }
+    },
+    "En cola" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queued"
+          }
+        }
+      }
+    },
+    "En curso" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In progress"
+          }
+        }
+      }
+    },
+    "En pausa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused"
+          }
+        }
+      }
+    },
+    "En pausa · %@ de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused · %@ of %@"
+          }
+        }
+      }
+    },
+    "Encuentra fotos y documentos aunque no recuerdes las palabras exactas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find photos and documents even when you don’t remember the exact words."
+          }
+        }
+      }
+    },
+    "Enlaces públicos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public links"
+          }
+        }
+      }
+    },
+    "Entendido" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it"
+          }
+        }
+      }
+    },
+    "Enviando %lld archivos a Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending %lld files to Telegram"
+          }
+        }
+      }
+    },
+    "Enviando 1 archivo a Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending 1 file to Telegram"
+          }
+        }
+      }
+    },
+    "Enviar estadísticas de uso" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send usage statistics"
+          }
+        }
+      }
+    },
+    "Enviar por Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send via Telegram"
+          }
+        }
+      }
+    },
+    "Enviar por Telegram…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send via Telegram…"
+          }
+        }
+      }
+    },
+    "Enviándolas a tus otros dispositivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending them to your other devices"
+          }
+        }
+      }
+    },
+    "Envía una copia a un chat. Telegram recibe esa copia sin cifrar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends a copy to a chat. Telegram receives that copy unencrypted."
+          }
+        }
+      }
+    },
+    "Envío de %@ a Telegram, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending %@ to Telegram, %@"
+          }
+        }
+      }
+    },
+    "Es mío" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s mine"
           }
         }
       }
@@ -354,12 +2194,102 @@
         }
       }
     },
+    "Escribe %@ para confirmar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type %@ to confirm"
+          }
+        }
+      }
+    },
+    "Escribe el código desde donde lo guardaste: el papel, el PDF o tu gestor de contraseñas. Así sabemos que está bien copiado antes de que lo necesites." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the code from where you saved it: the paper, the PDF or your password manager. That way we know it was copied right before you need it."
+          }
+        }
+      }
+    },
+    "Escribe los 36 caracteres, tal como los guardaste." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type all 36 characters, as you saved them."
+          }
+        }
+      }
+    },
+    "Ese código no coincide con el de tu kit. Revisa cada grupo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That code doesn’t match your kit. Check every group."
+          }
+        }
+      }
+    },
+    "Espacio en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storage on this phone"
+          }
+        }
+      }
+    },
+    "Esperando conexión · se reanudará sola" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for a connection · it will resume on its own"
+          }
+        }
+      }
+    },
     "Esta carpeta está vacía" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This folder is empty"
+          }
+        }
+      }
+    },
+    "Esta opción la controla la configuración de este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This option is controlled by this phone’s configuration."
+          }
+        }
+      }
+    },
+    "Esta versión no envía estadísticas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build sends no statistics."
+          }
+        }
+      }
+    },
+    "Estado del kit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit status"
           }
         }
       }
@@ -374,12 +2304,52 @@
         }
       }
     },
+    "Este código es válido para tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code is valid for your cloud."
+          }
+        }
+      }
+    },
+    "Este código no abre tu nube. Si lo perdiste, genera uno nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code doesn’t open your cloud. If you lost it, generate a new one."
+          }
+        }
+      }
+    },
     "Este teléfono" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This phone"
+          }
+        }
+      }
+    },
+    "Este teléfono deja de sincronizar y respaldar hasta que vuelvas a conectar Telegram. Tu nube y tus otros dispositivos siguen igual." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone stops syncing and backing up until you reconnect Telegram. Your cloud and your other devices stay as they are."
+          }
+        }
+      }
+    },
+    "Este teléfono se quitó de tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone was removed from your cloud"
           }
         }
       }
@@ -394,6 +2364,66 @@
         }
       }
     },
+    "Estándar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        }
+      }
+    },
+    "Estás usando datos móviles. Si prefieres, espera a tener wifi." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re on mobile data. If you prefer, wait until you’re on Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Exportar diagnóstico" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export diagnostics"
+          }
+        }
+      }
+    },
+    "Face ID, Touch ID o el código del teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID, Touch ID or the phone’s passcode."
+          }
+        }
+      }
+    },
+    "Falló" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed"
+          }
+        }
+      }
+    },
+    "Falta recuperar el acceso a %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access to %@ needs to be recovered"
+          }
+        }
+      }
+    },
     "Favoritos" : {
       "localizations" : {
         "en" : {
@@ -404,12 +2434,42 @@
         }
       }
     },
+    "Fecha y detalles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date and details"
+          }
+        }
+      }
+    },
     "Fotos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photos"
+          }
+        }
+      }
+    },
+    "Fotos que compartiste con un enlace desde este teléfono. Cada una se ve hasta que caduca o la borras." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos you shared with a link from this phone. Each one can be seen until it expires or you delete it."
+          }
+        }
+      }
+    },
+    "Fotos y archivos de tus chats" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos and files from your chats"
           }
         }
       }
@@ -434,6 +2494,16 @@
         }
       }
     },
+    "Fotos y videos que haces con el teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos and videos you take with this phone"
+          }
+        }
+      }
+    },
     "Fotos, archivos, texto en imágenes…" : {
       "localizations" : {
         "en" : {
@@ -444,12 +2514,222 @@
         }
       }
     },
+    "Funciona con el bloqueo de la app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works with the app lock."
+          }
+        }
+      }
+    },
+    "Genera uno nuevo: el guardado ya no sirve" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate a new one: the saved kit no longer works"
+          }
+        }
+      }
+    },
+    "Generar código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate code"
+          }
+        }
+      }
+    },
+    "Generar nuevo código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate new code"
+          }
+        }
+      }
+    },
+    "Guarda tu kit de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save your recovery kit"
+          }
+        }
+      }
+    },
+    "Guarda tu nuevo kit de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save your new recovery kit"
+          }
+        }
+      }
+    },
+    "Guardado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "Guardar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "Guardar kit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save kit"
+          }
+        }
+      }
+    },
+    "Guárdalo fuera de este teléfono. Cualquiera que tenga tu Telegram y este código puede abrir tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep it away from this phone. Anyone with your Telegram and this code can open your cloud."
+          }
+        }
+      }
+    },
+    "Hasta que lo reanudes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until you resume it"
+          }
+        }
+      }
+    },
+    "Hay %lld carpetas nuevas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are %lld new folders"
+          }
+        }
+      }
+    },
+    "Hay 1 carpeta nueva" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s 1 new folder"
+          }
+        }
+      }
+    },
+    "Hecho" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "Historial" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History"
+          }
+        }
+      }
+    },
+    "Historial y errores" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History and errors"
+          }
+        }
+      }
+    },
+    "Idioma" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
+          }
+        }
+      }
+    },
+    "Importación de Google Fotos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google Photos import"
+          }
+        }
+      }
+    },
+    "Importación de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram import"
+          }
+        }
+      }
+    },
     "Importado de Telegram" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Imported from Telegram"
+          }
+        }
+      }
+    },
+    "Importar de Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import from Telegram"
+          }
+        }
+      }
+    },
+    "Incluir videos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include videos"
           }
         }
       }
@@ -484,12 +2764,72 @@
         }
       }
     },
+    "La hora del teléfono va %lld min adelantada" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The phone’s clock is %lld min ahead"
+          }
+        }
+      }
+    },
+    "La hora del teléfono va %lld min atrasada" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The phone’s clock is %lld min behind"
+          }
+        }
+      }
+    },
+    "La lista de dispositivos cambió mientras la revisabas. Revísala otra vez y vuelve a intentarlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device list changed while you were reviewing it. Review it again and retry."
+          }
+        }
+      }
+    },
     "Las capturas de tus dispositivos se reúnen aquí solas." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Screenshots from your devices gather here on their own."
+          }
+        }
+      }
+    },
+    "Las claves de tu nube cambiaron (por ejemplo, al quitar un dispositivo) y el código que guardaste ya no la abre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cloud’s keys changed (for example, when a device was removed) and the code you saved no longer opens it."
+          }
+        }
+      }
+    },
+    "Las claves de tu nube cambiaron al quitar el dispositivo, así que tu código anterior ya no funciona. Guarda este." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cloud’s keys changed when the device was removed, so your previous code no longer works. Save this one."
+          }
+        }
+      }
+    },
+    "Las copias en caché se vuelven a descargar al abrirlas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cached copies download again when you open them."
           }
         }
       }
@@ -514,6 +2854,66 @@
         }
       }
     },
+    "Lectura de texto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text reading"
+          }
+        }
+      }
+    },
+    "Liberando espacio…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freeing up space…"
+          }
+        }
+      }
+    },
+    "Liberar %@ en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free up %@ on this phone"
+          }
+        }
+      }
+    },
+    "Liberar espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free up space"
+          }
+        }
+      }
+    },
+    "Licencias de código abierto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-source licenses"
+          }
+        }
+      }
+    },
+    "Limpieza de caché" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache cleanup"
+          }
+        }
+      }
+    },
     "Lista" : {
       "localizations" : {
         "en" : {
@@ -534,12 +2934,62 @@
         }
       }
     },
+    "Listo: se liberaron %@ (%lld fotos)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done: %@ freed (%lld photos)"
+          }
+        }
+      }
+    },
+    "Listo: se liberaron %@ (1 foto)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done: %@ freed (1 photo)"
+          }
+        }
+      }
+    },
+    "Lo intentamos varias veces con cada uno. Puedes reintentarlos todos ahora." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We tried each one several times. You can try them all again now."
+          }
+        }
+      }
+    },
+    "Lo intentamos varias veces. Puedes reintentarlo ahora." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We tried several times. You can try again now."
+          }
+        }
+      }
+    },
     "Lo que elimines se queda aquí 30 días antes de borrarse." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "What you delete stays here for 30 days before it is erased."
+          }
+        }
+      }
+    },
+    "Lo que ya está en tu nube se queda. Bento dejará de respaldar esta carpeta." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s already in your cloud stays. Bento will stop backing up this folder."
           }
         }
       }
@@ -554,12 +3004,122 @@
         }
       }
     },
+    "Los avisos están apagados" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alerts are off"
+          }
+        }
+      }
+    },
+    "Los demás dispositivos que quitaste conservan su sesión de Telegram. Ciérrala desde Telegram › Ajustes › Dispositivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other devices you removed keep their Telegram session. Close it from Telegram › Settings › Devices."
+          }
+        }
+      }
+    },
+    "Los iconos son SF Symbols de Apple, usados según sus condiciones. El resto de bibliotecas y sus avisos están en el repositorio de Bento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The icons are Apple’s SF Symbols, used under their terms. The other libraries and their notices are in Bento’s repository."
+          }
+        }
+      }
+    },
+    "Los que no actives recibirán las claves nuevas. Activa los que ya no uses o no reconozcas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devices you leave off get the new keys. Turn on any you no longer use or don’t recognize."
+          }
+        }
+      }
+    },
     "Los videos que respaldes o subas aparecerán aquí." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The videos you back up or upload will show up here."
+          }
+        }
+      }
+    },
+    "Límite de caché" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache limit"
+          }
+        }
+      }
+    },
+    "Marca archivos como «Disponible sin conexión» en Archivos para verlos sin internet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark files as “Available offline” in Files to see them without internet."
+          }
+        }
+      }
+    },
+    "Miniatura" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thumbnail"
+          }
+        }
+      }
+    },
+    "Miniaturas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thumbnails"
+          }
+        }
+      }
+    },
+    "Modelo: %@ · Licencia %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model: %@ · License %@"
+          }
+        }
+      }
+    },
+    "Modo de almacenamiento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storage mode"
+          }
+        }
+      }
+    },
+    "Mostrar recuerdos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show memories"
           }
         }
       }
@@ -584,12 +3144,292 @@
         }
       }
     },
+    "Más tarde" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
     "Nada importado todavía" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing imported yet"
+          }
+        }
+      }
+    },
+    "Nada pendiente" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing pending"
+          }
+        }
+      }
+    },
+    "Necesita tu atención" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs your attention"
+          }
+        }
+      }
+    },
+    "Necesitas %@ libres. Ahora tienes %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You need %@ free. You have %@ now."
+          }
+        }
+      }
+    },
+    "Ninguna carpeta se respalda" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No folder is backed up"
+          }
+        }
+      }
+    },
+    "No disponible en este iPhone: necesita más memoria y un procesador más reciente." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available on this iPhone: it needs more memory and a newer processor."
+          }
+        }
+      }
+    },
+    "No hay espacio suficiente en este teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is not enough space on this phone."
+          }
+        }
+      }
+    },
+    "No hay nada que liberar todavía: lo que queda en el teléfono aún no está en tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to free up yet: what’s left on the phone isn’t in your cloud yet."
+          }
+        }
+      }
+    },
+    "No lo reconozco" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I don’t recognize it"
+          }
+        }
+      }
+    },
+    "No se borró nada del teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was removed from the phone."
+          }
+        }
+      }
+    },
+    "No se pudieron cargar tus dispositivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your devices couldn’t be loaded."
+          }
+        }
+      }
+    },
+    "No se pudo borrar el enlace. Revisa tu conexión e inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link could not be deleted. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "No se pudo cambiar el nombre. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The name couldn’t be changed. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo cargar el espacio usado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The storage used couldn’t be loaded."
+          }
+        }
+      }
+    },
+    "No se pudo cargar el historial." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The history couldn’t be loaded."
+          }
+        }
+      }
+    },
+    "No se pudo cargar la lista de dispositivos. Puedes quitar este dispositivo igualmente." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device list couldn’t be loaded. You can still remove this device."
+          }
+        }
+      }
+    },
+    "No se pudo completar la acción. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The action couldn’t be completed. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo completar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It couldn’t be completed."
+          }
+        }
+      }
+    },
+    "No se pudo comprobar el código. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code couldn’t be checked. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo confirmar. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t confirm. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo descargar el modelo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model could not be downloaded."
+          }
+        }
+      }
+    },
+    "No se pudo enviar. Vuelve a intentarlo desde el archivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not send it. Try again from the file."
+          }
+        }
+      }
+    },
+    "No se pudo generar un código nuevo. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new code couldn’t be generated. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo guardar tu respuesta. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your answer couldn’t be saved. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo leer el archivo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file couldn’t be read."
+          }
+        }
+      }
+    },
+    "No se pudo quitar el dispositivo. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device couldn’t be removed. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo quitar. Inténtalo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It couldn’t be removed. Try again."
+          }
+        }
+      }
+    },
+    "No se pudo sincronizar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t sync"
           }
         }
       }
@@ -604,12 +3444,62 @@
         }
       }
     },
+    "No usa tus datos móviles." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doesn’t use your mobile data."
+          }
+        }
+      }
+    },
     "Nombre" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name"
+          }
+        }
+      }
+    },
+    "Nombre del dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device name"
+          }
+        }
+      }
+    },
+    "Novedades" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s new"
+          }
+        }
+      }
+    },
+    "Nube de prueba (desarrollo)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test cloud (development)"
+          }
+        }
+      }
+    },
+    "Nueva" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
           }
         }
       }
@@ -644,12 +3534,92 @@
         }
       }
     },
+    "Ocultar contenido en el selector de apps" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide content in the app switcher"
+          }
+        }
+      }
+    },
+    "Ocultar detalles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide details"
+          }
+        }
+      }
+    },
+    "Opciones de «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options for “%@”"
+          }
+        }
+      }
+    },
+    "Original" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "Originales en caché" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cached originals"
+          }
+        }
+      }
+    },
     "Oscuro" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dark"
+          }
+        }
+      }
+    },
+    "Otras carpetas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other folders"
+          }
+        }
+      }
+    },
+    "Otro de tus dispositivos lo quitó, así que dejó de sincronizarse. Tu biblioteca sigue en este teléfono: no se borró nada." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another of your devices removed it, so it stopped syncing. Your library is still on this phone: nothing was deleted."
+          }
+        }
+      }
+    },
+    "Otro dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other device"
           }
         }
       }
@@ -674,12 +3644,102 @@
         }
       }
     },
+    "Para encontrar tus archivos por lo que muestran, actívala también en Bento para computador: allí se describen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To find your files by what they show, turn it on in Bento on your computer too: that is where they are described."
+          }
+        }
+      }
+    },
     "Para volver a entrar si pierdes tus dispositivos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "To get back in if you lose your devices"
+          }
+        }
+      }
+    },
+    "Para volver a sincronizar, únelo otra vez desde otro dispositivo o con tu kit de recuperación. Bento lo añadirá como un dispositivo nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To sync again, add it back from another device or with your recovery kit. Bento will add it as a new device."
+          }
+        }
+      }
+    },
+    "Pausado · batería baja" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused · low battery"
+          }
+        }
+      }
+    },
+    "Pausar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "Pausar respaldo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause backup"
+          }
+        }
+      }
+    },
+    "Permitir acceso" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow access"
+          }
+        }
+      }
+    },
+    "Permitir todas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow all"
+          }
+        }
+      }
+    },
+    "Predeterminado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        }
+      }
+    },
+    "Preparando el archivo…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting the file ready…"
           }
         }
       }
@@ -704,6 +3764,36 @@
         }
       }
     },
+    "Preparando tu nuevo kit de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing your new recovery kit"
+          }
+        }
+      }
+    },
+    "Preparando…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting ready…"
+          }
+        }
+      }
+    },
+    "Privacidad" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy"
+          }
+        }
+      }
+    },
     "Privacidad y seguridad" : {
       "localizations" : {
         "en" : {
@@ -724,6 +3814,126 @@
         }
       }
     },
+    "Puedes ver lo que ya está aquí. Quien organiza el espacio puede reparar tu acceso." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can see what is already here. The space’s organizer can repair your access."
+          }
+        }
+      }
+    },
+    "Queda 1 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 left · %@"
+          }
+        }
+      }
+    },
+    "Quedan %lld · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld left · %@"
+          }
+        }
+      }
+    },
+    "Quien lo organiza te quitó del espacio. Tu espacio no cambia." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The organizer removed you from the space. Your own space doesn’t change."
+          }
+        }
+      }
+    },
+    "Quien lo organizaba lo eliminó. Tu espacio no cambia." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its organizer deleted it. Your own space doesn’t change."
+          }
+        }
+      }
+    },
+    "Quitar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Quitar %lld dispositivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %lld devices"
+          }
+        }
+      }
+    },
+    "Quitar dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove device"
+          }
+        }
+      }
+    },
+    "Quitar otros dispositivos a la vez" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove other devices at the same time"
+          }
+        }
+      }
+    },
+    "Quitaste «%@» de tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You removed “%@” from your cloud."
+          }
+        }
+      }
+    },
+    "Quitaste «%@» y %lld dispositivos más de tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You removed “%@” and %lld more devices from your cloud."
+          }
+        }
+      }
+    },
+    "Quitaste «%@» y 1 dispositivo más de tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You removed “%@” and 1 more device from your cloud."
+          }
+        }
+      }
+    },
     "Qué respaldar" : {
       "localizations" : {
         "en" : {
@@ -734,12 +3944,172 @@
         }
       }
     },
+    "Qué respaldar de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What to back up from %@"
+          }
+        }
+      }
+    },
+    "Qué se envía, dato por dato" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is sent, field by field"
+          }
+        }
+      }
+    },
+    "RESTABLECER" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RESET"
+          }
+        }
+      }
+    },
+    "Reanudar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume"
+          }
+        }
+      }
+    },
+    "Reanudar respaldo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume backup"
+          }
+        }
+      }
+    },
+    "Recomendado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommended"
+          }
+        }
+      }
+    },
+    "Reenvía cualquier cosa a «Bento · Bandeja» desde Telegram y aparecerá en Bento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward anything to “Bento · Inbox” from Telegram and it will show up in Bento."
+          }
+        }
+      }
+    },
+    "Reintentar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
+          }
+        }
+      }
+    },
+    "Reintentar todos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry all"
+          }
+        }
+      }
+    },
+    "Renombrar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename"
+          }
+        }
+      }
+    },
+    "Renombrar dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename device"
+          }
+        }
+      }
+    },
     "Respalda las fotos de este teléfono o sube algunas para empezar." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back up this phone’s photos or upload a few to get started."
+          }
+        }
+      }
+    },
+    "Respaldando · queda 1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backing up · 1 left"
+          }
+        }
+      }
+    },
+    "Respaldando · quedan %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backing up · %lld left"
+          }
+        }
+      }
+    },
+    "Respaldar %lld elementos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back up %lld items"
+          }
+        }
+      }
+    },
+    "Respaldar 1 elemento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back up 1 item"
+          }
+        }
+      }
+    },
+    "Respaldar ahora" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back up now"
           }
         }
       }
@@ -764,6 +4134,226 @@
         }
       }
     },
+    "Respaldo de una foto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo backup"
+          }
+        }
+      }
+    },
+    "Respaldo del teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone backup"
+          }
+        }
+      }
+    },
+    "Respaldo en pausa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup paused"
+          }
+        }
+      }
+    },
+    "Restablecer Bento en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Bento on this phone"
+          }
+        }
+      }
+    },
+    "Restablecer este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset this phone"
+          }
+        }
+      }
+    },
+    "Revisa este dispositivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review this device"
+          }
+        }
+      }
+    },
+    "Revisar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review"
+          }
+        }
+      }
+    },
+    "Se añadió el %@ desde otro de tus dispositivos. ¿Lo reconoces?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was added on %@ from another of your devices. Do you recognize it?"
+          }
+        }
+      }
+    },
+    "Se añadió «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was added"
+          }
+        }
+      }
+    },
+    "Se añadió «%@» a tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was added to your cloud"
+          }
+        }
+      }
+    },
+    "Se borra el modelo y se liberan %@. La búsqueda por nombre, fecha y texto sigue funcionando, y puedes volver a activarla cuando quieras." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model is deleted and %@ is freed. Searching by name, date and text keeps working, and you can turn it back on whenever you like."
+          }
+        }
+      }
+    },
+    "Se borran de este teléfono la biblioteca, las claves y la sesión de Telegram. Para volver a usar Bento tendrás que unirte de nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library, keys and Telegram session are erased from this phone. To use Bento again you’ll need to join again."
+          }
+        }
+      }
+    },
+    "Se borran las copias en caché de este teléfono. Lo disponible sin conexión y lo que aún no se subió se queda." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cached copies on this phone are removed. Offline items and anything not uploaded yet stay."
+          }
+        }
+      }
+    },
+    "Se detuvo varias veces mientras lo hacía." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It stopped several times while doing it."
+          }
+        }
+      }
+    },
+    "Se elige en los ajustes del teléfono." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chosen in the phone’s settings."
+          }
+        }
+      }
+    },
+    "Se lee en el teléfono, solo mientras carga y no lo usas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read on the phone, only while charging and idle."
+          }
+        }
+      }
+    },
+    "Se liberaron %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ freed."
+          }
+        }
+      }
+    },
+    "Se reduce sola cuando al teléfono le queda poco espacio libre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shrinks by itself when the phone is running low on space."
+          }
+        }
+      }
+    },
+    "Se reintentará" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will retry"
+          }
+        }
+      }
+    },
+    "Se respaldará 1 elemento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 item will be backed up"
+          }
+        }
+      }
+    },
+    "Se respaldarán %lld elementos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld items will be backed up"
+          }
+        }
+      }
+    },
+    "Se respaldarán cuando hagas la primera." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They’ll be backed up when you take the first one."
+          }
+        }
+      }
+    },
     "Se vacía sola a los 30 días" : {
       "localizations" : {
         "en" : {
@@ -774,12 +4364,142 @@
         }
       }
     },
+    "Servidor de emparejamiento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing server"
+          }
+        }
+      }
+    },
+    "Si borras algo del teléfono, tu copia sigue en Bento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you delete something from your phone, your copy stays in Bento."
+          }
+        }
+      }
+    },
+    "Si no debía ser así, puedes restaurarlos desde la papelera del espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If that wasn’t meant to happen, you can restore them from the space’s trash."
+          }
+        }
+      }
+    },
+    "Si no lo reconoces, quítalo de tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you don’t recognize it, remove it from your cloud."
+          }
+        }
+      }
+    },
+    "Si pierdes todos tus dispositivos, tu Telegram y este código son la única forma de recuperar tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you lose all your devices, your Telegram and this code are the only way to recover your cloud."
+          }
+        }
+      }
+    },
+    "Sigue en Telegram; puedes reenviarlo otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s still in Telegram; you can forward it again."
+          }
+        }
+      }
+    },
+    "Siguen en Telegram; puedes reenviarlas otra vez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They’re still in Telegram; you can forward them again."
+          }
+        }
+      }
+    },
+    "Sin acceso a tus fotos no se respalda nada. Puedes subir fotos desde Archivos con el selector de fotos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without access to your photos nothing is backed up. You can still upload photos from Files with the photo picker."
+          }
+        }
+      }
+    },
+    "Sin anuncios. Estadísticas de uso sin contenido, que puedes apagar abajo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No ads. Usage statistics with no content, which you can turn off below."
+          }
+        }
+      }
+    },
+    "Sin avance ahora" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not moving right now"
+          }
+        }
+      }
+    },
+    "Sin conexión — se reanudará solo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline — it will resume by itself"
+          }
+        }
+      }
+    },
     "Sin conexión. Se reanudará solo." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Offline. It will resume on its own."
+          }
+        }
+      }
+    },
+    "Sin el kit no podrás recuperar tu nube si pierdes tus dispositivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without the kit you can’t recover your cloud if you lose your devices."
+          }
+        }
+      }
+    },
+    "Sin guardar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved"
           }
         }
       }
@@ -814,6 +4534,36 @@
         }
       }
     },
+    "Sin revisar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not reviewed"
+          }
+        }
+      }
+    },
+    "Sincronización" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        }
+      }
+    },
+    "Sincronizando…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncing…"
+          }
+        }
+      }
+    },
     "Solo con Wi-Fi" : {
       "localizations" : {
         "en" : {
@@ -834,6 +4584,46 @@
         }
       }
     },
+    "Solo en este teléfono" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only on this phone"
+          }
+        }
+      }
+    },
+    "Solo lo nuevo desde hoy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only new from today"
+          }
+        }
+      }
+    },
+    "Solo mientras carga" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only while charging"
+          }
+        }
+      }
+    },
+    "Solo se borran las que están subidas y verificadas. Bento conserva las miniaturas: tu línea de tiempo no cambia." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only uploaded and verified photos are removed. Bento keeps the thumbnails: your timeline doesn’t change."
+          }
+        }
+      }
+    },
     "Solo se guardan en este teléfono." : {
       "localizations" : {
         "en" : {
@@ -844,12 +4634,82 @@
         }
       }
     },
+    "Solo se respaldan las que elegiste." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the ones you chose are backed up."
+          }
+        }
+      }
+    },
+    "Solo se usa mientras emparejas un dispositivo y nunca ve tus datos sin cifrar. Se aplica la próxima vez que se abra Bento." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used only while pairing a device and never sees your data unencrypted. Applies the next time Bento opens."
+          }
+        }
+      }
+    },
+    "Su motor en segundo plano se detiene una y otra vez. Tus fotos siguen a salvo en este teléfono. Actualiza Bento; si sigue pasando, envía un diagnóstico desde Ajustes › Avanzado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its background engine keeps stopping. Your photos are safe on this phone. Update Bento; if it keeps happening, send a diagnostic from Settings › Advanced."
+          }
+        }
+      }
+    },
     "Sube archivos o crea una carpeta con «Nuevo»." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Upload files or create a folder with “New”."
+          }
+        }
+      }
+    },
+    "Subida a tu nube" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload to your cloud"
+          }
+        }
+      }
+    },
+    "Subidas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads"
+          }
+        }
+      }
+    },
+    "Subiendo %lld archivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading %lld files"
+          }
+        }
+      }
+    },
+    "Subiendo 1 archivo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading 1 file"
           }
         }
       }
@@ -884,6 +4744,116 @@
         }
       }
     },
+    "Suele tardar unos segundos, a veces hasta un minuto si Telegram va lento. Mantén Bento abierto." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This usually takes a few seconds, sometimes up to a minute if Telegram is slow. Keep Bento open."
+          }
+        }
+      }
+    },
+    "Te avisamos cuando algo necesite tu atención: un dispositivo nuevo, un respaldo que falla o Telegram desconectado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We’ll let you know when something needs your attention: a new device, a failing backup or Telegram disconnected."
+          }
+        }
+      }
+    },
+    "Telegram" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram"
+          }
+        }
+      }
+    },
+    "Telegram pidió esperar %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram asked to wait %lld min"
+          }
+        }
+      }
+    },
+    "Telegram solo guarda datos cifrados: no puede ver tus fotos ni tus archivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram only stores encrypted data: it can’t see your photos or files."
+          }
+        }
+      }
+    },
+    "Telegram todavía no permite cerrar la sesión de «%@». Ciérrala desde Telegram › Ajustes › Dispositivos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram doesn’t allow closing the session of “%@” yet. Close it from Telegram › Settings › Devices."
+          }
+        }
+      }
+    },
+    "Telegram y kit de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram and recovery kit"
+          }
+        }
+      }
+    },
+    "Tema" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theme"
+          }
+        }
+      }
+    },
+    "Tema, idioma, fotos y bloqueo de la app" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theme, language, photos and app lock"
+          }
+        }
+      }
+    },
+    "Texto en fotos y documentos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text in photos and documents"
+          }
+        }
+      }
+    },
+    "Tiene %lld elementos. Puedes empezar solo con lo nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It has %lld items. You can start with only the new ones."
+          }
+        }
+      }
+    },
     "Toca el corazón en una foto para guardarla aquí." : {
       "localizations" : {
         "en" : {
@@ -900,6 +4870,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All up to date"
+          }
+        }
+      }
+    },
+    "Todo al día ✓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All up to date ✓"
+          }
+        }
+      }
+    },
+    "Todo está en tu nube y al día." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything is in your cloud and up to date."
+          }
+        }
+      }
+    },
+    "Todo lo que añadas ahí lo verán las demás personas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone else will see what you add there."
+          }
+        }
+      }
+    },
+    "Todo lo que hay" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything in it"
+          }
+        }
+      }
+    },
+    "Todo respaldado ✓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All backed up ✓"
+          }
+        }
+      }
+    },
+    "Todo respaldado ✓ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All backed up ✓ · %@"
+          }
+        }
+      }
+    },
+    "Todo se cifra en tu teléfono antes de salir." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything is encrypted on your phone before it leaves."
+          }
+        }
+      }
+    },
+    "Todos los dispositivos conectados a tu nube. Cada uno tiene su propia sesión de Telegram." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every device connected to your cloud. Each one has its own Telegram session."
           }
         }
       }
@@ -924,12 +4974,112 @@
         }
       }
     },
+    "Transferencias, historial y errores" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfers, history and errors"
+          }
+        }
+      }
+    },
+    "Tu Telegram, cifrado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Telegram, encrypted"
+          }
+        }
+      }
+    },
+    "Tu biblioteca queda en solo lectura. Puedes volver a unirte." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your library is now read-only. You can join again."
+          }
+        }
+      }
+    },
+    "Tu código actual dejará de funcionar y tendrás que guardar el kit nuevo. También cambian las claves de tu nube y de tus espacios compartidos; tus otros equipos se actualizan solos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your current code will stop working and you’ll need to save the new kit. The keys of your cloud and shared spaces change too; your other devices update on their own."
+          }
+        }
+      }
+    },
+    "Tu código anterior ya no funciona. Guarda este para poder recuperar tu nube." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your previous code no longer works. Save this one so you can recover your cloud."
+          }
+        }
+      }
+    },
+    "Tu kit de recuperación ya no sirve. Genera uno nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your recovery kit no longer works. Generate a new one."
+          }
+        }
+      }
+    },
+    "Tu nube y tus otros dispositivos no cambian." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cloud and your other devices don’t change."
+          }
+        }
+      }
+    },
+    "Tus cambios están guardados en este teléfono y se enviarán al reintentar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your changes are saved on this phone and will be sent when you try again."
+          }
+        }
+      }
+    },
+    "Tus dispositivos y añadir uno nuevo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your devices and adding a new one"
+          }
+        }
+      }
+    },
     "Tus fotos aparecerán aquí" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your photos will show up here"
+          }
+        }
+      }
+    },
+    "Tus fotos siguen respaldándose." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your photos keep backing up."
           }
         }
       }
@@ -944,12 +5094,222 @@
         }
       }
     },
+    "Términos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terms"
+          }
+        }
+      }
+    },
+    "Un archivo de texto sin datos personales ni claves." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A text file without personal data or keys."
+          }
+        }
+      }
+    },
+    "Un dispositivo nuevo quiere unirse" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new device wants to join"
+          }
+        }
+      }
+    },
+    "Una tarjeta discreta con fotos de este día en años anteriores." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A discreet card with photos from this day in past years."
+          }
+        }
+      }
+    },
+    "Una vez, aunque no haya Wi-Fi." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once, even without Wi-Fi."
+          }
+        }
+      }
+    },
+    "Usa Bento en todos tus dispositivos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Bento on all your devices"
+          }
+        }
+      }
+    },
+    "Usa una dirección wss://" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a wss:// address"
+          }
+        }
+      }
+    },
+    "Usar el predeterminado" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the default"
+          }
+        }
+      }
+    },
+    "Usar mi kit de recuperación" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use my recovery kit"
+          }
+        }
+      }
+    },
+    "Vaciado de la Papelera" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emptying the Trash"
+          }
+        }
+      }
+    },
+    "Vaciar caché" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear cache"
+          }
+        }
+      }
+    },
+    "Ver detalles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show details"
+          }
+        }
+      }
+    },
+    "Ver el código otra vez" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the code again"
+          }
+        }
+      }
+    },
+    "Ver mi biblioteca" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View my library"
+          }
+        }
+      }
+    },
+    "Ver papelera" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View trash"
+          }
+        }
+      }
+    },
+    "Ver personas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View people"
+          }
+        }
+      }
+    },
+    "Ver todas (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See all (%lld)"
+          }
+        }
+      }
+    },
+    "Ver, generar o verificar el kit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View, generate or verify the kit"
+          }
+        }
+      }
+    },
+    "Verificar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify"
+          }
+        }
+      }
+    },
+    "Verificar código" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify code"
+          }
+        }
+      }
+    },
     "Versión" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version"
+          }
+        }
+      }
+    },
+    "Versión, privacidad y licencias" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version, privacy and licenses"
           }
         }
       }
@@ -964,6 +5324,16 @@
         }
       }
     },
+    "Videos solo con Wi-Fi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos on Wi-Fi only"
+          }
+        }
+      }
+    },
     "Vincula este iPhone" : {
       "localizations" : {
         "en" : {
@@ -974,8 +5344,268 @@
         }
       }
     },
+    "Visto %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seen %@"
+          }
+        }
+      }
+    },
+    "Volver a conectar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect"
+          }
+        }
+      }
+    },
+    "Vuelve a conectar para seguir respaldando. Tu biblioteca sigue aquí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect to keep backing up. Your library is still here."
+          }
+        }
+      }
+    },
+    "Ya estás en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re in %@"
+          }
+        }
+      }
+    },
+    "Ya lo guardé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I saved it"
+          }
+        }
+      }
+    },
+    "Ya no formas parte de %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re no longer in %@"
+          }
+        }
+      }
+    },
+    "Ya no sirve" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No longer works"
+          }
+        }
+      }
+    },
+    "Ya puede ver y añadir cosas en el espacio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They can now see and add things in the space."
+          }
+        }
+      }
+    },
+    "batería baja" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "low battery"
+          }
+        }
+      }
+    },
+    "el teléfono está caliente" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the phone is hot"
+          }
+        }
+      }
+    },
+    "en pausa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "paused"
+          }
+        }
+      }
+    },
+    "esperando Wi-Fi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "waiting for Wi-Fi"
+          }
+        }
+      }
+    },
+    "esperando a que cargue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "waiting to charge"
+          }
+        }
+      }
+    },
+    "hace un instante" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just now"
+          }
+        }
+      }
+    },
+    "iOS decide cuándo Bento trabaja en segundo plano: con la app abierta el respaldo va más rápido." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS decides when Bento works in the background: with the app open, backup goes faster."
+          }
+        }
+      }
+    },
     "iPhone" : {
       "shouldTranslate" : false
+    },
+    "intento %lld de %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "attempt %lld of %lld"
+          }
+        }
+      }
+    },
+    "sin conexión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        }
+      }
+    },
+    "un espacio compartido" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a shared space"
+          }
+        }
+      }
+    },
+    "«%@» pidió acceso a tu nube. Revisa que sea tuyo antes de añadirlo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” asked for access to your cloud. Check that it’s yours before adding it."
+          }
+        }
+      }
+    },
+    "«Bento · Bandeja»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Bento · Inbox”"
+          }
+        }
+      }
+    },
+    "¿Borrar? Nadie podrá abrirlo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete? Nobody will open it"
+          }
+        }
+      }
+    },
+    "¿Cerrar sesión en este teléfono?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out on this phone?"
+          }
+        }
+      }
+    },
+    "¿Generar un nuevo código?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate a new code?"
+          }
+        }
+      }
+    },
+    "¿Quitar la búsqueda por significado?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off search by meaning?"
+          }
+        }
+      }
+    },
+    "¿Quitar «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove “%@”?"
+          }
+        }
+      }
+    },
+    "¿Vaciar la caché?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the cache?"
+          }
+        }
+      }
     },
     "Álbumes" : {
       "localizations" : {
