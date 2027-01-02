@@ -32,9 +32,26 @@ final class AppModel {
         self.notifier = notifier
         do {
             let configuration = try EngineConfiguration.app()
+            // Host state lives next to the engine data (never inside it: see PhotoIndex), exports under its cache.
+            let hostState = configuration.noBackupDirectory.appendingPathComponent("host", isDirectory: true)
+            let cache = configuration.cacheDirectory
+            let photos = IOSPhotoLibrary(
+                stateDirectory: hostState,
+                exportDirectory: cache.appendingPathComponent("host-photo-exports", isDirectory: true)
+            )
             let engine = BentoEngine(
                 configuration: configuration,
-                bridges: HostBridgeSet(conditions: conditions, notifier: notifier)
+                bridges: HostBridgeSet(
+                    conditions: conditions,
+                    notifier: notifier,
+                    mediaTools: IOSMediaTools(
+                        photoLibrary: photos,
+                        scratchDirectory: cache.appendingPathComponent("host-media", isDirectory: true)
+                    ),
+                    ocr: IOSOcr(),
+                    mediaStore: photos,
+                    contentImports: IOSContentImports(stateDirectory: hostState)
+                )
             )
             self.engine = engine
             client = EngineAPIClient(engine: engine)
@@ -49,6 +66,12 @@ final class AppModel {
         guard let engine, let client else { return }
         conditions.start { [weak engine] snapshot in
             engine?.send(event: "conditions", payloadJSON: snapshot)
+        }
+        let notifications = BentoNotifications()
+        notifier.setHandler { event, payload in notifications.handle(event: event, payloadJSON: payload) }
+        // Library changes and access changes reach the engine's scan debouncer (`media_changed`, `access_changed`).
+        (engine.bridges.mediaStore as? IOSPhotoLibrary)?.startObserving { [weak engine] kind, payload in
+            engine?.send(event: kind, payloadJSON: payload)
         }
         engine.start()
         Task {

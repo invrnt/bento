@@ -27,7 +27,8 @@ let package = Package(
                 .linkedLibrary("c++"),
             ]
         ),
-        .target(name: "BentoEngine", dependencies: ["BentoFFI"]),
+        // Host bridges and the host's own strings (notifications, photo bucket names) in a String Catalog.
+        .target(name: "BentoEngine", dependencies: ["BentoFFI"], resources: [.process("Resources")]),
         // Laca, the Bento design system, in SwiftUI (docs/design-system/, tokens from apps/web/src/styles/tokens.css).
         .target(name: "BentoDesign", resources: [.process("Resources")]),
         .testTarget(name: "BentoEngineTests", dependencies: ["BentoEngine"]),

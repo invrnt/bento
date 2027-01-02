@@ -63,11 +63,54 @@ signatures in android-runtime §5.1):
 | Key | Swift | iOS API | Stage |
 |---|---|---|---|
 | `conditions` | `IOSDeviceConditions` | `NWPathMonitor` (expensive/constrained), `UIDevice` battery, Low Power Mode, thermal state, volume capacity | 1 |
-| `notifier` | `IOSNotifier` | UserNotifications (events → localized notifications in the app) | 1 (events), 3 (notifications) |
-| `media_tools` | — | ImageIO, AVFoundation (`AVAssetImageGenerator`, `AVAssetExportSession`), PDFKit | 3 |
-| `ocr` | — | Vision `VNRecognizeTextRequest` | 3 |
-| `media_store` | — | PhotoKit (`PHAsset`, change history tokens); files exported to a temporary path the engine reads | 3 |
-| `content_imports` | — | Share extension and document picker (security-scoped URLs) | 5 |
+| `notifier` | `IOSNotifier` + `BentoNotifications` | UserNotifications: events → localized local notifications (String Catalog, Spanish and English), coalesced like Android's `NotificationPolicy`; progress stays in the app | 1 (events), 3 (notifications) |
+| `media_tools` | `IOSMediaTools`, `IOSVideoTranscoder` | ImageIO thumbnails (HEIC/AVIF/DNG/animated first frame, orientation applied, ThumbHash for ≤ 256 px), `AVAssetImageGenerator` posters, CoreGraphics PDF pages, ImageIO/AVFoundation metadata, `AVAssetReader` → `AVAssetWriter` playback copies | 3 |
+| `ocr` | `IOSOcr` | Vision `VNRecognizeTextRequest` (accurate, `es-ES` + `en-US`), language from `NLLanguageRecognizer` | 3 |
+| `media_store` | `IOSPhotoLibrary` (`PhotoIndex`) | PhotoKit (`PHAsset`, persistent change history), originals exported through `PHAssetResourceManager` | 3 |
+| `content_imports` | `IOSContentImports` | Share extension and document picker (security-scoped URLs, bookmarks) | 3 (bridge), 5 (extension) |
+
+All of them are `final class …: @unchecked Sendable` guarded by locks. Bridge calls arrive on engine threads and
+block: async Apple APIs are awaited behind a semaphore with a timeout (`Blocking.wait`), never on the main thread.
+Results keep the Kotlin JSON shapes (absent values are explicit `null`s) and error codes.
+
+- **Thumbnails.** The engine asks for WebP outputs (`IMAGE_OUTPUTS`); iOS has no WebP encoder, so those files are JPEG
+  bytes at the path the engine chose. The engine sniffs generated files by content when it decodes or serves them,
+  but `media_tools::file` labels a `.webp` path `image/webp` (engine follow-up: sniff the written bytes). Everything is
+  rendered into 8-bit sRGB; JPEG outputs with transparency are flattened on white.
+- **Playback copies.** A Rec. 709 video composition applies the track rotation to the pixels, scales the short side
+  to 720 (never up, even sides), caps the frame rate and tone-maps HDR; VideoToolbox encodes H.264 High at the spec
+  bitrate; AAC up to `max_audio_passthrough` is copied (not from slow-motion compositions), other audio becomes AAC
+  (mono or stereo); `shouldOptimizeForNetworkUse` writes `moov` first. A timeout cancels and fails with `io`; a file
+  the system cannot read or an encoder it lacks is `transcode_unsupported`. Library videos
+  (`content://media/external/video/media/<id>`, the URI the engine builds) are read only when already on the phone.
+- **Photo library.** PhotoKit has no numeric ids or generations, so `PhotoIndex` (SQLite,
+  `Application Support/Bento/host/photo-library.sqlite3`) keeps one row per `localIdentifier` ever seen: `media_id`
+  is `AUTOINCREMENT` (never reused, it is `backup_files.source_key`), `generation` grows on every insert or change,
+  rows are never deleted (`present = 0`). It lives next to the engine data, not inside it: an engine data directory
+  that is not empty without its key is the key-lost state (§4), and a phone reset must delete `Bento/host` too.
+  Incremental syncs apply `fetchPersistentChanges(since:)`; an expired history starts a new `volume_version` (the
+  engine reconciles in full). `buckets()` starts every full reconcile and lists the whole library, so deletions and
+  limited-access changes are found there, as on Android. Item URIs keep the MediaStore form
+  (`content://media/external/{images|video}/media/<media_id>`) because the engine builds video URIs from backed-up
+  ids itself.
+- **Buckets.** Photos albums overlap and the engine needs one bucket per item, so the library is split into disjoint
+  buckets named with paths `classify_bucket` knows: `camera` (`DCIM/Camera/`, recommended: photos, videos, Live
+  Photos, saved images) and `screenshots` (`Pictures/Screenshots/`, `PHAssetMediaSubtype.photoScreenshot`). Bucket
+  names are localized by the app. `size_bytes` sums the sizes seen so far (PhotoKit lists sizes per resource only).
+- **What is backed up.** The current version of each asset: the edited render when the photo or video was edited
+  (an edit is a new generation, so the engine's edit handling applies), else the original; a Live Photo's still.
+  `openFd` exports it (iCloud originals are downloaded) to `Caches/Bento/host-photo-exports`, opens it read-only,
+  unlinks it and hands the descriptor over. `location` is true whenever the app can read the library (limited
+  included): PhotoKit exports keep their location metadata.
+- **Changes.** `startObserving` registers a `PHPhotoLibraryChangeObserver` while access is granted and sends
+  `media_changed {}`; `requestAccess()` and `refreshAccess()` (on return to the foreground) send `access_changed`.
+- **Imports and documents.** `register(url:)` opens a shared or picked file while the app holds access to it and
+  returns a one-time handle (10 min). Takeout zips are kept as bookmarks (`Bento/host/document-grants.json`) and
+  named `content://dev.bento.documents/<id>`; `openDocument` refuses every other URI with `permission_denied`.
+- **Notifications.** No strings cross the bridge; titles and bodies come from `BentoEngine`'s String Catalog (the
+  Android copy), device names from the payload. Identifiers coalesce (`attention.<code>`, `transfer.summary`,
+  `device.request.<id>`, `device.added.<id>`); `userInfo.bento_target` tells the app where a tap goes
+  (`NotificationTarget(userInfo:)`). Permission is asked when the person turns on backup, never at launch.
 
 ## 6. Background execution (stage 5)
 

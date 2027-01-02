@@ -58,6 +58,10 @@ targets:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        NSPhotoLibraryUsageDescription: >-
+          Bento respalda tus fotos y videos, cifrados de extremo a extremo, en tu nube de Telegram.
+        NSPhotoLibraryAddUsageDescription: Bento guarda en Fotos las fotos y videos que descargas de tu nube.
+        NSCameraUsageDescription: Bento usa la cámara para escanear el código QR al vincular un dispositivo.
         BentoEnvironment: $(BENTO_ENVIRONMENT)
         BentoStorageBackend: $(BENTO_STORAGE_BACKEND)
         BentoTelegramApiId: $(BENTO_TELEGRAM_API_ID)
