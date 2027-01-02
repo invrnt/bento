@@ -77,10 +77,22 @@ struct AppShell: View {
             })
         }
         .sheet(isPresented: $showsNewItem) {
-            NewItemSheet { showsNewItem = false }
+            if let files = model.files {
+                FilesNewSheet(services: files) { showsNewItem = false }
+            } else {
+                NewItemSheet { showsNewItem = false }
+            }
         }
         .fullScreenCover(isPresented: $showsSearch) {
-            SearchScreen()
+            SearchScreen(services: model.files, onOpenFolder: { folderID, itemID in
+                showsSearch = false
+                filesPath = []
+                tab = .files
+                model.files?.browser.reveal(itemID: itemID, in: folderID)
+            }, onOpenAlbum: { _ in
+                showsSearch = false
+                tab = .collections
+            })
                 .searchZoomDestination(id: tab.rawValue, in: searchZoom)
         }
         // After the sheets, so their content finds the snackbar center in the environment too.
@@ -128,7 +140,7 @@ struct AppShell: View {
             ) {
                 switch item {
                 case .photos: PhotosScreen()
-                case .files: FilesScreen()
+                case .files: FilesRootScreen(services: model.files, onSearch: { showsSearch = true })
                 case .collections: CollectionsScreen()
                 }
             }
@@ -143,6 +155,8 @@ struct AppShell: View {
         switch route {
         case .settings: SettingsScreen(model: model)
         case .devices: DevicesScreen()
+        case .collection(.trash): TrashScreen(services: model.files)
+        case .collection(.documents): DocumentsScreen(services: model.files)
         case let .collection(kind): CollectionDetailScreen(kind: kind)
         }
     }
