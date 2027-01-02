@@ -15,6 +15,11 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop, CLI**: Bento no longer stops over and over ("Bento needs to restart") when it starts looking for people in
+  your photos. Every attempt crashed the engine, so no faces were found on computers.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added

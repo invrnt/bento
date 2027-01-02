@@ -150,3 +150,28 @@ fn batch_lines_parse_faces_and_unreadable_images() {
     assert!(parse_batch_line("nope").is_err());
     assert!(parse_batch_line(r#"{"faces": {"model": "", "items": []}}"#).is_err());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_helper_reads_the_paths_from_stdin_and_answers_each_one() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let helper = dir.path().join("bento-faces");
+    let faces = json!({"faces": record(&[vector(1, 0.0)]).to_field()}).to_string();
+    let script = format!(
+        "#!/bin/sh\nwhile IFS= read -r path; do\n  case \"$path\" in\n    *bad*) echo '{{\"error\": \"unreadable\"}}' ;;\n    \
+         *) echo '{faces}' ;;\n  esac\ndone\n"
+    );
+    std::fs::write(&helper, script).unwrap();
+    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let analyzer = FaceAddonAnalyzer::new(None, Some(helper));
+    let results = analyzer
+        .analyze(&[Path::new("/photos/good.jpg"), Path::new("/photos/bad.jpg")])
+        .await
+        .unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].as_ref().unwrap().items.len(), 1);
+    assert_eq!(results[1], None);
+}
