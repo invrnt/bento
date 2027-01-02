@@ -561,12 +561,13 @@ pub fn parse_batch_line(line: &str) -> Result<Option<FacesRecord>, DomainError> 
 
 fn run_batch(helper: &Path, paths: &[PathBuf]) -> Result<Vec<Option<FacesRecord>>, DomainError> {
     let mut command = Command::new(helper);
+    // First: it also closes stdin, which the batch needs.
+    harden_command(&mut command);
     command
         .arg("--batch")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    harden_command(&mut command);
     let mut child = command
         .spawn()
         .map_err(|error| runtime_error(format!("bento-faces could not start: {error}")))?;
