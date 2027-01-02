@@ -1,3 +1,4 @@
+import BentoAPI
 import BentoDesign
 import BentoEngine
 import SwiftUI
@@ -80,6 +81,16 @@ final class AppModel {
         activity = store
         settings = SettingsModel(api: store.api, engine: store.engine)
         notifications.install()
+    }
+
+    // MARK: - Onboarding
+
+    /// Gate between onboarding and the library (`Features/Onboarding/Shared/AppGate.swift`).
+    let gate = AppGate()
+
+    /// What the onboarding, pairing and recovery screens call; `nil` when the engine could not be set up.
+    var onboardingServices: TrustServices? {
+        client.map { TrustServices(api: BentoEndpoints(client: $0), binary: BinaryEndpoints(client: $0)) }
     }
 
     func start() {

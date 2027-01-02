@@ -30,8 +30,18 @@ struct RootView: View {
                     .transition(.opacity)
                     .zIndex(2)
             } else if showsShell {
-                AppShell(model: model)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985)))
+                // Onboarding gate: first run, joining and the reconnect / removed screens (Features/Onboarding).
+                Group {
+                    if let services = model.onboardingServices {
+                        StartRoot(services: services, gate: model.gate) { AppShell(model: model) }
+                    } else {
+                        AppShell(model: model)
+                    }
+                }
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985)))
+            } else if isKeyLost, let engine = model.engine {
+                KeyLostView(engine: engine)
+                    .transition(.opacity)
             } else {
                 BootView(model: model)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.04)))
@@ -56,4 +66,6 @@ struct RootView: View {
     private var isReady: Bool {
         if case .ready = model.engine?.state { true } else { false }
     }
+
+    private var isKeyLost: Bool { model.engine?.state == .degraded(.keyLost) }
 }
