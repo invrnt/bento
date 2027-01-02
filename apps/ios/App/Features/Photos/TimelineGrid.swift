@@ -481,12 +481,6 @@ struct PhotoTile: View {
     }
 }
 
-private extension BentoImagePhase {
-    var image: Image? {
-        if case let .success(image) = self { return image }
-        return nil
-    }
-}
 
 /// The person's metadata-only rotation override, normalised to 0/90/180/270 (Android's `MediaRotation`).
 enum MediaRotation {

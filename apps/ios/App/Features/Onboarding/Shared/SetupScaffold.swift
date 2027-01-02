@@ -137,8 +137,8 @@ extension SetupScaffold where Actions == EmptyView {
 
 extension SetupScaffold where Content == EmptyView, Actions == EmptyView {
     init(_ title: LocalizedStringKey, message: LocalizedStringKey? = nil, hero: SetupHero? = nil,
-         onBack: (() -> Void)? = nil) {
-        self.init(title, message: message, hero: hero, onBack: onBack, content: { EmptyView() },
+         onBack: (() -> Void)? = nil, backIcon: BentoIcon = .back) {
+        self.init(title, message: message, hero: hero, onBack: onBack, backIcon: backIcon, content: { EmptyView() },
                   actions: { EmptyView() })
     }
 }

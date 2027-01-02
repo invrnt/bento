@@ -22,7 +22,9 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func refreshAuthorization() async {
-        authorization = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        authorization = await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getNotificationSettings { continuation.resume(returning: $0.authorizationStatus) }
+        }
     }
 
     /// Asks the system once; later calls only read the answer. True when notifications may be shown.

@@ -308,10 +308,10 @@ struct FileRowStyle: ButtonStyle {
     let selected: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, selected: selected)
+        StyledBody(configuration: configuration, selected: selected)
     }
 
-    private struct Body: View {
+    private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let selected: Bool
         @Environment(\.accessibilityReduceMotion) private var reduceMotion

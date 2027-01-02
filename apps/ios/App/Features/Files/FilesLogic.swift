@@ -48,7 +48,7 @@ struct FolderSort: Codable, Hashable, Sendable {
     }
 
     /// `order` of `GET /api/drive/items`.
-    var wireOrder: SortOrder { descending ? .desc : .asc }
+    var wireOrder: BentoAPI.SortOrder { descending ? .desc : .asc }
 
     /// Sorts what is on screen the way the engine would (folders by item count for size, by name for type).
     func apply(_ items: [DriveItemResponse]) -> [DriveItemResponse] {

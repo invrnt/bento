@@ -229,9 +229,9 @@ final class HostPairingModel {
         polling = Task { [weak self] in
             await PairingSession.follow(api, id: id, current: { self?.pairing }) { next in
                 guard let self else { return }
-                let before = phase
+                let before = self.phase
                 withBentoStepAnimation { self.pairing = next }
-                if before != phase, phase == .completed { BentoHaptics.perform(.confirm) }
+                if before != self.phase, self.phase == .completed { BentoHaptics.perform(.confirm) }
             }
         }
     }

@@ -31,7 +31,7 @@ struct AssetViewer: View {
     }
 
     var body: some View {
-        let progress = min(abs(drag.height) / 300, 1)
+        let progress = Double(min(abs(drag.height) / 300, 1))
         ZStack {
             Color.black.opacity(1 - progress * 0.8).ignoresSafeArea()
             TabView(selection: $currentID) {

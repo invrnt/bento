@@ -6,10 +6,10 @@ import SwiftUI
 // Xcode previews of Archivos with fake data (no engine needed).
 
 extension FileItemActions {
-    static let preview = FileItemActions(
+    static var preview: FileItemActions { FileItemActions(
         open: { _ in }, select: { _ in }, share: { _ in }, saveToFiles: { _ in }, pin: { _, _ in }, move: { _ in },
         rename: { _ in }, favorite: { _, _ in }, telegram: { _ in }, details: { _ in }, trash: { _ in }
-    )
+    ) }
 }
 
 enum FilesPreviewData {

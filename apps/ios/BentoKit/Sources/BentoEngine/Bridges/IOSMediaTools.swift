@@ -285,7 +285,12 @@ public final class IOSMediaTools: BentoFFI.MediaTools, @unchecked Sendable {
             let parsedSpec = try TranscodeMath.parseSpec(spec)
             let target = try outputURL(output)
             let result = try withVideoAsset(source, playbackCopy: true) { asset in
-                try transcoder.transcode(asset: asset, output: target, spec: parsedSpec, deadline: deadline)
+                // AVFoundation can spend the whole deadline on a file it cannot parse; a header it would never read is
+                // unsupported at once, like Media3 failing fast on Android.
+                if let url = (asset as? AVURLAsset)?.url, url.isFileURL, !Self.hasMovieHeader(url) {
+                    throw BridgeFailure.error(BridgeCode.transcodeUnsupported)
+                }
+                return try transcoder.transcode(asset: asset, output: target, spec: parsedSpec, deadline: deadline)
             }
             return try BridgeJSON.encode([
                 "width": result.width,
@@ -294,6 +299,15 @@ public final class IOSMediaTools: BentoFFI.MediaTools, @unchecked Sendable {
                 "size_bytes": result.sizeBytes,
             ])
         }
+    }
+
+    /// True for an ISO base media file (MP4, MOV, M4V, 3GP): a known top-level box type at offset 4.
+    static func hasMovieHeader(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return true }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 8), head.count == 8 else { return false }
+        let type = String(decoding: head[4..<8], as: UTF8.self)
+        return ["ftyp", "moov", "mdat", "wide", "free", "skip", "pnot", "uuid"].contains(type)
     }
 
     // MARK: Sources

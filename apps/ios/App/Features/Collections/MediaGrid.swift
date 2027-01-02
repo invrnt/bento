@@ -21,7 +21,7 @@ enum MediaFeeds {
         }
     }
 
-    static func pager(_ fetch: @escaping CursorPager<GridAsset>.Fetch) -> CursorPager<GridAsset> {
+    @MainActor static func pager(_ fetch: @escaping CursorPager<GridAsset>.Fetch) -> CursorPager<GridAsset> {
         CursorPager(pageSize: PageSizes.grid, prefetchDistance: 40, fetch: fetch)
     }
 }

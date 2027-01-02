@@ -57,6 +57,9 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           brew install xcodegen
+          # Build with the newest Xcode on the image (the iOS 26 SDK gives the system's current look).
+          latest="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -n "$latest" ]; then sudo xcode-select -s "$latest"; fi
           xcodebuild -version
           # Report every Swift compile error in one run instead of stopping at the first module.
           defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES

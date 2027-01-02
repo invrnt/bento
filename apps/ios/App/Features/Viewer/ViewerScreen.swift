@@ -42,7 +42,7 @@ struct ViewerScreen: View {
     @State private var position: Int?
     @State private var chrome = true
     @State private var zoomed = false
-    @State private var pull: CGFloat = 0
+    @State private var pull: Double = 0
     @State private var sheet: ViewerSheet?
     @State private var editing: AssetResponse?
     @State private var motionOn = false

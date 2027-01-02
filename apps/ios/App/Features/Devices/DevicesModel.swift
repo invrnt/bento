@@ -66,7 +66,7 @@ struct RemovalNotice: Equatable {
 final class DevicesModel {
     static let requestsPoll: Duration = .seconds(5)
     static let removalPoll: Duration = .milliseconds(800)
-    static let activeWindow: TimeInterval = 5 * 60
+    nonisolated static let activeWindow: TimeInterval = 5 * 60
 
     private(set) var loading = true
     private(set) var loadFailed = false

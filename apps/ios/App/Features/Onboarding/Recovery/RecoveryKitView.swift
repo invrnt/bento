@@ -201,8 +201,9 @@ struct RecoveryKitView: View {
                       defaultFilename: RecoveryKitDocument.fileName) { result in
             model.notice = (try? result.get()) != nil ? .pdfSaved : .pdfFailed
             pdf = nil
-        } onCancellation: {
-            pdf = nil
+        }
+        .onChange(of: exporting) { _, open in
+            if !open { pdf = nil }
         }
     }
 

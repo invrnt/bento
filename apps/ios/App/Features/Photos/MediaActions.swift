@@ -434,7 +434,7 @@ final class MediaActions {
     }
 
     /// A file name without path separators or control characters.
-    static func safeName(_ name: String) -> String {
+    nonisolated static func safeName(_ name: String) -> String {
         let cleaned = name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && $0 != "/" && $0 != ":" }
         let value = String(String.UnicodeScalarView(cleaned)).trimmingCharacters(in: .whitespaces)
         return value.isEmpty || value == "." || value == ".." ? "foto" : value

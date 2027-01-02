@@ -348,14 +348,14 @@ private struct Tip: Identifiable {
     let body: LocalizedStringKey
 }
 
-private let doneTips = [
+private var doneTips: [Tip] { [
     Tip(id: 0, symbol: "square.and.arrow.up", title: "Comparte a Bento desde cualquier app",
         body: "Elige Bento en el menú Compartir para guardar fotos, PDF o cualquier archivo."),
     Tip(id: 1, symbol: "tray.and.arrow.down", title: "Reenvía cosas a «Bento · Bandeja» en Telegram",
         body: "Lo que reenvíes a ese chat aparecerá en Bento, cifrado."),
     Tip(id: 2, symbol: "text.viewfinder", title: "Busca por texto dentro de tus fotos",
         body: "Bento lee el texto de tus fotos y documentos en el teléfono para que lo encuentres al buscar."),
-]
+] }
 
 /// Listo: three swipeable tips and `Ir a mis fotos`.
 struct DoneStep: View {
