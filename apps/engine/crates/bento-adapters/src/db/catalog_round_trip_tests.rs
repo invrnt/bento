@@ -171,7 +171,7 @@ async fn device_repository_maps_unknown_platforms_to_other() {
     connection
         .execute_batch(
             "INSERT INTO devices (id, name, platform, public_key, added_at, is_current)
-             VALUES ('dev_phone', 'Teléfono', 'ios', 'a2V5', '2026-01-01 12:00:00', 0);
+             VALUES ('dev_phone', 'Teléfono', 'plan9', 'a2V5', '2026-01-01 12:00:00', 0);
              INSERT INTO devices (id, name, platform, public_key, added_at, is_current)
              VALUES ('dev_android', 'Pixel', 'android', 'a2V6', '2026-01-01 12:00:00', 0);",
         )

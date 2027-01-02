@@ -1,0 +1,160 @@
+# XcodeGen spec of the iPhone app (https://github.com/yonaskolb/XcodeGen). The .xcodeproj is generated, never checked
+# in: run `xcodegen generate` here after scripts/build-ios-engine.sh (apps/ios/README.md).
+name: Bento
+options:
+  bundleIdPrefix: dev.bento
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: es
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Debug.xcconfig
+  Release: Config/Release.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.10.1"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+packages:
+  BentoKit:
+    path: BentoKit
+targets:
+  Bento:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      # The inbox the share extension fills (ShareExtension/Shared is compiled into both targets).
+      - path: ShareExtension/Shared
+    dependencies:
+      - target: BentoShare
+      - package: BentoKit
+        product: BentoEngine
+      - package: BentoKit
+        product: BentoDesign
+      - package: BentoKit
+        product: BentoAPI
+      - package: BentoKit
+        product: BentoData
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bento.app
+        PRODUCT_NAME: Bento
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+    # App Group for the share extension's inbox (only the inbox lives there; the engine's data stays in
+    # Application Support) and the site's universal links (/join, /invite). Unsigned CI builds ignore them.
+    entitlements:
+      path: App/Bento.entitlements
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Bento
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: es
+        CFBundleLocalizations: [es, en]
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSPhotoLibraryUsageDescription: >-
+          Bento respalda tus fotos y videos, cifrados de extremo a extremo, en tu nube de Telegram.
+        NSPhotoLibraryAddUsageDescription: Bento guarda en Fotos las fotos y videos que descargas de tu nube.
+        NSCameraUsageDescription: >-
+          Bento usa la cámara para escanear el código QR al vincular un dispositivo y para escanear documentos.
+        NSFaceIDUsageDescription: Bento usa Face ID para bloquear la app y para aprobar un dispositivo nuevo.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        # Background execution (docs/architecture/ios-runtime.md §6): app refresh and processing windows, and the
+        # iOS 26 continued backups (one identifier per backup under the wildcard).
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers:
+          - dev.bento.app.refresh
+          - dev.bento.app.backup
+          - dev.bento.app.maintenance
+          - dev.bento.app.continued.*
+        LSApplicationQueriesSchemes: [tg]
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.bento.app
+            CFBundleURLSchemes: [bento]
+        BentoEnvironment: $(BENTO_ENVIRONMENT)
+        BentoStorageBackend: $(BENTO_STORAGE_BACKEND)
+        BentoTelegramApiId: $(BENTO_TELEGRAM_API_ID)
+        BentoTelegramApiHash: $(BENTO_TELEGRAM_API_HASH)
+        BentoRelayURL: $(BENTO_RELAY_URL)
+        BentoSiteURL: $(BENTO_SITE_URL)
+  # "Guardar en Bento" in the share sheet. It never starts the engine (about 120 MB of memory): it copies what was
+  # shared into the App Group inbox and the app imports it when it is next in the foreground.
+  BentoShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+    dependencies:
+      - package: BentoKit
+        product: BentoDesign
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bento.app.share
+        PRODUCT_NAME: BentoShare
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    entitlements:
+      path: ShareExtension/BentoShare.entitlements
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Bento
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: es
+        CFBundleLocalizations: [es, en]
+        NSFaceIDUsageDescription: >-
+          Bento usa Face ID para que solo tú puedas guardar en Bento mientras la app está bloqueada.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 100
+              NSExtensionActivationSupportsMovieWithMaxCount: 100
+              NSExtensionActivationSupportsFileWithMaxCount: 100
+              NSExtensionActivationSupportsAttachmentsWithMaxCount: 100
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+  BentoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Bento
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bento.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Bento
+schemes:
+  Bento:
+    build:
+      targets:
+        Bento: all
+        BentoUITests: [test]
+    test:
+      targets:
+        - BentoUITests
+      gatherCoverageData: false

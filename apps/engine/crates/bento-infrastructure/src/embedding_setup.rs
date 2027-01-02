@@ -352,8 +352,8 @@ pub fn build_runtime(settings: &Settings, environ: Option<&HashMap<String, Strin
     if let Some(url) = configured_server_url(settings) {
         return EmbeddingRuntime::External(Arc::new(ExternalEmbeddingServer::new(url)));
     }
-    if settings.platform == "android" {
-        // No child processes on Android: the model runs inside the engine. A phone only embeds short queries, so a
+    if bento_domain::settings_registry::is_phone(&settings.platform) {
+        // No child processes on a phone: the model runs inside the engine. A phone only embeds short queries, so a
         // few threads are enough and leave the big cores to the UI.
         return EmbeddingRuntime::InProcess(Arc::new(InProcessEmbeddingRuntime::new(InProcessRuntimeOptions {
             threads: embedding_threads(settings, None).clamp(1, ANDROID_QUERY_THREADS),

@@ -441,8 +441,8 @@ pub fn configure(
     if !missing.is_empty() {
         return Err(EngineError::config(format!("Missing config keys: {missing:?}")));
     }
-    if config.platform != "android" {
-        return Err(EngineError::config("platform must be 'android'"));
+    if !matches!(config.platform.as_str(), "android" | "ios") {
+        return Err(EngineError::config("platform must be 'android' or 'ios'"));
     }
     let wrapping_key = checked_wrapping_key(wrapping_key)?;
     let fingerprint = fingerprint(&config, &wrapping_key, &bridges);
@@ -566,7 +566,7 @@ pub fn settings_environ(config: &EngineConfig) -> Result<BTreeMap<String, String
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "telegram".into());
     let mut values: Vec<(&str, Option<String>)> = vec![
-        ("BENTO_PLATFORM", Some("android".into())),
+        ("BENTO_PLATFORM", Some(config.platform.clone())),
         ("BENTO_RUNTIME_MODE", Some("headless".into())),
         ("HOST", Some("127.0.0.1".into())),
         ("DATA_DIR", Some(config.data_dir.clone())),
@@ -1343,6 +1343,23 @@ mod tests {
         assert!(API_LIMIT_CONCURRENCY > 0 && API_LIMIT_CONCURRENCY <= 128);
         assert!(API_BACKLOG > 0 && API_BACKLOG <= 128);
         assert!(API_TIMEOUT_KEEP_ALIVE_SECONDS > 0 && API_TIMEOUT_KEEP_ALIVE_SECONDS <= 10);
+    }
+
+    #[test]
+    fn ios_is_a_phone_platform_like_android() {
+        let ios = EngineConfig {
+            platform: "ios".into(),
+            ..config()
+        };
+        let environ = settings_environ(&ios).expect("ios environ");
+        assert_eq!(environ.get("BENTO_PLATFORM").map(String::as_str), Some("ios"));
+        assert_eq!(
+            settings_environ(&config())
+                .expect("android environ")
+                .get("BENTO_PLATFORM")
+                .map(String::as_str),
+            Some("android")
+        );
     }
 
     #[test]

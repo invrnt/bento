@@ -18,9 +18,9 @@ static SERVICES: Lazy<Mutex<HashMap<String, Arc<TelemetryService>>>> = Lazy::new
 
 /// The device facts every batch carries.
 pub fn telemetry_context(settings: &Settings) -> TelemetryContext {
-    let android = settings.platform == "android";
-    let runtime = if android {
-        "android"
+    let phone = bento_domain::settings_registry::is_phone(&settings.platform);
+    let runtime = if phone {
+        settings.platform.as_str()
     } else if settings.runtime_mode == "desktop" {
         "desktop"
     } else {
@@ -28,7 +28,7 @@ pub fn telemetry_context(settings: &Settings) -> TelemetryContext {
     };
     TelemetryContext {
         app_version: settings.app_version.clone(),
-        platform: platform_name(std::env::consts::OS, android).to_string(),
+        platform: platform_name(std::env::consts::OS, phone.then_some(settings.platform.as_str())).to_string(),
         runtime: runtime.to_string(),
         os_major: os_major(&sysinfo::System::os_version().unwrap_or_default()),
         arch: arch_name(std::env::consts::ARCH).to_string(),

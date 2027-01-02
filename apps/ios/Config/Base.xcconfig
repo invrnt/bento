@@ -1,0 +1,10 @@
+// Build settings shared by every configuration (apps/ios/README.md). Values a maintainer keeps private (Telegram app
+// credentials, the signing team) go in Config/Local.xcconfig, which git ignores; none of them belong in CI.
+BENTO_TELEGRAM_API_ID =
+BENTO_TELEGRAM_API_HASH =
+BENTO_RELAY_URL =
+// "//" starts a comment in xcconfig files, hence the $() between the slashes.
+BENTO_SITE_URL = https:/$()/bentocloud.app
+BENTO_STORAGE_BACKEND =
+DEVELOPMENT_TEAM =
+#include? "Local.xcconfig"

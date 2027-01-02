@@ -68,7 +68,7 @@ pub async fn run_people_loop(
     wake: Arc<dyn Fn() + Send + Sync>,
     stop: CancellationToken,
 ) {
-    let installs_addon = !cfg!(target_os = "android");
+    let installs_addon = !cfg!(any(target_os = "android", target_os = "ios"));
     let mut addon_tried_at: Option<std::time::Instant> = None;
     let mut delay = Duration::from_secs(PEOPLE_FIRST_LOOK_SECONDS);
     loop {

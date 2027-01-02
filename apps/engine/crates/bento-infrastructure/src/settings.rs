@@ -156,7 +156,7 @@ const FIELDS: &[FieldSpec] = &[
     field(
         "platform",
         &["BENTO_PLATFORM", "platform"],
-        FieldKind::Literal(&["auto", "android"]),
+        FieldKind::Literal(&["auto", "android", "ios"]),
     ),
     field("device_name", &["BENTO_DEVICE_NAME", "device_name"], FieldKind::Str),
     field(
@@ -853,7 +853,7 @@ pub fn live_embeddings_provider(settings: &Settings) -> LiveSetting<String> {
 /// `index_peer_assets` as in effect now (Apply.LIVE): always false on Android; otherwise reads the saved row when
 /// unlocked so flipping the toggle in Settings takes effect without restarting the worker.
 pub fn live_index_peer_assets(settings: &Settings) -> LiveSetting<bool> {
-    if settings.platform == "android" {
+    if bento_domain::settings_registry::is_phone(&settings.platform) {
         return Arc::new(|| false);
     }
     let startup = settings.index_peer_assets;

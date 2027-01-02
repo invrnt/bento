@@ -7,6 +7,7 @@ crate::str_enum! {
         Macos = "macos",
         Windows = "windows",
         Android = "android",
+        Ios = "ios",
         Other = "other",
     }
 }

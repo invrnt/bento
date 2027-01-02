@@ -175,6 +175,9 @@ fn _platform(settings: &Settings) -> (DevicePlatform, String) {
     if settings.platform.to_string() == "android" || cfg!(target_os = "android") {
         return (DevicePlatform::Android, "Android".to_owned());
     }
+    if settings.platform.to_string() == "ios" || cfg!(target_os = "ios") {
+        return (DevicePlatform::Ios, "iOS".to_owned());
+    }
     match std::env::consts::OS {
         "linux" => (DevicePlatform::Linux, "Linux".to_owned()),
         "macos" => (DevicePlatform::Macos, "macOS".to_owned()),

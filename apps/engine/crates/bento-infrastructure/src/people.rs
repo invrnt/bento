@@ -47,7 +47,7 @@ pub fn people_service(
             Arc::new(SQLiteSyncStateStore::new(database.clone())),
         )) as Arc<dyn AssetIndexRecorderPort>
     });
-    let analyzer = (!cfg!(target_os = "android"))
+    let analyzer = (!cfg!(any(target_os = "android", target_os = "ios")))
         .then(|| Arc::new(FaceAddonAnalyzer::new(Some(PathBuf::from(&settings.data_dir)), None)) as _);
     Arc::new(PeopleService::new(
         Arc::new(SQLitePeopleStore::new(database.clone())),

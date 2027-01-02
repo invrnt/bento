@@ -64,7 +64,7 @@ Cada envío lleva estos datos comunes:
 | `install` | El seudónimo: la huella SHA-256 de un identificador aleatorio guardado en `telemetry.json`, en la carpeta de datos de Bento. Se renueva solo cada 13 meses. |
 | `day` | El día (sin hora) al que corresponde el resumen. |
 | `app_version`, `channel` | La versión de Bento y si es estable (`stable`) o beta (`beta`). |
-| `platform`, `runtime` | `windows`, `macos`, `linux` o `android`, y si es la app de escritorio (`desktop`), un servidor sin pantalla o la CLI (`headless`) o el teléfono (`android`). |
+| `platform`, `runtime` | `windows`, `macos`, `linux`, `android` o `ios`, y si es la app de escritorio (`desktop`), un servidor sin pantalla o la CLI (`headless`) o el teléfono (`android` o `ios`). |
 | `os_major`, `arch` | Solo la versión mayor del sistema (por ejemplo, `14`) y la arquitectura (`x64`, `arm64`). |
 
 Y una lista de eventos:

@@ -313,7 +313,7 @@ fn _model_catalog() -> Option<Arc<dyn ModelCatalogPort>> {
 }
 
 pub fn _should_trigger_peer_backfill(before: &EffectiveSettingsSnapshot, after: &EffectiveSettingsSnapshot) -> bool {
-    if _text(after, "platform", "auto") == "android" {
+    if bento_domain::settings_registry::is_phone(&_text(after, "platform", "auto")) {
         return false;
     }
     let peer_before = _truthy(before, "index_peer_assets");

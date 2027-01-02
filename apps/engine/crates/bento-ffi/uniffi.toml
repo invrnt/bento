@@ -1,3 +1,10 @@
 [bindings.kotlin]
 package_name = "dev.bento.engine.ffi"
 cdylib_name = "bento_ffi"
+
+# iOS (apps/ios): scripts/build-ios-engine.sh generates BentoFFI.swift and the C module BentoFFIC, which the
+# BentoFFI.xcframework (a static library per platform) carries.
+[bindings.swift]
+module_name = "BentoFFI"
+ffi_module_name = "BentoFFIC"
+ffi_module_filename = "BentoFFIC"

@@ -40,8 +40,8 @@ export const FEATURES = [
   "space_items_moved",
 ];
 const CHANNELS = ["stable", "beta"];
-const PLATFORMS = ["windows", "macos", "linux", "android", "other"];
-const RUNTIMES = ["desktop", "headless", "android"];
+const PLATFORMS = ["windows", "macos", "linux", "android", "ios", "other"];
+const RUNTIMES = ["desktop", "headless", "android", "ios"];
 const ARCHES = ["x64", "arm64", "other"];
 const ITEMS = ["0", "1-99", "100-999", "1k-10k", "10k-100k", "100k+"];
 const SIZES = ["<1GB", "1-10GB", "10-100GB", "100GB-1TB", "1TB+"];

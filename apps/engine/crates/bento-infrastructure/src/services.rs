@@ -10,7 +10,8 @@
 //!
 //! Desktop/headless get permissive conditions, a no-op notifier, and the local image/ffmpeg/pdfium/RapidOCR/notify
 //! adapters. [`install_android_host`] (called by the Android engine's `configure`) swaps in the bridge adapters for
-//! settings with `platform == "android"`. Nothing else in the backend branches on the platform.
+//! settings of a phone platform (`android`, or `ios`, whose Swift bridges implement the same foreign traits).
+//! Nothing else in the backend branches on the platform.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -189,7 +190,7 @@ pub fn install_android_host(host: Option<Arc<AndroidHost>>) {
 
 pub fn android_host(settings: &Settings) -> Option<Arc<AndroidHost>> {
     let state = HOST.lock();
-    if settings.platform.as_str() == "android" {
+    if bento_domain::settings_registry::is_phone(settings.platform.as_str()) {
         state.android_host.clone()
     } else {
         None

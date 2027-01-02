@@ -69,7 +69,13 @@ fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
 }
 
-pub const PLATFORMS: &[&str] = &["auto", "android"];
+pub const PLATFORMS: &[&str] = &["auto", "android", "ios"];
+
+/// Whether `platform` is a phone that embeds the engine in its app process (`android` or `ios`): the same host
+/// bridges, platform defaults and limits apply to both (`architecture/ios-runtime.md`).
+pub fn is_phone(platform: &str) -> bool {
+    matches!(platform, "android" | "ios")
+}
 
 /// Mirror of `infrastructure/models/manifest.json` (model id -> Matryoshka dims), recommended model first. The
 /// domain does no IO, so the manifest is not read here; a test keeps this table equal to the canonical manifest.
@@ -100,24 +106,23 @@ pub const ANDROID_EMBEDDINGS_PROVIDERS: &[&str] = &["disabled", "managed", "cust
 pub fn platform_embeddings_providers(platform: &str) -> Option<&'static [&'static str]> {
     match platform {
         "auto" => Some(EMBEDDINGS_PROVIDER_CHOICES),
-        "android" => Some(ANDROID_EMBEDDINGS_PROVIDERS),
+        "android" | "ios" => Some(ANDROID_EMBEDDINGS_PROVIDERS),
         _ => None,
     }
 }
 
 /// Defaults that differ by host platform; everything else uses the registry default.
 pub static PLATFORM_DEFAULTS: Lazy<HashMap<&'static str, BTreeMap<&'static str, Value>>> = Lazy::new(|| {
-    HashMap::from([(
-        "android",
-        BTreeMap::from([
-            ("backup_wifi_only", Value::from(true)),
-            ("ocr_requires_charging", Value::from(true)),
-            ("ocr_provider", Value::from("mlkit")),
-            ("embeddings_provider", Value::from("disabled")),
-            ("index_peer_assets", Value::from(false)),
-            ("cache_max_gb", Value::from(2)),
-        ]),
-    )])
+    // `mlkit` names the host's on-device OCR bridge: ML Kit on Android, Vision on iOS.
+    let phone = BTreeMap::from([
+        ("backup_wifi_only", Value::from(true)),
+        ("ocr_requires_charging", Value::from(true)),
+        ("ocr_provider", Value::from("mlkit")),
+        ("embeddings_provider", Value::from("disabled")),
+        ("index_peer_assets", Value::from(false)),
+        ("cache_max_gb", Value::from(2)),
+    ]);
+    HashMap::from([("android", phone.clone()), ("ios", phone)])
 });
 
 fn logical_cpus() -> i64 {
@@ -658,7 +663,7 @@ pub fn embeddings_provider_choices(platform: &str) -> &'static [&'static str] {
 /// Managed models offered on `platform` (none where `managed` is not offered). A phone searches the vectors a
 /// desktop made, so it only gets the default model, the one desktops use unless someone changed it.
 pub fn smart_search_model_choices(platform: &str) -> &'static [&'static str] {
-    if platform == "android" {
+    if is_phone(platform) {
         &SMART_SEARCH_MODEL_IDS[..1]
     } else if embeddings_provider_choices(platform).contains(&"managed") {
         SMART_SEARCH_MODEL_IDS
@@ -672,7 +677,7 @@ pub fn smart_search_model_choices(platform: &str) -> &'static [&'static str] {
 pub fn is_hidden(key: &str, platform: &str) -> bool {
     match key {
         "smart_search_model" => smart_search_model_choices(platform).len() <= 1,
-        "index_peer_assets" => platform == "android",
+        "index_peer_assets" => is_phone(platform),
         _ => false,
     }
 }

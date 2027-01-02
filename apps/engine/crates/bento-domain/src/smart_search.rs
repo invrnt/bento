@@ -1501,7 +1501,7 @@ pub fn follows_smart_search_status<S: AsRef<str>>(configured_provider: &str, loc
 /// documents' vectors come from a desktop through sync, so it never queues document embeddings, and it keeps the
 /// synced vectors when the feature is removed (it could not rebuild them).
 pub fn embeds_documents(platform: &str) -> bool {
-    platform != "android"
+    !crate::settings_registry::is_phone(platform)
 }
 
 /// Physical RAM a phone needs for the query model: "6 GB" phones report about 5.5 GiB.

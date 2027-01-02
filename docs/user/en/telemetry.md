@@ -64,7 +64,7 @@ Every batch carries these shared fields:
 | `install` | The pseudonym: the SHA-256 hash of a random identifier stored in `telemetry.json`, in Bento's data folder. It renews itself every 13 months. |
 | `day` | The day (no time) the summary covers. |
 | `app_version`, `channel` | The Bento version and whether it is `stable` or `beta`. |
-| `platform`, `runtime` | `windows`, `macos`, `linux`, or `android`, and whether it is the desktop app (`desktop`), a server without a screen or the CLI (`headless`), or the phone (`android`). |
+| `platform`, `runtime` | `windows`, `macos`, `linux`, `android` or `ios`, and whether it is the desktop app (`desktop`), a server without a screen or the CLI (`headless`), or the phone (`android` or `ios`). |
 | `os_major`, `arch` | Only the major OS version (for example `14`) and the architecture (`x64`, `arm64`). |
 
 And a list of events:
