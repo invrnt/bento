@@ -128,6 +128,14 @@ impl PublicLinkSourcePort for PipelineSource {
             .map_err(|_| DomainError::simple("internal_error", "No room for the link's video"))?;
         let output = directory.join(format!("{}.mp4", uuid::Uuid::new_v4().simple()));
         let transcoder = services::get_video_transcoder(&components.settings);
+        // A light source (a screencast, an old phone video) must not come out heavier than it went in.
+        let video_bitrate = match (asset.metadata.duration_ms, asset.metadata.size_bytes) {
+            (Some(duration_ms), size) if duration_ms > 0 && size > 0 => {
+                let source = (size as f64 * 8.0 / (duration_ms as f64 / 1000.0)) as i64;
+                video_bitrate.min((source - PLAYBACK_SPEC.audio_bitrate).max(300_000))
+            }
+            _ => video_bitrate,
+        };
         let mut spec = PlaybackSpec {
             video_bitrate,
             // Passing a heavy AAC track through could break the budget.
