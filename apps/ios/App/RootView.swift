@@ -1,0 +1,54 @@
+import BentoDesign
+import BentoEngine
+import SwiftUI
+
+/// The person's theme choice (Ajustes › Apariencia), like `bento:theme` on the web: system by default.
+enum AppTheme: String, CaseIterable {
+    case system, light, dark
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+/// Boot screen while the engine starts, then the app shell. The boot screen stays when the engine cannot start, so
+/// its state (and the `engine-degraded` identifier) remains visible.
+struct RootView: View {
+    let model: AppModel
+    @AppStorage("bento.theme") private var theme: AppTheme = .system
+    @State private var showsShell = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if showsShell {
+                AppShell(model: model)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985)))
+            } else {
+                BootView(model: model)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.04)))
+                    .zIndex(1)
+            }
+        }
+        .preferredColorScheme(theme.colorScheme)
+        .onChange(of: isReady, initial: true) { _, ready in
+            guard ready, !showsShell else { return }
+            Task {
+                // Long enough to read "Motor listo"; the engine is already serving by now.
+                try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : 650))
+                withAnimation(reduceMotion ? .easeOut(duration: BentoDuration.fast)
+                    : .spring(response: 0.55, dampingFraction: 0.9)) {
+                    showsShell = true
+                }
+            }
+        }
+    }
+
+    private var isReady: Bool {
+        if case .ready = model.engine?.state { true } else { false }
+    }
+}
