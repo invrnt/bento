@@ -50,7 +50,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4g
+  GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g
   # Keep equal to RUST_TOOLCHAIN in ci.yml, and keep it defined: rust-cache hashes RUST* variables into its cache key,
   # so every workflow that shares a cache must define the same ones (scripts/ci/rust-cache-keys.test.ts).
   RUST_TOOLCHAIN: "1.98.0"
