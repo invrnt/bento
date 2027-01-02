@@ -77,7 +77,28 @@ background `URLSession` transfers do not apply (MTProto runs inside the engine).
 `run_worker_until(deadline)` inside those windows. Automatic backup on iPhone is therefore less regular than on Android;
 the UI says so plainly.
 
-## 7. Stages
+## 7. Laca in SwiftUI and the app shell (`apps/ios/BentoKit/Sources/BentoDesign`, `apps/ios/App`)
+
+`design-system/brand.md` stays the source of truth and `design-system/android.md` the reference for its mobile
+adaptation; iOS follows the same roles, sizes and rules:
+
+- Tokens: `Generated/BentoTokens.swift` (`apps/ios/scripts/generate_tokens.mjs`, checked in CI). Type: Geist Variable
+  and Geist Mono Variable bundled in the package (OFL) and instanced on the weight axis; `bentoFont(_:)` applies a
+  `BentoTextStyle` role (Android's mobile step-up) scaled with Dynamic Type relative to a system text style, with
+  Bold Text. Motion: `BentoMotion` (120/180/260 ms ease-out, Android's follow spring, a settle spring), all of it a
+  120 ms fade with Reduce Motion. Haptics: the four moments of android.md §7 through `sensoryFeedback`.
+- Icons: SF Symbols behind the semantic `BentoIcon` enum (Lucide on Android and the web); call sites name concepts.
+- Primitives mirror android.md §8: buttons, icon buttons, FAB, text field, list/settings/switch rows and sections,
+  cards and the lacquer surface, callouts, attention card, empty/loading/error states, badges, status dot, progress
+  bar and ring, snackbar queue with undo, chips, segmented control, selection check, status avatar, thumbnail with a
+  ThumbHash placeholder, kind icons, sheet styling, tab bar and search pill. Every one has a `#Preview`.
+- Shell: the boot screen until the engine is ready (it stays, with `engine-degraded`, when the engine cannot start),
+  then Fotos, Archivos and Colecciones in a lacquer tab bar, each with its own navigation stack; the search pill opens
+  full-screen search (a zoom transition on iOS 18) and the avatar opens Cuenta y actividad, which leads to
+  Dispositivos, Papelera and Ajustes. The tab bar hides on drill-in screens, as on Android. Strings: Spanish source
+  with English in String Catalogs (`BentoDesign/Resources`, `App/Resources`).
+
+## 8. Stages
 
 1. Engine `ios` platform, XCFramework, engine host (`BentoEngine`, `EngineAPIClient`, Keychain key, conditions and
    notifier bridges), boot screen, CI (`.github/workflows/ios.yml`: BentoKit tests boot the engine in the simulator,

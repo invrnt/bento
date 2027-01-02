@@ -2,8 +2,8 @@ import BentoDesign
 import BentoEngine
 import SwiftUI
 
-/// First screen while the engine starts: the mark on lacquer, then the engine's state. Stage 2 replaces it with the
-/// app shell and onboarding.
+/// First screen while the engine starts: the mark on lacquer, then the engine's state. `RootView` swaps it for the
+/// app shell once the engine is ready; it stays when the engine cannot start.
 struct BootView: View {
     let model: AppModel
     @State private var appeared = false
@@ -19,11 +19,11 @@ struct BootView: View {
                     .opacity(appeared ? 1 : 0)
                 VStack(spacing: 8) {
                     Text("Bento")
-                        .font(.system(size: 34, weight: .semibold, design: .default))
+                        .font(BentoFont.fixed(.pageTitle, pointSize: 34))
                         .tracking(-1)
                         .foregroundStyle(BentoColor.onLacquer)
                     Text("Tus fotos y archivos, cifrados en tu Telegram.")
-                        .font(.callout)
+                        .bentoFont(.body)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(BentoColor.onLacquerMuted)
                 }
@@ -57,16 +57,16 @@ struct BootView: View {
         case .ready(let endpoint):
             VStack(spacing: 6) {
                 Label("Motor listo", systemImage: "checkmark.circle.fill")
-                    .font(.headline)
+                    .bentoFont(.bodyStrong)
                     .foregroundStyle(BentoColor.onLacquer)
                 if let milliseconds = model.engine?.lastStartMilliseconds {
                     Text("Arrancó en \(Int(milliseconds)) ms · puerto \(endpoint.port)")
-                        .font(.footnote.monospacedDigit())
+                        .bentoFont(.numeric)
                         .foregroundStyle(BentoColor.onLacquerMuted)
                 }
                 if let health = model.health {
                     Text("Almacenamiento: \(health.storageBackend)")
-                        .font(.footnote)
+                        .bentoFont(.metadata)
                         .foregroundStyle(BentoColor.onLacquerMuted)
                 }
             }
@@ -76,10 +76,10 @@ struct BootView: View {
         case .degraded(let reason):
             VStack(spacing: 6) {
                 Label("El motor no pudo arrancar", systemImage: "exclamationmark.triangle.fill")
-                    .font(.headline)
+                    .bentoFont(.bodyStrong)
                     .foregroundStyle(BentoColor.shu)
                 Text(verbatim: describe(reason))
-                    .font(.footnote.monospaced())
+                    .bentoFont(.mono)
                     .foregroundStyle(BentoColor.onLacquerMuted)
                     .multilineTextAlignment(.center)
             }
@@ -89,7 +89,7 @@ struct BootView: View {
             VStack(spacing: 10) {
                 BentoLoader(size: 28, tint: BentoColor.onLacquerMuted)
                 Text("Preparando el motor…")
-                    .font(.footnote)
+                    .bentoFont(.metadata)
                     .foregroundStyle(BentoColor.onLacquerMuted)
             }
             .transition(.opacity)

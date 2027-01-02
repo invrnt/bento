@@ -6,9 +6,13 @@ import SwiftUI
 struct BentoApp: App {
     @State private var model = AppModel()
 
+    init() {
+        BentoAppearance.apply()
+    }
+
     var body: some Scene {
         WindowGroup {
-            BootView(model: model)
+            RootView(model: model)
                 .task { model.start() }
         }
     }

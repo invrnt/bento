@@ -1,21 +1,43 @@
 import XCTest
 
-/// Launches the app in the simulator and waits for the embedded engine to report ready; keeps a screenshot of the
-/// boot screen as a test attachment (the CI uploads the result bundle).
+/// Launches the app in the simulator, waits for the embedded engine to start and the app shell to replace the boot
+/// screen, then visits the three tabs. Keeps a screenshot of each as a test attachment (the CI uploads the result
+/// bundle).
 final class BootUITests: XCTestCase {
     @MainActor
-    func testTheAppStartsTheEngine() throws {
+    func testTheAppStartsTheEngineAndShowsTheShell() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(es)", "-AppleLocale", "es_CO"]
         app.launch()
-        let ready = app.descendants(matching: .any)["engine-ready"]
+        let tabBar = app.descendants(matching: .any)["bento-tab-bar"]
         let degraded = app.descendants(matching: .any)["engine-degraded"]
         let deadline = Date().addingTimeInterval(90)
-        while Date() < deadline, !ready.exists, !degraded.exists { _ = ready.waitForExistence(timeout: 1) }
+        while Date() < deadline, !tabBar.exists, !degraded.exists { _ = tabBar.waitForExistence(timeout: 1) }
         XCTAssertFalse(degraded.exists, "the engine failed: \(degraded.label)")
-        XCTAssertTrue(ready.exists, "the engine did not become ready")
+        XCTAssertTrue(tabBar.exists, "the engine did not become ready")
+        attach(app, name: "shell-photos")
+
+        for (identifier, name) in [("tab-files", "shell-files"), ("tab-collections", "shell-collections")] {
+            let tab = app.buttons[identifier]
+            XCTAssertTrue(tab.waitForExistence(timeout: 5), "missing tab \(identifier)")
+            tab.tap()
+            let selected = NSPredicate(format: "isSelected == true")
+            expectation(for: selected, evaluatedWith: tab)
+            waitForExpectations(timeout: 5)
+            attach(app, name: name)
+        }
+
+        let avatar = app.buttons["account-avatar"].firstMatch
+        XCTAssertTrue(avatar.waitForExistence(timeout: 5))
+        avatar.tap()
+        XCTAssertTrue(app.buttons["account-settings"].waitForExistence(timeout: 5), "the account sheet did not open")
+        attach(app, name: "account-sheet")
+    }
+
+    @MainActor
+    private func attach(_ app: XCUIApplication, name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "boot-ready"
+        attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
     }
