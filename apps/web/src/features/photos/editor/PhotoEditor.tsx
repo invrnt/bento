@@ -47,24 +47,37 @@ async function decode(blob: Blob): Promise<CanvasImageSource & { height: number;
   return createImageBitmap(blob, { imageOrientation: "from-image" });
 }
 
+export type LoadOptions = {
+  /** Skip the original and edit the 1600 px preview. */
+  preview?: boolean;
+  signal?: AbortSignal;
+};
+
 /**
  * The original when the browser can decode it (JPEG, PNG, WebP, AVIF, GIF), else the 1600 px preview (HEIC and the
- * rest), so every photo opens.
+ * rest), so every photo opens. An original that can't be fetched rejects: the editor asks before settling for less.
  */
-export async function loadEditableImage(asset: PhotoAsset): Promise<LoadedImage> {
-  try {
-    const response = await fetch(assetDownloadUrl(asset));
-    if (response.ok) {
-      const blob = await response.blob();
+export async function loadEditableImage(
+  asset: PhotoAsset,
+  { preview = false, signal }: LoadOptions = {},
+): Promise<LoadedImage> {
+  if (!preview) {
+    const response = await fetch(assetDownloadUrl(asset), { signal });
+    if (!response.ok) throw new Error(`Download failed: ${response.status}`);
+    const blob = await response.blob();
+    try {
       return { mime: asset.mime_type, source: await decode(blob) };
+    } catch {
+      // Not a format the browser decodes: fall through to the preview.
     }
-  } catch {
-    // Fall through to the preview.
   }
-  const response = await fetch(assetPreviewUrl(asset));
+  const response = await fetch(assetPreviewUrl(asset), { signal });
   if (!response.ok) throw new Error(`Preview failed: ${response.status}`);
   return { mime: "image/jpeg", source: await decode(await response.blob()) };
 }
+
+/** After this long, the editor says why the original takes time and offers the preview. */
+export const SLOW_LOAD_MS = 8000;
 
 export type PhotoEditorProps = {
   asset: PhotoAsset;
@@ -72,7 +85,7 @@ export type PhotoEditorProps = {
   onSave: (image: Blob, filename: string) => Promise<PhotoAsset>;
   onClose: () => void;
   onSaved: (copy: PhotoAsset) => void;
-  loadImage?: (asset: PhotoAsset) => Promise<LoadedImage>;
+  loadImage?: (asset: PhotoAsset, options?: LoadOptions) => Promise<LoadedImage>;
   exportImage?: typeof exportDoc;
 };
 
@@ -102,7 +115,8 @@ export function PhotoEditor({
   const titleId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [loaded, setLoaded] = useState<LoadedImage | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadState, setLoadState] = useState<"loading" | "slow" | "failed">("loading");
+  const [request, setRequest] = useState({ attempt: 0, preview: false });
   const [history, setHistory] = useState<History | null>(null);
   const [preview, setPreview] = useState<EditorDoc | null>(null);
   const [tool, setTool] = useState<Tool>("arrow");
@@ -120,21 +134,26 @@ export function PhotoEditor({
   const initialTurns = Math.round((asset.rotation ?? 0) / 90);
 
   useEffect(() => {
-    let cancelled = false;
-    loadImage(asset)
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoadState("loading");
+    const slow = window.setTimeout(() => setLoadState("slow"), SLOW_LOAD_MS);
+    loadImage(asset, { preview: request.preview, signal })
       .then((image) => {
-        if (cancelled) return;
+        if (signal.aborted) return;
         setLoaded(image);
         // Start as the viewer shows it: the rotation override is baked into the copy.
         setHistory(startHistory(newDoc({ height: image.source.height, width: image.source.width }, initialTurns)));
       })
       .catch(() => {
-        if (!cancelled) setLoadFailed(true);
-      });
+        if (!signal.aborted) setLoadState("failed");
+      })
+      .finally(() => window.clearTimeout(slow));
     return () => {
-      cancelled = true;
+      window.clearTimeout(slow);
+      controller.abort();
     };
-  }, [asset, initialTurns, loadImage]);
+  }, [asset, initialTurns, loadImage, request]);
 
   useEffect(() => {
     rootRef.current?.focus();
@@ -447,14 +466,36 @@ export function PhotoEditor({
           </EditorCanvas>
         ) : (
           <div className="absolute inset-0 grid place-items-center text-sm text-white/70">
-            {loadFailed ? (
-              <p role="alert">{t("editor.loadError")}</p>
-            ) : (
-              <span className="inline-flex items-center gap-2">
-                <Spinner />
-                {t("editor.loading")}
-              </span>
-            )}
+            <div className="flex max-w-sm flex-col items-center gap-4 px-6 text-center">
+              {loadState === "failed" ? (
+                <p role="alert">{t("editor.loadError")}</p>
+              ) : (
+                <div className="flex flex-col items-center gap-2" role="status">
+                  <span className="inline-flex items-center gap-2">
+                    <Spinner />
+                    {t("editor.loading")}
+                  </span>
+                  {loadState === "slow" ? <p>{t("editor.loadSlow")}</p> : null}
+                </div>
+              )}
+              {loadState === "loading" ? null : (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {loadState === "failed" ? (
+                    <Button
+                      onClick={() => setRequest((current) => ({ ...current, attempt: current.attempt + 1 }))}
+                      variant="primary"
+                    >
+                      {t("editor.loadRetry")}
+                    </Button>
+                  ) : null}
+                  {request.preview ? null : (
+                    <Button onClick={() => setRequest((current) => ({ ...current, preview: true }))}>
+                      {t("editor.loadPreview")}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
         {doc ? (

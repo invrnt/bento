@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearToasts, ToastViewport } from "../../components/Toast";
-import { PhotoEditor } from "../../features/photos/editor/PhotoEditor";
+import { loadEditableImage, PhotoEditor, SLOW_LOAD_MS } from "../../features/photos/editor/PhotoEditor";
 import { PhotoLightbox } from "../../features/photos/PhotoLightbox";
 import { makePhotoAsset as asset, makePhotosApi } from "./fixtures";
 
@@ -114,5 +114,54 @@ describe("photo editor", () => {
       />,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo abrir esta foto para editarla.");
+  });
+
+  it("tries again, or settles for the preview, when the original can't be fetched", async () => {
+    const load = vi
+      .fn<typeof loadEditableImage>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ mime: "image/jpeg", source: image });
+    render(<PhotoEditor asset={asset()} loadImage={load} onClose={vi.fn()} onSave={vi.fn()} onSaved={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    fireEvent.click(await screen.findByRole("button", { name: "Usar la vista previa (menos calidad)" }));
+    expect(await screen.findByRole("button", { name: "Recortar y girar" })).toBeInTheDocument();
+    expect(load.mock.calls.map(([, options]) => options?.preview)).toEqual([false, false, true]);
+  });
+
+  it("offers the preview when the original takes long, and drops that download", async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn<typeof loadEditableImage>(() => new Promise(() => {}));
+      render(<PhotoEditor asset={asset()} loadImage={load} onClose={vi.fn()} onSave={vi.fn()} onSaved={vi.fn()} />);
+      expect(screen.queryByRole("button", { name: "Usar la vista previa (menos calidad)" })).toBeNull();
+      act(() => vi.advanceTimersByTime(SLOW_LOAD_MS));
+      expect(screen.getByRole("status")).toHaveTextContent("El original viene de Telegram");
+      fireEvent.click(screen.getByRole("button", { name: "Usar la vista previa (menos calidad)" }));
+      expect(load.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      expect(load.mock.calls[1][1]?.preview).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("falls back to the preview only when the browser can't decode the original", async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response("x"));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValueOnce(new Error("HEIC")).mockResolvedValue(image));
+    try {
+      await expect(loadEditableImage(asset({ mime_type: "image/heic" }))).resolves.toMatchObject({
+        mime: "image/jpeg",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
+      await expect(loadEditableImage(asset())).rejects.toThrow("503");
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

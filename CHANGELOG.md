@@ -25,6 +25,10 @@ turns `[Unreleased]` into the dated release section.
 
 - **Desktop, CLI**: If the Bento engine crashes, the smart search server (about 1 GB of memory) no longer keeps running
   in the background. Linux and Windows stop it with the engine; on macOS the next start of Bento stops it.
+- **Desktop, Android, CLI**: When the connection to Telegram dies because the computer slept or changed network, Bento
+  opens a new one: seconds after waking up, and in about a minute otherwise. Before, photos could take more than 15
+  minutes to open or sync.
+- **Desktop**: The photo editor no longer waits forever for an original: it offers to try again or to edit the preview.
 
 ## [0.10.1] - 2027-01-01
 
