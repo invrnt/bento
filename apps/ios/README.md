@@ -29,3 +29,9 @@ sets `BENTO_STORAGE_BACKEND = telegram` with Telegram app credentials. Rebuild t
 
 Tests: `xcodebuild test -scheme BentoKit-Package -destination 'platform=iOS Simulator,name=iPhone 16 Pro'` in
 `BentoKit/` boots the real engine; the `Bento` scheme runs the UI tests. CI runs both in `.github/workflows/ios.yml`.
+
+## App icon
+
+`App/Resources/Assets.xcassets/AppIcon.appiconset` holds the light, dark and tinted 1024 px icons. They are the
+desktop icon (`apps/desktop/resources/icons/bento-icon.svg`) drawn full bleed, because iOS applies its own mask; the
+sources are in `scripts/app-icon/`.
