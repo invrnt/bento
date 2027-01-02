@@ -31,13 +31,13 @@ use bento_domain::space_membership::{
 };
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind};
 use bento_domain::sync::{
-    MAX_CLOCK_SKEW_MS, SYNC_MESSAGE_EDITED, SYNC_MESSAGE_MISSING, SyncBatch, SyncMessageKind, SyncMessageRef,
-    SyncOperation, datetime_ms, hlc_limit_ms, hlc_within,
+    LATER_INDEX_FIELDS, MAX_CLOCK_SKEW_MS, SYNC_MESSAGE_EDITED, SYNC_MESSAGE_MISSING, SyncBatch, SyncMessageKind,
+    SyncMessageRef, SyncOperation, datetime_ms, hlc_limit_ms, hlc_within,
 };
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
     BOOTSTRAP, CAPTURE, CLOCK_SKEW, CURSOR, DEVICE_REMOVED, EPOCH_FLOOR, INITIAL_PUBLISH, LAST_PULL_AT, LAST_PUSH_AT,
-    LAST_SKIPPED, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SKIPPED_MESSAGES, SKIPPED_OPS,
+    LAST_SKIPPED, LAST_SNAPSHOT_AT, LATER_FIELDS_READ, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SKIPPED_MESSAGES, SKIPPED_OPS,
     SNAPSHOT_REQUESTED_AT, SPACE_ENTITIES_READ, SPACE_ENTITY_SNAPSHOT_AT, SPACE_OWN_DIGESTS, VAULT_SCOPED_KEYS,
 };
 use bento_domain::vault::{SnapshotPointer, VaultHeader, canonical_json};
@@ -58,6 +58,7 @@ use crate::sync::batching::{
 };
 use crate::sync::envelope::envelope_epoch;
 use crate::sync::keys::{KeysGrantApplier, KeysMessage, parse_keys_message};
+use crate::sync::passed::Passed;
 use crate::sync::ports::{
     FullStatePublisherPort, HoldStatePort, SyncApplierPort, SyncOutboxStorePort, SyncStateStorePort,
 };
@@ -108,12 +109,14 @@ pub struct SyncPolicy {
     /// Inflated size limit of one batch (the default limit of the crypto adapter stays for snapshots).
     pub max_batch_json_bytes: i64,
     /// Batches from before this date hold no `space_membership` nor `space_invite`: no release published them yet. A
-    /// device that starts to read these entities does not download older ones (`passed_entities.rs`).
+    /// device that starts to read these entities does not download older ones (`passed.rs`).
     pub secret_entities_since: DateTime<Utc>,
-    /// How long a pull reads older messages for those entities before it goes on with the library.
-    pub passed_entities_budget_seconds: f64,
+    /// The same for the fields in `LATER_INDEX_FIELDS`.
+    pub later_fields_since: DateTime<Utc>,
+    /// How long a pull reads older messages again, for each of both, before it goes on with the library.
+    pub passed_budget_seconds: f64,
     /// How long they are left alone after a failure.
-    pub passed_entities_retry_seconds: f64,
+    pub passed_retry_seconds: f64,
 }
 
 impl Default for SyncPolicy {
@@ -135,8 +138,10 @@ impl Default for SyncPolicy {
             max_batch_json_bytes: 16 * MIB,
             // 2026-12-23T00:00:00Z, the day the engine learned to publish them (0.5.0 is older).
             secret_entities_since: DateTime::from_timestamp(1_797_984_000, 0).unwrap_or(DateTime::UNIX_EPOCH),
-            passed_entities_budget_seconds: 10.0,
-            passed_entities_retry_seconds: 900.0,
+            // 2027-01-02T00:00:00Z, the day the engine learned to publish them (0.10.1 is older).
+            later_fields_since: DateTime::from_timestamp(1_798_848_000, 0).unwrap_or(DateTime::UNIX_EPOCH),
+            passed_budget_seconds: 10.0,
+            passed_retry_seconds: 900.0,
         }
     }
 }
@@ -255,7 +260,7 @@ pub(super) struct Runtime {
     pub(super) last_post_at: f64,
     pub(super) caught_up: bool,
     /// Monotonic time before which passed over entities are not read, after a failure.
-    pub(super) passed_entities_retry_at: f64,
+    pub(super) passed_retry_at: [f64; Passed::ALL.len()],
 }
 
 impl Runtime {
@@ -343,7 +348,7 @@ impl SyncEngine {
                 last_full_check: f64::NEG_INFINITY,
                 last_post_at: f64::NEG_INFINITY,
                 caught_up: false,
-                passed_entities_retry_at: f64::NEG_INFINITY,
+                passed_retry_at: [f64::NEG_INFINITY; Passed::ALL.len()],
             }),
         }
     }
@@ -433,6 +438,7 @@ impl SyncEngine {
             self.values.delete(key).await?;
         }
         self.values.delete(SPACE_ENTITIES_READ).await?;
+        self.values.delete(LATER_FIELDS_READ).await?;
         self.outbox.clear().await?;
         let mut runtime = self.runtime.lock();
         runtime.rescan();
@@ -445,6 +451,7 @@ impl SyncEngine {
         // `read_header` only returns a header MACed with this device's current epoch.
         let header = self.vault.read_header().await?;
         let mut covers = 0;
+        let mut whole = true;
         if let Some(pointer) = header.and_then(|header| header.snapshot) {
             match self.apply_snapshot_message(context, &pointer).await {
                 Err(error) if is_unusable(&error) => {
@@ -458,8 +465,9 @@ impl SyncEngine {
                         .await?;
                 }
                 Err(error) => return Err(error),
-                Ok((covered, snapshot_epoch)) => {
+                Ok((covered, snapshot_epoch, knows_later_fields)) => {
                     covers = covered;
+                    whole = knows_later_fields;
                     self.values.set_datetime(LAST_SNAPSHOT_AT, pointer.created_at).await?;
                     // Its creator held `snapshot_epoch` when it had processed everything through `covers`, so
                     // anything sealed below that epoch and posted later is not genuine (architecture § Snapshots).
@@ -470,17 +478,24 @@ impl SyncEngine {
         }
         self.values.set_int(OPS_SINCE_SNAPSHOT, 0).await?;
         // The snapshot brought them too; without one the pull reads everything.
-        self.note_entities_read(context, covers, self.floor().await?).await?;
+        self.note_read(context, Passed::Entities, covers, self.floor().await?)
+            .await?;
+        // Unless an older release made it: the fields that one drops are read from the channel.
+        if whole {
+            self.note_read(context, Passed::Fields, covers, self.floor().await?)
+                .await?;
+        }
         // The bootstrap marker stays until the following pull reaches the tip.
         self.values.set_int(CURSOR, covers).await
     }
 
-    /// Apply the snapshot the header points to; returns `(covers_through_message_id, sealed epoch)`.
+    /// Apply the snapshot the header points to; returns `(covers_through_message_id, sealed epoch, whether its creator
+    /// knew `LATER_INDEX_FIELDS`)`.
     async fn apply_snapshot_message(
         &self,
         context: &VaultContext,
         pointer: &SnapshotPointer,
-    ) -> Result<(i64, i64), DomainError> {
+    ) -> Result<(i64, i64, bool), DomainError> {
         let Some(expected) = &pointer.sha256 else {
             // Written before pointers carried a digest: nothing binds the document to the MAC-covered header.
             return Err(DomainError::integrity("snapshot_sha256_missing"));
@@ -501,6 +516,7 @@ impl SyncEngine {
         let payload = self
             .crypto
             .open_json(&context.keyring, SealPurpose::Snapshot, &envelope, aad(context), None)?;
+        let knows_later_fields = knows_later_fields(&payload);
         let snapshot = parse_snapshot(&payload)?;
         let Some(epoch) = epoch.filter(|_| snapshot.vault_id == context.layout.vault_id) else {
             return Err(DomainError::integrity("snapshot"));
@@ -527,6 +543,7 @@ impl SyncEngine {
                 .covers_through_message_id
                 .min(snapshot.covers_through_message_id),
             epoch,
+            knows_later_fields,
         ))
     }
 
@@ -974,7 +991,12 @@ impl SyncEngine {
         }
         // Likes and comments posted before this device read them (an update, a new device) come first.
         self.catch_up_social(&context, cursor).await?;
-        let nothing_passed = self.read_passed_entities(&context, cursor).await?;
+        let mut up_to_date = Vec::new();
+        for passed in Passed::ALL {
+            if self.read_passed(&context, passed, cursor).await? {
+                up_to_date.push(passed);
+            }
+        }
         let mut own = self.own_batches().await?;
         let mut rebuilt = false;
         let (mut messages, mut batches, mut fields) = (0_i64, 0_i64, 0_i64);
@@ -1029,8 +1051,8 @@ impl SyncEngine {
                     self.values.set_json(OWN_BATCHES, &json!(sorted)).await?;
                 }
             }
-            if nothing_passed {
-                self.note_entities_read(&context, cursor, floor).await?;
+            for passed in &up_to_date {
+                self.note_read(&context, *passed, cursor, floor).await?;
             }
             if page_len < self.policy.list_page_size {
                 if removed || !self.settle_epoch_gaps(&mut context, !rebuilt).await? {
@@ -1609,7 +1631,7 @@ impl SyncEngine {
         };
         let purged = self.snapshots.purged().await?;
         let snapshot_id = uuid::Uuid::new_v4().to_string();
-        let payload = snapshot_payload(&SnapshotPayloadInput {
+        let mut payload = snapshot_payload(&SnapshotPayloadInput {
             snapshot_id: &snapshot_id,
             device_id: &context.device.device_id,
             vault_id: &context.layout.vault_id,
@@ -1620,6 +1642,9 @@ impl SyncEngine {
             purged: &purged,
             attribution: &[],
         });
+        if self.has_read(context, Passed::Fields, cursor).await? {
+            payload[INDEX_FIELDS] = json!(LATER_INDEX_FIELDS);
+        }
         let envelope = self
             .crypto
             .seal_json(&context.keyring, SealPurpose::Snapshot, &payload, aad(context))?;
@@ -1695,6 +1720,16 @@ pub(super) fn without_secrets(operation: &SyncOperation) -> SyncOperation {
 
 pub(super) fn aad(context: &VaultContext) -> &[u8] {
     context.layout.vault_id.as_bytes()
+}
+
+/// Snapshot payload key: the `LATER_INDEX_FIELDS` its creator knew and had read in full.
+const INDEX_FIELDS: &str = "index_fields";
+
+fn knows_later_fields(payload: &Value) -> bool {
+    let known = payload.get(INDEX_FIELDS).and_then(Value::as_array);
+    LATER_INDEX_FIELDS
+        .iter()
+        .all(|field| known.is_some_and(|known| known.iter().any(|name| name.as_str() == Some(field))))
 }
 
 /// Unpadded base64url SHA-256 of a Sync document's bytes (the header's snapshot pointer carries it).

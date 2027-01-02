@@ -1,17 +1,16 @@
-    local bsdtar
-    bsdtar="$(cygpath -u "${SYSTEMROOT:-C:\\\\Windows}")/System32/tar.exe"
-    "$bsdtar" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$parent")" "$name" || die#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Builds the downloadable optional runtime addon archives for this machine (Linux, macOS, and Windows under Git
 # Bash), with the exact names the addon manager downloads (apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs):
 #
 #   bento-ocr-<os>-<arch>.tar.gz            Rust `bento-ocr` (apps/engine/crates/bento-ocr) + ONNX Runtime + models
 #   bento-faces-<os>-<arch>.tar.gz          Rust `bento-faces` (apps/engine/crates/bento-faces) + ONNX Runtime + models
+#   bento-pets-<os>-<arch>.tar.gz           Rust `bento-pets` (the same crate) + ONNX Runtime + models
 #   bento-llama-server-<os>-<arch>.tar.gz   scripts/build-llama-server.sh output (pinned llama.cpp)
 #
 # <os>-<arch> are Node's names (linux|darwin|win32, x64|arm64); Windows archives are .zip. Each executable is
 # smoke-tested before it is archived. `bento-release build` runs this as its `addons` component.
 #
-#   scripts/build-addons.sh [--out dist/addons] [--only ocr|faces|llama-server|all, or a comma-separated list]
+#   scripts/build-addons.sh [--out dist/addons] [--only ocr|faces|pets|llama-server|all, or a comma-separated list]
 #
 # OCR archive layout (one top-level folder; the addon manager installs the folder holding the executable):
 #   bento-ocr/bento-ocr[.exe]            release build of the bento-ocr crate (libheif not linked)
@@ -28,6 +27,9 @@
 #   bento-faces/models/*.onnx            OpenCV Zoo YuNet 2026may (MIT) and SFace 2021dec (Apache-2.0)
 #   bento-faces/licenses/                ONNX Runtime license, model notice
 #   bento-faces/bento-faces.json         pins of the bundled runtime and models
+#
+# Pets archive layout: the same as faces under bento-pets/, with the bento-pets binary of the bento-faces crate,
+# bento-pets.json, and as models RF-DETR nano and AvitoTech's DINOv2-small for animal identification (Apache-2.0).
 set -euo pipefail
 # A failing command under `set -e` otherwise exits without saying which one.
 trap 'rc=$?; echo "$(basename "$0"): line $LINENO: \"$BASH_COMMAND\" exited $rc" >&2' ERR
@@ -45,6 +47,11 @@ RAPIDOCR_WHEEL_SHA256="f9e624d11315aa1ffe8ecf486a9ae7c2f7bef741d25a1e508fc5e25cb
 FACE_MODELS=(
   "face_detection_yunet_2026may.onnx ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2026may.onnx"
   "face_recognition_sface_2021dec.onnx 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79 https://huggingface.co/opencv/face_recognition_sface/resolve/3d7082438a6e4551e840c9b2bb60b71e8da4b524/face_recognition_sface_2021dec.onnx"
+)
+# Pet models (docs/research/pet-models-2027.md, which also says how to build the identifier): name sha256 url.
+PET_MODELS=(
+  "pet_detection_rfdetr_nano_uint8.onnx 2981aa0a57781c0f1a5be171c3fded504c38fe8611326bc5e3d0f8a2e9a57085 https://huggingface.co/onnx-community/rfdetr_nano-ONNX/resolve/eae21cee0687a91bcf9fa071605c48d7705d2d91/onnx/model_uint8.onnx"
+  "pet_identification_dinov2s_uint8.onnx f9d604fd86795e42395395dfdc753dee54a54808f66c7a4972239b52b9aec8f5 https://github.com/invrnt/bento/releases/download/models-pets-1/pet_identification_dinov2s_uint8.onnx"
 )
 # name sha256 (also published at modelscope.cn/models/RapidAI/RapidOCR, revision v3.9.0, onnx/PP-OCRv6 and PP-OCRv4/cls)
 OCR_MODELS=(
@@ -72,19 +79,19 @@ die() { echo "build-addons: $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="${2:?--out needs a directory}"; shift 2 ;;
-    --only) ONLY="${2:?--only needs ocr|faces|llama-server|all}"; shift 2 ;;
-    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --only) ONLY="${2:?--only needs ocr|faces|pets|llama-server|all}"; shift 2 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument $1" ;;
   esac
 done
 case "$ONLY" in
-  all) ONLY="ocr,faces,llama-server" ;;
+  all) ONLY="ocr,faces,pets,llama-server" ;;
 esac
 IFS=',' read -r -a ADDONS <<<"$ONLY"
 for addon in "${ADDONS[@]}"; do
   case "$addon" in
-    ocr|faces|llama-server) ;;
-    *) die "--only must be ocr, faces, llama-server, all, or a comma-separated list of them" ;;
+    ocr|faces|pets|llama-server) ;;
+    *) die "--only must be ocr, faces, pets, llama-server, all, or a comma-separated list of them" ;;
   esac
 done
 
@@ -239,47 +246,68 @@ EOF
   echo "build-addons: wrote $OUT/bento-ocr-${TARGET}.${EXT}"
 }
 
-build_faces() {
-  local work="$OUT/.work-faces"
-  local stage="$work/bento-faces"
+# build_people_helper ADDON UPPER MODEL...: bento-ADDON, a binary of the bento-faces crate, with its models (entries of
+# "name sha256 url") and the notice about them read from stdin. UPPER is ADDON in capitals, for its variables.
+build_people_helper() {
+  local addon="$1" upper="$2"
+  shift 2
+  local helper="bento-$addon" notice
+  notice="$(cat)"
+  local work="$OUT/.work-$addon"
+  local stage="$work/$helper"
   rm -rf "$work"
   mkdir -p "$stage/models" "$stage/licenses"
 
   # 1. The binary, built alone like bento-ocr (libheif stays off).
-  (cd "$REPO_ROOT/apps/engine" && cargo build --release --locked -p bento-faces)
-  cp "$REPO_ROOT/apps/engine/target/release/bento-faces$EXE" "$stage/"
+  (cd "$REPO_ROOT/apps/engine" && cargo build --release --locked -p bento-faces --bin "$helper" </dev/null)
+  cp "$REPO_ROOT/apps/engine/target/release/$helper$EXE" "$stage/"
 
   # 2. Models, pinned by SHA-256.
   local entry name digest url pins=""
-  for entry in "${FACE_MODELS[@]}"; do
+  for entry in "$@"; do
     read -r name digest url <<<"$entry"
-    fetch "$url" "$digest" "$CACHE/faces/$name"
-    cp "$CACHE/faces/$name" "$stage/models/$name"
+    fetch "$url" "$digest" "$CACHE/$addon/$name"
+    cp "$CACHE/$addon/$name" "$stage/models/$name"
     pins="$pins${pins:+, }\"$name\": \"$digest\""
   done
 
   # 3. ONNX Runtime and notices.
   stage_ort "$work" "$stage"
-  cat >"$stage/licenses/MODELS.txt" <<'NOTICE'
+  printf '%s\n' "$notice" >"$stage/licenses/MODELS.txt"
+  local pin
+  pin="$(ort_pin "$TARGET")"
+  printf '{\n  "onnxruntime": "%s",\n  "models": {%s}\n}\n' "${pin%% *}" "$pins" >"$stage/$helper.json"
+
+  # 4. Smoke: the runtime and both models load with the environment the engine gives the helper.
+  env -u "BENTO_${upper}_MODELS_DIR" -u "BENTO_${upper}_ONNXRUNTIME" -u ORT_DYLIB_PATH "$stage/$helper$EXE" --check \
+    | grep -q '"ok"' || die "smoke test failed: $helper --check"
+  if [ "$OS_NAME" = linux ] && command -v ldd >/dev/null 2>&1 && ldd "$stage/$helper" | grep -q libheif; then
+    die "$helper links libheif; build it alone (-p bento-faces)"
+  fi
+
+  archive_dir "$work" "$helper" "$OUT/$helper-${TARGET}.${EXT}"
+  rm -rf "$work"
+  echo "build-addons: wrote $OUT/$helper-${TARGET}.${EXT}"
+}
+
+build_faces() {
+  build_people_helper faces FACES "${FACE_MODELS[@]}" <<'NOTICE'
 models/face_detection_yunet_2026may.onnx: YuNet face detector (Shiqi Yu and contributors, MIT,
 https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet).
 models/face_recognition_sface_2021dec.onnx: SFace face recognition (Yaoyao Zhong and Weihong Deng, Apache-2.0,
 https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface).
 NOTICE
-  local pin
-  pin="$(ort_pin "$TARGET")"
-  printf '{\n  "onnxruntime": "%s",\n  "models": {%s}\n}\n' "${pin%% *}" "$pins" >"$stage/bento-faces.json"
+}
 
-  # 4. Smoke: the runtime and both models load with the environment the engine gives the helper.
-  env -u BENTO_FACES_MODELS_DIR -u BENTO_FACES_ONNXRUNTIME -u ORT_DYLIB_PATH "$stage/bento-faces$EXE" --check \
-    | grep -q '"ok"' || die "smoke test failed: bento-faces --check"
-  if [ "$OS_NAME" = linux ] && command -v ldd >/dev/null 2>&1 && ldd "$stage/bento-faces" | grep -q libheif; then
-    die "bento-faces links libheif; build it alone (-p bento-faces)"
-  fi
-
-  archive_dir "$work" bento-faces "$OUT/bento-faces-${TARGET}.${EXT}"
-  rm -rf "$work"
-  echo "build-addons: wrote $OUT/bento-faces-${TARGET}.${EXT}"
+build_pets() {
+  build_people_helper pets PETS "${PET_MODELS[@]}" <<'NOTICE'
+models/pet_detection_rfdetr_nano_uint8.onnx: RF-DETR nano object detector (Roboflow, Apache-2.0,
+https://github.com/roboflow/rf-detr), converted to ONNX and quantized to 8 bits by onnx-community
+(https://huggingface.co/onnx-community/rfdetr_nano-ONNX).
+models/pet_identification_dinov2s_uint8.onnx: DINO-v2-small for animal identification (AvitoTech, Apache-2.0,
+https://huggingface.co/AvitoTech/DINO-v2-small-for-animal-identification), based on DINOv2 (Meta AI, Apache-2.0,
+https://github.com/facebookresearch/dinov2). Modified by Bento: exported to ONNX and quantized to 8 bits.
+NOTICE
 }
 
 build_llama() {
@@ -301,6 +329,7 @@ for addon in "${ADDONS[@]}"; do
   case "$addon" in
     ocr) build_ocr ;;
     faces) build_faces ;;
+    pets) build_pets ;;
     llama-server) build_llama ;;
   esac
 done

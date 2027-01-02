@@ -2,8 +2,10 @@ use chrono::Utc;
 use serde_json::json;
 
 use bento_domain::people::{
-    DetectedFace, FACE_DIMS, FACES_MODEL, FaceLabel, FacesRecord, Verdict, group_faces, normalize,
+    DetectedFace, FACE_DIMS, FACES_MODEL, FaceLabel, FacesRecord, PetsRecord, SubjectKind, Verdict, group_faces,
+    normalize,
 };
+use bento_domain::pets::{DetectedPet, PET_DIMS, PET_INDEX_BASE, PETS_MODEL, PetKind};
 use bento_ports::people::{PeopleStorePort, PersonRow};
 
 use super::*;
@@ -142,13 +144,87 @@ async fn analysis_grouping_naming_and_delete_all() {
     assert_eq!(store.pending_assets(10).await.unwrap().len(), 3);
 }
 
+fn pets(kinds: &[(PetKind, usize)]) -> PetsRecord {
+    PetsRecord {
+        model: PETS_MODEL.into(),
+        items: kinds
+            .iter()
+            .map(|(kind, axis)| {
+                let mut vector = vec![0.0; PET_DIMS];
+                vector[*axis] = 1.0;
+                DetectedPet {
+                    bbox: [0.2, 0.2, 0.5, 0.5],
+                    kind: *kind,
+                    score: 0.9,
+                    vector,
+                }
+            })
+            .collect(),
+    }
+}
+
+#[tokio::test]
+async fn pets_share_photos_groups_and_corrections_with_faces() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Database::open(dir.path().join("bento.sqlite3")).unwrap();
+    seed(&db, &[("asset_a", "2024-01-01 10:00"), ("asset_b", "2024-01-02 10:00")]);
+    let store = SQLitePeopleStore::new(db.clone());
+    store.save_faces("asset_a", &record(&[vector(0, 0.0)])).await.unwrap();
+    assert_eq!(store.pending_pet_assets(10).await.unwrap(), ["asset_b", "asset_a"]);
+    store
+        .save_pets("asset_a", &pets(&[(PetKind::Cat, 0), (PetKind::Dog, 1)]))
+        .await
+        .unwrap();
+    store.save_pets("asset_b", &pets(&[(PetKind::Cat, 0)])).await.unwrap();
+    assert!(store.pending_pet_assets(10).await.unwrap().is_empty());
+    assert_eq!(store.pending_assets(10).await.unwrap(), ["asset_b"]);
+    let counts = store.counts().await.unwrap();
+    assert_eq!((counts.faces, counts.pets_analyzed, counts.pets), (1, 2, 3));
+
+    regroup(&store).await;
+    let groups = store.groups().await.unwrap();
+    assert_eq!(groups.len(), 3);
+    let cat = groups.iter().find(|group| group.kind == SubjectKind::Cat).unwrap();
+    assert_eq!((cat.photo_count, cat.day_count), (2, 2));
+    assert_eq!(cat.cover.as_ref().unwrap().idx, PET_INDEX_BASE);
+    assert_eq!(store.group_samples(&cat.id, 1).await.unwrap().len(), 1);
+    assert_eq!(store.group_samples(&cat.id, 4).await.unwrap().len(), 2);
+    let kinds: Vec<SubjectKind> = store
+        .asset_faces("asset_a")
+        .await
+        .unwrap()
+        .iter()
+        .map(|face| face.kind)
+        .collect();
+    assert_eq!(kinds, [SubjectKind::Person, SubjectKind::Cat, SubjectKind::Dog]);
+
+    let label = |idx: u32, person: &str| FaceLabel {
+        asset_id: "asset_a".into(),
+        idx,
+        person_id: person.into(),
+        verdict: Verdict::Is,
+    };
+    let both = vec![label(0, "person_ana"), label(PET_INDEX_BASE, "person_luna")];
+    store.set_labels("asset_a", &both).await.unwrap();
+    assert_eq!(store.labels("asset_a").await.unwrap(), both);
+    let input = store.pets_input().await.unwrap();
+    assert_eq!(input.faces.len(), 3);
+    assert!(input.faces.iter().all(|face| face.idx >= PET_INDEX_BASE));
+
+    assert_eq!(store.delete_all().await.unwrap(), ["asset_a", "asset_b"]);
+    assert_eq!(store.pending_pet_assets(10).await.unwrap().len(), 2);
+}
+
 #[test]
 fn batch_lines_parse_faces_and_unreadable_images() {
     let line = json!({"faces": record(&[vector(1, 0.0)]).to_field()}).to_string();
-    assert_eq!(parse_batch_line(&line).unwrap().unwrap().items.len(), 1);
-    assert_eq!(parse_batch_line(r#"{"error": "unreadable"}"#).unwrap(), None);
-    assert!(parse_batch_line("nope").is_err());
-    assert!(parse_batch_line(r#"{"faces": {"model": "", "items": []}}"#).is_err());
+    assert_eq!(parse_batch_line(&FACES_HELPER, &line).unwrap().unwrap().items.len(), 1);
+    assert_eq!(
+        parse_batch_line(&FACES_HELPER, r#"{"error": "unreadable"}"#).unwrap(),
+        None
+    );
+    assert!(parse_batch_line(&FACES_HELPER, "nope").is_err());
+    assert!(parse_batch_line(&FACES_HELPER, r#"{"faces": {"model": "", "items": []}}"#).is_err());
 }
 
 #[cfg(unix)]

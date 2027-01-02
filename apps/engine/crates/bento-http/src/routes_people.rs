@@ -1,17 +1,19 @@
-//! People found in photos (`docs/api/people-contract.md`): the list, one person's photos, the corrections (name,
-//! hide, merge, "not this person"), the faces of one photo, progress, the switch and "delete everything".
+//! People and pets found in photos (`docs/api/people-contract.md`): the list, one person's photos, the corrections
+//! (name, hide, merge, "not this person"), the questions about unsure groups, the faces of one photo, progress, the
+//! switch and "delete everything".
 
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, Uri};
-use axum::response::Response;
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 
-use bento_application::people::{PeopleStatus, parse_face_keys};
+use bento_application::people::{PeopleStatus, PeopleSuggestion, parse_face_keys};
 use bento_domain::errors::DomainError;
-use bento_ports::people::{AssetFace, GroupSummary};
+use bento_domain::people::face_key;
+use bento_ports::people::{AssetFace, CoverFace, GroupSummary};
 
 use crate::main_module::AppState;
 use crate::routes_common::{
@@ -21,6 +23,8 @@ use crate::routes_system::support::{check_max_items, check_max_length, parse_bod
 
 /// Most faces one correction names.
 const MAX_FACES_PER_REQUEST: usize = 500;
+/// Most people one answer names.
+const MAX_PEOPLE_PER_REQUEST: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FaceBoxResponse {
@@ -35,6 +39,8 @@ pub struct FaceBoxResponse {
 pub struct PersonResponse {
     /// A person id, or the `grp_…` id of a group nobody named yet.
     pub id: String,
+    /// `person`, `cat` or `dog`.
+    pub kind: String,
     pub name: Option<String>,
     pub named: bool,
     pub hidden: bool,
@@ -51,6 +57,10 @@ pub struct PeopleStatusResponse {
     pub photos: i64,
     pub analyzed: i64,
     pub faces: i64,
+    /// The pets addon is installed here.
+    pub pets_available: bool,
+    pub pets_analyzed: i64,
+    pub pets: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -72,6 +82,8 @@ pub struct PhotoFaceResponse {
     pub bbox: [f32; 4],
     /// Too small or unclear to group.
     pub small: bool,
+    /// `person`, `cat` or `dog`.
+    pub kind: String,
     /// The person or group the face is in (`null` for small faces).
     pub person_id: Option<String>,
     pub name: Option<String>,
@@ -80,6 +92,23 @@ pub struct PhotoFaceResponse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PhotoFacesResponse {
     pub items: Vec<PhotoFaceResponse>,
+}
+
+/// "¿Es Luna?": an unnamed group that may be one of `candidates` (closest first).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeopleSuggestionResponse {
+    pub id: String,
+    pub kind: String,
+    pub photo_count: i64,
+    pub samples: Vec<FaceBoxResponse>,
+    /// `asset_id:idx` keys, to send back with the answer.
+    pub faces: Vec<String>,
+    pub candidates: Vec<PersonResponse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeopleSuggestionsResponse {
+    pub items: Vec<PeopleSuggestionResponse>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -116,6 +145,20 @@ struct FacesRequest {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+struct SuggestionAnswerRequest {
+    faces: Vec<String>,
+    same: Option<String>,
+    #[serde(default)]
+    different: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SuggestionUndoRequest {
+    faces: Vec<String>,
+    people: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 struct PeopleSettingsRequest {
     enabled: bool,
 }
@@ -124,19 +167,39 @@ fn error(headers: &HeaderMap) -> impl FnOnce(&DomainError) -> Response + '_ {
     move |error| _domain_error_response(headers, error)
 }
 
+fn face_box(face: CoverFace) -> FaceBoxResponse {
+    FaceBoxResponse {
+        asset_id: face.asset_id,
+        idx: face.idx,
+        bbox: face.bbox,
+    }
+}
+
 fn person_response(group: GroupSummary) -> PersonResponse {
     PersonResponse {
         named: group.name.is_some(),
         id: group.id,
+        kind: group.kind.as_str().to_string(),
         name: group.name,
         hidden: group.hidden,
         face_count: group.face_count,
         photo_count: group.photo_count,
-        cover: group.cover.map(|cover| FaceBoxResponse {
-            asset_id: cover.asset_id,
-            idx: cover.idx,
-            bbox: cover.bbox,
-        }),
+        cover: group.cover.map(face_box),
+    }
+}
+
+fn suggestion_response(suggestion: PeopleSuggestion) -> PeopleSuggestionResponse {
+    PeopleSuggestionResponse {
+        id: suggestion.id,
+        kind: suggestion.kind.as_str().to_string(),
+        photo_count: suggestion.photo_count,
+        samples: suggestion.samples.into_iter().map(face_box).collect(),
+        faces: suggestion
+            .faces
+            .iter()
+            .map(|(asset_id, idx)| face_key(asset_id, *idx))
+            .collect(),
+        candidates: suggestion.candidates.into_iter().map(person_response).collect(),
     }
 }
 
@@ -147,6 +210,9 @@ fn status_response(status: PeopleStatus) -> PeopleStatusResponse {
         photos: status.counts.photos,
         analyzed: status.counts.analyzed,
         faces: status.counts.faces,
+        pets_available: status.pets_available,
+        pets_analyzed: status.counts.pets_analyzed,
+        pets: status.counts.pets,
     }
 }
 
@@ -155,6 +221,7 @@ fn face_response(face: AssetFace) -> PhotoFaceResponse {
         idx: face.idx,
         bbox: face.bbox,
         small: face.small,
+        kind: face.kind.as_str().to_string(),
         person_id: face.person_id.or(face.group_id),
         name: face.name,
     }
@@ -164,6 +231,9 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/people", get(list_people).delete(delete_people))
         .route("/people/status", get(people_status).put(set_people_enabled))
+        .route("/people/suggestions", get(people_suggestions))
+        .route("/people/suggestions/answer", post(answer_suggestion))
+        .route("/people/suggestions/undo", post(undo_suggestion))
         .route("/people/{id}", get(person_detail).patch(update_person))
         .route("/people/{id}/photos", get(person_photos))
         .route("/people/{id}/merge", post(merge_person))
@@ -173,7 +243,8 @@ pub fn router() -> Router<AppState> {
         .route("/photos/{asset_id}/faces", get(photo_faces))
 }
 
-/// Named people (alphabetical), then unnamed groups of at least three faces (largest first). `hidden=true` adds
+/// Named people and pets (alphabetical), then unnamed groups of at least three faces, or pets of four photos on three
+/// days (largest first). `hidden=true` adds
 /// the hidden ones.
 async fn list_people(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
     let params: ListParams = match parse_query(&uri) {
@@ -287,6 +358,62 @@ async fn unmerge_person(State(state): State<AppState>, Path(id): Path<String>, h
     }
     .await;
     respond(result, error(&headers))
+}
+
+/// Unnamed groups that may be a named pet, to ask about.
+async fn people_suggestions(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = state
+        .services
+        .people
+        .suggestions()
+        .await
+        .map(|items| PeopleSuggestionsResponse {
+            items: items.into_iter().map(suggestion_response).collect(),
+        });
+    respond(result, error(&headers))
+}
+
+/// `same`: the faces are that person's. `different`: they are none of those.
+async fn answer_suggestion(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let body: SuggestionAnswerRequest = match parse_body(&body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    if let Err(response) = check_max_items(&["body", "faces"], &body.faces, MAX_FACES_PER_REQUEST)
+        .and_then(|()| check_max_items(&["body", "different"], &body.different, MAX_PEOPLE_PER_REQUEST))
+    {
+        return response;
+    }
+    let faces = parse_face_keys(&body.faces);
+    let result = state
+        .services
+        .people
+        .answer_suggestion(&faces, body.same.as_deref(), &body.different)
+        .await;
+    no_content(result, &headers)
+}
+
+/// Forgets what an answer said about these faces and people.
+async fn undo_suggestion(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let body: SuggestionUndoRequest = match parse_body(&body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    if let Err(response) = check_max_items(&["body", "faces"], &body.faces, MAX_FACES_PER_REQUEST)
+        .and_then(|()| check_max_items(&["body", "people"], &body.people, MAX_PEOPLE_PER_REQUEST))
+    {
+        return response;
+    }
+    let faces = parse_face_keys(&body.faces);
+    let result = state.services.people.undo_suggestion(&faces, &body.people).await;
+    no_content(result, &headers)
+}
+
+fn no_content(result: Result<(), DomainError>, headers: &HeaderMap) -> Response {
+    match result {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(failure) => _domain_error_response(headers, &failure),
+    }
 }
 
 fn face_keys(body: &Bytes) -> Result<Vec<(String, u32)>, Response> {

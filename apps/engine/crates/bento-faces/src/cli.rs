@@ -1,4 +1,4 @@
-//! The prototype's command line:
+//! The `bento-faces` command line:
 //!
 //! - `bento-faces <image>` prints `{"faces": [{"box": [x, y, w, h], "score": s, "landmarks": [[x, y], …],
 //!   "embedding": [128 floats]}]}`;
@@ -123,6 +123,24 @@ pub fn faces_record(analysis: &crate::Analysis, width: usize, height: usize) -> 
 
 fn run_batch(input: &mut dyn BufRead, load_models: Loader, stdout: &mut dyn Write) -> Result<()> {
     let mut models = load_models()?;
+    answer_lines(input, stdout, |path| {
+        let Ok(image) = load_image(path) else {
+            return Ok(None);
+        };
+        let analysis = analyze(models.as_mut(), &image, SCORE_THRESHOLD, BATCH_MIN_FACE)?;
+        Ok(Some(
+            json!({"faces": faces_record(&analysis, image.width, image.height).to_field()}),
+        ))
+    })
+}
+
+/// The `--batch` protocol of both helpers: one image path per input line, one flushed JSON line back per path, in
+/// order; blank lines are skipped. `answer` returns `None` for an image it cannot decode.
+pub(crate) fn answer_lines(
+    input: &mut dyn BufRead,
+    stdout: &mut dyn Write,
+    mut answer: impl FnMut(&Path) -> Result<Option<Value>>,
+) -> Result<()> {
     let mut line = String::new();
     loop {
         line.clear();
@@ -133,13 +151,7 @@ fn run_batch(input: &mut dyn BufRead, load_models: Loader, stdout: &mut dyn Writ
         if path.as_os_str().is_empty() {
             continue;
         }
-        let value = match load_image(path) {
-            Ok(image) => {
-                let analysis = analyze(models.as_mut(), &image, SCORE_THRESHOLD, BATCH_MIN_FACE)?;
-                json!({"faces": faces_record(&analysis, image.width, image.height).to_field()})
-            }
-            Err(_) => json!({"error": "unreadable"}),
-        };
+        let value = answer(path)?.unwrap_or_else(|| json!({"error": "unreadable"}));
         writeln!(stdout, "{value}")?;
         stdout.flush()?;
     }

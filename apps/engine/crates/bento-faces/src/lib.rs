@@ -1,5 +1,6 @@
-//! `bento-faces`: a prototype of on-device face grouping for a possible People feature
-//! (`docs/research/face-models-2026.md`). It is not wired into the engine or shipped as an addon.
+//! `bento-faces` and `bento-pets`: the helpers of the `faces` and `pets` runtime addons of People
+//! (`docs/api/addons-contract.md`, `docs/research/face-models-2026.md`). Cats and dogs are in [`pets`]; the rest is
+//! about faces.
 //!
 //! Pipeline: YuNet finds faces and five landmarks ([`detect`]), each face is aligned to the 112×112 ArcFace template
 //! ([`align`]), SFace turns it into a 128-d unit vector, and average-linkage clustering on cosine distance groups the
@@ -10,6 +11,8 @@ pub mod cli;
 pub mod cluster;
 pub mod detect;
 pub mod onnx;
+pub mod pets;
+mod runtime;
 
 use std::time::{Duration, Instant};
 

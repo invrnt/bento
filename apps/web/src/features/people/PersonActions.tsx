@@ -1,6 +1,6 @@
-import { Eye, EyeOff, Merge, MoreHorizontal, PencilLine, UserPlus } from "lucide-react";
+import { Ban, Eye, EyeOff, Merge, MoreHorizontal, PawPrint, PencilLine, UserPlus } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type { PeopleApi, Person } from "../../api/people";
 import { Button } from "../../components/Button";
@@ -11,15 +11,49 @@ import type { MenuItem } from "../../components/Menu";
 import { Menu } from "../../components/Menu";
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
-import { formatMessage, formatPlural } from "../../lib/format";
+import { foldText, formatMessage, formatPlural } from "../../lib/format";
+import type { FaceCropProps } from "./FaceCrop";
 import { FaceCrop } from "./FaceCrop";
+import { isPet, sameSide } from "./kind";
 import { personLabel } from "./usePeople";
 
-export function displayName(person: Pick<Person, "name">): string {
-  return personLabel(person, t("people.unnamed"));
+/** What differs when it is a pet. */
+function wordsFor({ kind }: Pick<Person, "kind">) {
+  return isPet(kind)
+    ? ({
+        mergeConfirmTitle: "people.mergeConfirmTitlePet",
+        mergeNone: "people.mergeNonePet",
+        mergeTitle: "people.mergeTitlePet",
+        named: "people.namedPet",
+        nameTitle: "people.nameTitlePet",
+        sameName: "people.sameNamePet",
+      } as const)
+    : ({
+        mergeConfirmTitle: "people.mergeConfirmTitle",
+        mergeNone: "people.mergeNone",
+        mergeTitle: "people.mergeTitle",
+        named: "people.named",
+        nameTitle: "people.nameTitle",
+        sameName: "people.sameName",
+      } as const);
 }
 
-export function personMenuLabel(person: Pick<Person, "name">): string {
+/** The one among `others` who already has the typed name (upper case and accents aside); the most seen if several. */
+export function findSameName(others: readonly Person[], person: Person, typed: string): Person | null {
+  const key = (name: string) => foldText(name.trim().replace(/\s+/g, " "));
+  const wanted = key(typed);
+  if (!wanted) return null;
+  return others
+    .filter((other) => other.named && other.id !== person.id && sameSide(other, person))
+    .filter((other) => key(other.name ?? "") === wanted)
+    .reduce<Person | null>((best, other) => (best && best.photo_count >= other.photo_count ? best : other), null);
+}
+
+export function displayName(person: Pick<Person, "kind" | "name">): string {
+  return personLabel(person, t(isPet(person.kind) ? "people.unnamedPet" : "people.unnamed"));
+}
+
+export function personMenuLabel(person: Pick<Person, "kind" | "name">): string {
   return formatMessage("people.menuLabel", { name: displayName(person) });
 }
 
@@ -30,7 +64,7 @@ export function PersonActionsMenu({
   triggerClassName,
 }: {
   items: MenuItem[];
-  person: Pick<Person, "name">;
+  person: Pick<Person, "kind" | "name">;
   triggerClassName?: string;
 }) {
   return (
@@ -42,6 +76,11 @@ export function PersonActionsMenu({
       triggerVariant="ghost"
     />
   );
+}
+
+/** The cover crop of a person or pet. */
+export function PersonCrop({ person, ...rest }: { person: Person } & Pick<FaceCropProps, "className" | "size">) {
+  return <FaceCrop assetId={person.cover?.asset_id} box={person.cover?.box} kind={person.kind} {...rest} />;
 }
 
 type Pending =
@@ -68,6 +107,8 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
   const [value, setValue] = useState("");
   const [query, setQuery] = useState("");
   const [choices, setChoices] = useState<Person[] | null>(null);
+  const reading = useRef(0);
+  const mergeButtonRef = useRef<HTMLButtonElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -81,17 +122,28 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
     setPending({ person, type: "name" });
     setValue(person.name ?? "");
     setError(null);
+    readChoices(person);
   }
 
   function openMerge(person: Person) {
     setPending({ person, type: "merge" });
     setQuery("");
-    setChoices(null);
     setError(null);
+    readChoices(person);
+  }
+
+  /** Who `person` can be joined with. Without the list a name can still be saved. */
+  function readChoices(person: Person) {
+    reading.current += 1;
+    const mine = reading.current;
+    setChoices(null);
     api
       .listPeople()
-      .then((list) => setChoices(list.items.filter((item) => item.id !== person.id)))
-      .catch(() => setChoices([]));
+      .then((list) => list.items.filter((item) => item.id !== person.id && sameSide(item, person)))
+      .catch(() => [])
+      .then((found) => {
+        if (mine === reading.current) setChoices(found);
+      });
   }
 
   async function run<T>(work: () => Promise<T>, fallback: string): Promise<T | null> {
@@ -108,8 +160,16 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
     }
   }
 
-  async function submitName(event: FormEvent<HTMLFormElement>) {
+  const sameName = pending?.type === "name" ? findSameName(choices ?? [], pending.person, value) : null;
+
+  function submitName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Enter with a name that is taken asks first: saving would make a second one.
+    if (sameName) mergeButtonRef.current?.focus();
+    else void saveName();
+  }
+
+  async function saveName() {
     if (pending?.type !== "name" || busy) return;
     const name = value.trim();
     if (!name) {
@@ -121,12 +181,11 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
     if (!saved) return;
     setPending(null);
     onChanged?.(person.id, saved);
-    if (!person.named) showToast({ message: formatMessage("people.named", { name: displayName(saved) }) });
+    if (!person.named) showToast({ message: formatMessage(wordsFor(saved).named, { name: displayName(saved) }) });
   }
 
-  async function confirmMerge() {
-    if (pending?.type !== "confirm-merge" || busy) return;
-    const { person, target } = pending;
+  async function mergeInto(person: Person, target: Person) {
+    if (busy) return;
     const merged = await run(() => api.merge(person.id, target.id), t("people.actionError"));
     if (!merged) return;
     setPending(null);
@@ -150,7 +209,11 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
     });
   }
 
-  async function setHidden(person: Person, hidden: boolean) {
+  async function setHidden(
+    person: Person,
+    hidden: boolean,
+    message = formatMessage("people.toast.hidden", { name: displayName(person) }),
+  ) {
     try {
       const saved = await api.update(person.id, { hidden });
       onChanged?.(person.id, saved);
@@ -161,7 +224,7 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
             onAction: async () => onChanged?.(saved.id, await api.update(saved.id, { hidden: false })),
             undo: true,
           },
-          message: formatMessage("people.toast.hidden", { name: displayName(person) }),
+          message,
         });
       }
     } catch {
@@ -177,7 +240,12 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
     items.push(
       person.named
         ? { icon: <PencilLine />, id: "rename", label: t("people.rename"), onSelect: () => openName(person) }
-        : { icon: <UserPlus />, id: "name", label: t("people.addName"), onSelect: () => openName(person) },
+        : {
+            icon: isPet(person.kind) ? <PawPrint /> : <UserPlus />,
+            id: "name",
+            label: t("people.addName"),
+            onSelect: () => openName(person),
+          },
       { icon: <Merge />, id: "merge", label: t("people.merge"), onSelect: () => openMerge(person) },
       person.hidden
         ? { icon: <Eye />, id: "show", label: t("people.show"), onSelect: () => void setHidden(person, false) }
@@ -189,12 +257,20 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
             separatorBefore: true,
           },
     );
+    if (isPet(person.kind) && !person.named && !person.hidden) {
+      items.push({
+        icon: <Ban />,
+        id: "not-a-pet",
+        label: t("people.notAPet"),
+        onSelect: () => void setHidden(person, true, t("people.toast.notAPet")),
+      });
+    }
     return items;
   }
 
   const shownChoices = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    return (choices ?? []).filter((item) => !needle || displayName(item).toLocaleLowerCase().includes(needle));
+    const needle = foldText(query.trim());
+    return (choices ?? []).filter((item) => foldText(displayName(item)).includes(needle));
   }, [choices, query]);
 
   const errorCallout = error ? (
@@ -212,20 +288,37 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
             <Button onClick={close} variant="ghost">
               {t("drive.dialog.cancel")}
             </Button>
-            <Button form="person-name-form" loading={busy} type="submit" variant="primary">
-              {t("drive.dialog.save")}
-            </Button>
+            {sameName ? (
+              <>
+                <Button disabled={busy} onClick={() => void saveName()}>
+                  {t("people.sameNameSave")}
+                </Button>
+                <Button
+                  leadingIcon={<Merge />}
+                  loading={busy}
+                  onClick={() => void mergeInto(pending.person, sameName)}
+                  ref={mergeButtonRef}
+                  variant="primary"
+                >
+                  {t("people.sameNameMerge")}
+                </Button>
+              </>
+            ) : (
+              <Button form="person-name-form" loading={busy} type="submit" variant="primary">
+                {t("drive.dialog.save")}
+              </Button>
+            )}
           </>
         }
-        icon={pending.person.named ? <PencilLine /> : <UserPlus />}
+        icon={pending.person.named ? <PencilLine /> : isPet(pending.person.kind) ? <PawPrint /> : <UserPlus />}
         onOpenChange={(next) => (next ? undefined : close())}
         open
         size="sm"
-        title={pending.person.named ? t("people.renameTitle") : t("people.nameTitle")}
+        title={pending.person.named ? t("people.renameTitle") : t(wordsFor(pending.person).nameTitle)}
       >
-        <form className="grid gap-3" id="person-name-form" noValidate onSubmit={(event) => void submitName(event)}>
+        <form className="grid gap-3" id="person-name-form" noValidate onSubmit={submitName}>
           <div className="flex items-center gap-3">
-            <FaceCrop assetId={pending.person.cover?.asset_id} box={pending.person.cover?.box} size={56} />
+            <PersonCrop person={pending.person} size={56} />
             <Input
               data-autofocus
               label={t("people.name")}
@@ -238,6 +331,16 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
               value={value}
               wrapperClassName="flex-1"
             />
+          </div>
+          <div role="status">
+            {sameName ? (
+              <div className="flex animate-fade-in items-center gap-3 rounded-lg border border-accent/20 bg-accent-soft p-3 motion-reduce:animate-none">
+                <PersonCrop key={sameName.id} person={sameName} size={48} />
+                <p className="min-w-0 break-words font-medium text-ink">
+                  {formatMessage(wordsFor(sameName).sameName, { name: displayName(sameName) })}
+                </p>
+              </div>
+            ) : null}
           </div>
           {errorCallout}
         </form>
@@ -256,7 +359,7 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
         onOpenChange={(next) => (next ? undefined : close())}
         open
         size="md"
-        title={t("people.mergeTitle")}
+        title={t(wordsFor(source).mergeTitle)}
       >
         <div className="grid gap-3">
           <Input
@@ -266,7 +369,7 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
             value={query}
           />
           {choices && shownChoices.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t("people.mergeNone")}</p>
+            <p className="text-sm text-ink-muted">{t(wordsFor(source).mergeNone)}</p>
           ) : null}
           <ul className="grid max-h-80 grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2 overflow-y-auto p-1">
             {shownChoices.map((choice) => (
@@ -276,7 +379,7 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
                   onClick={() => setPending({ person: source, target: choice, type: "confirm-merge" })}
                   type="button"
                 >
-                  <FaceCrop assetId={choice.cover?.asset_id} box={choice.cover?.box} size={64} />
+                  <PersonCrop person={choice} size={64} />
                   <span className="w-full truncate text-sm font-medium text-ink">{displayName(choice)}</span>
                   <span className="text-xs text-ink-subtle">
                     {formatPlural(choice.photo_count, { one: "people.photos.one", other: "people.photos.other" })}
@@ -296,7 +399,12 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
             <Button data-autofocus onClick={close} variant="ghost">
               {t("drive.dialog.cancel")}
             </Button>
-            <Button leadingIcon={<Merge />} loading={busy} onClick={() => void confirmMerge()} variant="primary">
+            <Button
+              leadingIcon={<Merge />}
+              loading={busy}
+              onClick={() => void mergeInto(pending.person, pending.target)}
+              variant="primary"
+            >
               {t("people.mergeAction")}
             </Button>
           </>
@@ -309,12 +417,12 @@ export function usePersonActions({ api, onChanged }: UsePersonActionsOptions): P
         onOpenChange={(next) => (next ? undefined : close())}
         open
         size="sm"
-        title={t("people.mergeConfirmTitle")}
+        title={t(wordsFor(pending.person).mergeConfirmTitle)}
       >
         <div className="flex items-center justify-center gap-4">
-          <FaceCrop assetId={pending.person.cover?.asset_id} box={pending.person.cover?.box} size={72} />
+          <PersonCrop person={pending.person} size={72} />
           <Merge aria-hidden="true" className="size-5 text-ink-subtle" />
-          <FaceCrop assetId={pending.target.cover?.asset_id} box={pending.target.cover?.box} size={72} />
+          <PersonCrop person={pending.target} size={72} />
         </div>
         {errorCallout}
       </Dialog>

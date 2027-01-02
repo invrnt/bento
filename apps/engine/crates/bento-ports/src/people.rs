@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use bento_domain::errors::DomainError;
-use bento_domain::people::{FaceLabel, FacesRecord, Group, GroupingFace, PersonRef};
+use bento_domain::people::{FaceLabel, FacesRecord, Group, GroupingFace, PersonRef, PetsRecord, SubjectKind};
 
 /// A person row (the synced `person` entity).
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +51,10 @@ pub struct GroupSummary {
     pub hidden: bool,
     pub face_count: i64,
     pub photo_count: i64,
+    /// Different days of its photos.
+    pub day_count: i64,
+    /// What most of its faces are.
+    pub kind: SubjectKind,
     pub cover: Option<CoverFace>,
     /// Newest `taken_local` among its photos (ordering of unnamed groups of the same size).
     pub newest: Option<String>,
@@ -62,6 +66,7 @@ pub struct AssetFace {
     pub idx: u32,
     pub bbox: [f32; 4],
     pub small: bool,
+    pub kind: SubjectKind,
     pub group_id: Option<String>,
     pub person_id: Option<String>,
     pub name: Option<String>,
@@ -76,6 +81,10 @@ pub struct PeopleCounts {
     pub analyzed: i64,
     /// Faces found in them.
     pub faces: i64,
+    /// Photos where pets were looked for (here or by a peer).
+    pub pets_analyzed: i64,
+    /// Cats and dogs found in them.
+    pub pets: i64,
 }
 
 #[async_trait]
@@ -88,10 +97,19 @@ pub trait PeopleStorePort: Send + Sync {
     /// Live personal-space images with a preview and no stored analysis, newest first, at most `limit`.
     async fn pending_assets(&self, limit: i64) -> Result<Vec<String>, DomainError>;
 
+    /// The same photos without a stored search for pets.
+    async fn pending_pet_assets(&self, limit: i64) -> Result<Vec<String>, DomainError>;
+
     async fn counts(&self) -> Result<PeopleCounts, DomainError>;
 
     /// Stores one photo's analysis (device-local tables; the caller publishes it).
     async fn save_faces(&self, asset_id: &str, record: &FacesRecord) -> Result<(), DomainError>;
+
+    /// Stores the pets of one photo (device-local tables; the caller publishes them).
+    async fn save_pets(&self, asset_id: &str, record: &PetsRecord) -> Result<(), DomainError>;
+
+    /// The pets, people, pet corrections and current grouping, whatever its revision (to ask about unsure groups).
+    async fn pets_input(&self) -> Result<GroupingInput, DomainError>;
 
     /// What grouping needs, or `None` when nothing changed since the last saved grouping.
     async fn grouping_input(&self) -> Result<Option<GroupingInput>, DomainError>;
@@ -104,6 +122,9 @@ pub trait PeopleStorePort: Send + Sync {
 
     /// The faces of a group (`asset_id`, `idx`).
     async fn group_faces(&self, group_id: &str) -> Result<Vec<(String, u32)>, DomainError>;
+
+    /// The faces of a group that show it best, at most `limit`.
+    async fn group_samples(&self, group_id: &str, limit: i64) -> Result<Vec<CoverFace>, DomainError>;
 
     /// The photos of a group, newest first, from `offset`, at most `limit`.
     async fn group_photos(&self, group_id: &str, offset: i64, limit: i64) -> Result<Vec<String>, DomainError>;
@@ -137,4 +158,13 @@ pub trait FaceAnalyzerPort: Send + Sync {
     /// One result per path, in order: the faces found, or why that image could not be analyzed (`None`: the image
     /// is unreadable and is not tried again). An `Err` means the whole batch failed (addon missing or crashed).
     async fn analyze(&self, paths: &[&Path]) -> Result<Vec<Option<FacesRecord>>, DomainError>;
+}
+
+/// The pets addon: the cats and dogs of a batch of images, with the same rules as [`FaceAnalyzerPort`].
+#[async_trait]
+pub trait PetAnalyzerPort: Send + Sync {
+    /// Whether the addon is installed here.
+    fn is_available(&self) -> bool;
+
+    async fn analyze(&self, paths: &[&Path]) -> Result<Vec<Option<PetsRecord>>, DomainError>;
 }

@@ -1,7 +1,7 @@
 import { ScanFace, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import type { PeopleApi } from "../../api/people";
+import type { PeopleApi, PeopleStatus } from "../../api/people";
 import { peopleApi } from "../../api/people";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -9,12 +9,33 @@ import { Dialog } from "../../components/Dialog";
 import { ProgressBar } from "../../components/ProgressBar";
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
-import { formatCount, formatMessage } from "../../lib/format";
-import { analysisProgress } from "../people/PeoplePage";
+import { formatCount, formatMessage, formatPlural } from "../../lib/format";
+import { analysisProgress, progressText } from "../people/PeoplePage";
 import { usePeopleStatus } from "../people/usePeople";
 import { SettingsCard, ToggleRow } from "./SettingsCard";
 
-/** Ajustes › Personas: the device's switch, how far the analysis got, and deleting every face. */
+/** "Listo · 61 caras y 24 apariciones de mascotas en 40 fotos": both count what was found, not who. */
+function readyText(status: PeopleStatus): string {
+  const faces = formatPlural(
+    status.faces,
+    { one: "settings.people.faces.one", other: "settings.people.faces.other" },
+    { count: formatCount(status.faces) },
+  );
+  const photos = formatPlural(
+    status.analyzed,
+    { one: "people.photos.one", other: "people.photos.other" },
+    { count: formatCount(status.analyzed) },
+  );
+  if (status.pets === 0) return formatMessage("settings.people.state.ready", { faces, photos });
+  const pets = formatPlural(
+    status.pets,
+    { one: "settings.people.pets.one", other: "settings.people.pets.other" },
+    { count: formatCount(status.pets) },
+  );
+  return formatMessage("settings.people.state.readyPets", { faces, pets, photos });
+}
+
+/** Ajustes › Personas y mascotas: the device's switch, how far the analysis got, and deleting what was found. */
 export function PeopleSection({ api = peopleApi }: { api?: PeopleApi }) {
   const { reload, set, status } = usePeopleStatus(api);
   const [busy, setBusy] = useState(false);
@@ -54,15 +75,9 @@ export function PeopleSection({ api = peopleApi }: { api?: PeopleApi }) {
   else if (status && !status.analyzer_available && status.photos > status.analyzed) {
     state = t("settings.people.state.downloading");
   } else if (progress) {
-    state = formatMessage("settings.people.state.analyzing", {
-      done: formatCount(progress.done),
-      total: formatCount(progress.total),
-    });
+    state = progressText(progress);
   } else if (status) {
-    state = formatMessage("settings.people.state.ready", {
-      faces: formatCount(status.faces),
-      photos: formatCount(status.analyzed),
-    });
+    state = readyText(status);
   }
 
   return (

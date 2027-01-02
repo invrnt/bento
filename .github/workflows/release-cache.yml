@@ -77,7 +77,7 @@ jobs:
         shell: bash
         run: bash scripts/build-engine.sh --out "$RUNNER_TEMP/engine"
 
-  # Mirrors release-build.yml's addons job: bento-ocr and bento-faces (cargo) and llama-server (CMake).
+  # Mirrors release-build.yml's addons job: bento-ocr, bento-faces and bento-pets (cargo) and llama-server (CMake).
   addons:
     name: addons / ${{ matrix.id }}
     strategy:
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Rust toolchain (bento-ocr)
+      - name: Rust toolchain (bento-ocr, bento-faces, bento-pets)
         shell: bash
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal

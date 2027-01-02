@@ -1,6 +1,6 @@
 # Builds every Bento release component in parallel on clean GitHub-hosted machines:
 # - desktop-cli: Windows x64, macOS Intel/Apple silicon, Linux x64 (desktop + CLI) and Linux arm64 (CLI)
-# - addons:      bento-ocr (Rust) and cached llama-server archives on all 5 platforms
+# - addons:      bento-ocr, bento-faces, bento-pets (Rust) and cached llama-server archives on all 5 platforms
 # - sbom:        Cargo/npm CycloneDX SBOMs
 # - android:     unsigned, zipaligned release APKs (arm64-v8a + universal), R8 mappings and Android SBOMs
 # - stage-draft: (release mode only) verifies and merges all product assets, attaches build-provenance
@@ -186,7 +186,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      - name: Rust toolchain (bento-ocr)
+      - name: Rust toolchain (bento-ocr, bento-faces, bento-pets)
         shell: bash
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal

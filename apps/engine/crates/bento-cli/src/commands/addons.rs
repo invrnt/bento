@@ -1,4 +1,4 @@
-//! Optional runtime addons (OCR, faces, llama-server): list, install (waits until ready), remove.
+//! Optional runtime addons (OCR, faces, pets, llama-server): list, install (waits until ready), remove.
 
 use std::time::{Duration, Instant};
 
@@ -11,7 +11,7 @@ use crate::errors::CliError;
 use crate::i18n::display_str;
 use crate::output::{Output, Progress, human_size};
 
-pub const ADDON_IDS: [&str; 3] = ["ocr", "faces", "llama-server"];
+pub const ADDON_IDS: [&str; 4] = ["ocr", "faces", "pets", "llama-server"];
 /// Seconds between status polls (0 in tests).
 pub const POLL_SECONDS: f64 = if cfg!(test) { 0.0 } else { 1.0 };
 pub const DEFAULT_WAIT_SECONDS: f64 = 1800.0;
@@ -307,8 +307,8 @@ pub fn commands() -> Vec<Command> {
     vec![
         Command {
             path: vec!["addons"],
-            summary_en: "Optional runtime addons (OCR, People faces, llama-server for smart search)",
-            summary_es: "Complementos opcionales (OCR, caras de Personas, llama-server para la búsqueda inteligente)",
+            summary_en: "Optional runtime addons (OCR, People faces and pets, llama-server for smart search)",
+            summary_es: "Complementos opcionales (OCR, caras y mascotas de Personas, llama-server para la búsqueda inteligente)",
             runnable: false,
             args: vec![],
             output: "Object",
@@ -607,7 +607,10 @@ mod tests {
             .into_iter()
             .map(|arg| (arg["name"].as_str().unwrap_or("").to_owned(), arg))
             .collect();
-        assert_eq!(install["addon"]["choices"], json!(["ocr", "faces", "llama-server"]));
+        assert_eq!(
+            install["addon"]["choices"],
+            json!(["ocr", "faces", "pets", "llama-server"])
+        );
         assert!(install.contains_key("--no-wait"));
     }
 }

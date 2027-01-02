@@ -111,6 +111,9 @@ pub const SPACE_ENTITY_SNAPSHOT_AT: &str = "space.entity.snapshot_at";
 /// the space entities read the channel. Behind `CURSOR` when shared spaces were turned off meanwhile: what lies between
 /// is read again for these entities alone.
 pub const SPACE_ENTITIES_READ: &str = "space.entity.read";
+/// Personal space: the same for the fields of the search index added later (`LATER_INDEX_FIELDS`), behind `CURSOR` after
+/// an update from a release that drops them.
+pub const LATER_FIELDS_READ: &str = "later_fields.read";
 /// Personal space: the multi-step space operations under way on this device (`application/spaces/lifecycle/steps.rs`).
 pub const SPACE_STEPS: &str = "space.steps";
 /// Personal space: `{creation id: {space_id, at}}`, the spaces created here lately by clients that named the creation, so

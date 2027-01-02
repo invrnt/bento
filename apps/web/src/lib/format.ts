@@ -29,6 +29,11 @@ export function formatPlural(
   return formatMessage(rule === "one" ? keys.one : keys.other, { count: formatNumber(count), ...params });
 }
 
+/** Text to compare or search by: no accents, no upper case. */
+export function foldText(value: string): string {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+}
+
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat(appLocale()).format(value);
 }

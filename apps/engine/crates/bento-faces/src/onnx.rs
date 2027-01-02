@@ -1,16 +1,14 @@
 //! YuNet and SFace through ONNX Runtime, loaded at run time (`ort` with `load-dynamic`), as in `bento-ocr`.
 
-use std::fmt::Display;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use anyhow::{Context, Result, anyhow, bail};
-use ort::logging::LogLevel;
+use anyhow::Result;
 use ort::session::Session;
-use ort::session::builder::GraphOptimizationLevel;
 use ort::value::Tensor;
 
 use crate::align::FACE_SIZE;
 use crate::detect::{STRIDES, StrideOutput};
+use crate::runtime::{Runtime, locate, ort_error};
 use crate::{EMBEDDING_DIMS, FaceModels};
 
 /// Directory holding the two models; defaults to `<executable dir>/models`.
@@ -22,24 +20,6 @@ pub const ONNXRUNTIME_ENV: &str = "BENTO_FACES_ONNXRUNTIME";
 pub const DET_MODEL: &str = "face_detection_yunet_2026may.onnx";
 pub const REC_MODEL: &str = "face_recognition_sface_2021dec.onnx";
 
-const MAX_THREADS: usize = 4;
-
-fn ort_error(error: impl Display) -> anyhow::Error {
-    anyhow!("ONNX Runtime: {error}")
-}
-
-fn executable_dir() -> Option<PathBuf> {
-    std::env::current_exe()
-        .ok()
-        .and_then(|path| path.parent().map(Path::to_path_buf))
-}
-
-fn env_path(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-}
-
 pub struct OnnxFaceModels {
     det: Session,
     rec: Session,
@@ -48,57 +28,15 @@ pub struct OnnxFaceModels {
 impl OnnxFaceModels {
     /// Loads ONNX Runtime and both models from the environment overrides or the executable's folder.
     pub fn load_default() -> Result<Self> {
-        let models_dir = match env_path(MODELS_DIR_ENV) {
-            Some(dir) => dir,
-            None => executable_dir()
-                .context("cannot locate the bento-faces executable")?
-                .join("models"),
-        };
-        let library = match env_path(ONNXRUNTIME_ENV) {
-            Some(path) => path,
-            None => executable_dir()
-                .into_iter()
-                .chain([models_dir.clone()])
-                .map(|dir| dir.join(bento_ocr::onnx::ONNXRUNTIME_LIBRARY))
-                .find(|path| path.is_file())
-                .ok_or_else(|| anyhow!("{} not found", bento_ocr::onnx::ONNXRUNTIME_LIBRARY))?,
-        };
+        let (library, models_dir) = locate("bento-faces", MODELS_DIR_ENV, ONNXRUNTIME_ENV)?;
         Self::load(&library, &models_dir)
     }
 
     pub fn load(library: &Path, models_dir: &Path) -> Result<Self> {
-        for name in [DET_MODEL, REC_MODEL] {
-            if !models_dir.join(name).is_file() {
-                bail!("face model {name} not found in {}", models_dir.display());
-            }
-        }
-        let environment = ort::init_from(library)
-            .map_err(ort_error)?
-            .with_name("bento-faces")
-            .build()
-            .map_err(ort_error)?;
-        let threads = std::thread::available_parallelism()
-            .map(usize::from)
-            .unwrap_or(1)
-            .min(MAX_THREADS);
-        let open = |name: &str| -> Result<Session> {
-            Session::builder(&environment)
-                .map_err(ort_error)?
-                .with_optimization_level(GraphOptimizationLevel::All)
-                .map_err(ort_error)?
-                .with_intra_threads(threads)
-                .map_err(ort_error)?
-                // Two sessions run one after the other: an idle pool that keeps spinning steals the other's cores.
-                .with_intra_op_spinning(false)
-                .map_err(ort_error)?
-                .with_log_level(LogLevel::Fatal)
-                .map_err(ort_error)?
-                .commit_from_file(models_dir.join(name))
-                .map_err(|error| anyhow!("cannot load {name}: {error}"))
-        };
+        let runtime = Runtime::load("bento-faces", "face", library, models_dir, &[DET_MODEL, REC_MODEL])?;
         Ok(Self {
-            det: open(DET_MODEL)?,
-            rec: open(REC_MODEL)?,
+            det: runtime.open(DET_MODEL)?,
+            rec: runtime.open(REC_MODEL)?,
         })
     }
 }

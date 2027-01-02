@@ -1,6 +1,8 @@
-//! People (`docs/design/people.md`): the `faces` job (one batch of photos, then the next while photos wait) and the
-//! loop that installs the face addon on desktops, queues analysis and keeps the grouping current.
+//! People and pets (`docs/design/people.md`, `docs/design/pets.md`): the `faces` job (one batch of photos, then the
+//! next while photos wait: faces first, then pets) and the loop that installs the two addons on desktops, queues
+//! analysis and keeps the grouping current.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,7 +23,7 @@ const LOGGER: &str = "bento.worker.people";
 pub const PEOPLE_LOOP_SECONDS: u64 = 5 * 60;
 /// The first look, after the worker settled.
 pub const PEOPLE_FIRST_LOOK_SECONDS: u64 = 60;
-/// Wait before trying to install the face addon again after a failed download.
+/// Wait before trying to install an addon again after a failed download.
 pub const ADDON_RETRY_SECONDS: u64 = 6 * 60 * 60;
 
 pub struct PeopleJobHandler {
@@ -37,7 +39,7 @@ impl PeopleJobHandler {
     pub async fn handle(&self) -> anyhow::Result<()> {
         let outcome = self.people.analyze_batch(FACES_BATCH).await?;
         if outcome.analyzed > 0 {
-            tracing::info!(target: LOGGER, "Looked for faces in {} photos", outcome.analyzed);
+            tracing::info!(target: LOGGER, "Looked for faces or pets in {} photos", outcome.analyzed);
         }
         if outcome.more {
             self.enqueue().await?;
@@ -58,7 +60,7 @@ impl PeopleJobHandler {
     }
 }
 
-/// Desktops only: the face addon is installed (People is on by default), photos that wait get a `faces` job, and
+/// Desktops only: the faces and pets addons are installed (People is on by default), photos that wait get a `faces` job, and
 /// faces that arrived from other devices are grouped.
 pub async fn run_people_loop(
     handler: Arc<PeopleJobHandler>,
@@ -69,7 +71,7 @@ pub async fn run_people_loop(
     stop: CancellationToken,
 ) {
     let installs_addon = !cfg!(any(target_os = "android", target_os = "ios"));
-    let mut addon_tried_at: Option<std::time::Instant> = None;
+    let mut tried: HashMap<&str, std::time::Instant> = HashMap::new();
     let mut delay = Duration::from_secs(PEOPLE_FIRST_LOOK_SECONDS);
     loop {
         tokio::select! {
@@ -88,9 +90,14 @@ pub async fn run_people_loop(
         if !status.enabled {
             continue;
         }
-        let retry_due = addon_tried_at.is_none_or(|at| at.elapsed() >= Duration::from_secs(ADDON_RETRY_SECONDS));
-        if installs_addon && !status.analyzer_available && retry_due && status.counts.photos > 0 {
-            addon_tried_at = Some(std::time::Instant::now());
+        for (addon, available) in [("faces", status.analyzer_available), ("pets", status.pets_available)] {
+            let retry_due = tried
+                .get(addon)
+                .is_none_or(|at| at.elapsed() >= Duration::from_secs(ADDON_RETRY_SECONDS));
+            if !installs_addon || available || !retry_due || status.counts.photos == 0 {
+                continue;
+            }
+            tried.insert(addon, std::time::Instant::now());
             let manager = RuntimeAddonManager::new(
                 &data_dir,
                 RuntimeAddonManagerOptions {
@@ -98,9 +105,9 @@ pub async fn run_people_loop(
                     ..Default::default()
                 },
             );
-            match manager.install("faces", None).await {
-                Ok(_) => tracing::info!(target: LOGGER, "Installed the face addon"),
-                Err(error) => tracing::warn!(target: LOGGER, "Could not install the face addon: {error}"),
+            match manager.install(addon, None).await {
+                Ok(_) => tracing::info!(target: LOGGER, "Installed the {addon} addon"),
+                Err(error) => tracing::warn!(target: LOGGER, "Could not install the {addon} addon: {error}"),
             }
         }
         match people.has_pending().await {

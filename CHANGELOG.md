@@ -20,6 +20,9 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop, Android, Site**: share a video or a whole album with a public link, not only single photos. Videos go in
   720p (up to about 20 minutes) and albums hold up to 50 photos and videos; the page shows them in a grid with a
   viewer. Links still expire after 1 or 7 days, and every copy leaves the server at most a day later.
+- **Desktop, Android**: People is now **People and pets**: Bento also finds the cats and dogs in your photos, groups them
+  by animal and lets you name them. When it is not sure, it asks ("Is this Luna?") and you answer with one tap. Like
+  faces, this happens on your computer and the phone shows the result.
 
 ### Fixed
 

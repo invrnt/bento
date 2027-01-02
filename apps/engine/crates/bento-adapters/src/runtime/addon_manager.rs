@@ -1,7 +1,8 @@
-//! On-demand installer and status manager for optional desktop/CLI runtime addons (`ocr`, `llama-server`).
+//! On-demand installer and status manager for optional desktop/CLI runtime addons (`ocr`, `llama-server`, `faces`,
+//! `pets`).
 //!
-//! Base Bento packages ship slim (without the OCR helper or llama-server). When a user enables OCR or Smart
-//! Search, this module downloads the platform-matched addon archive, verifies its SHA-256 digest against an
+//! Base Bento packages ship slim (without the helpers or llama-server). When a user enables OCR, Smart Search or
+//! People, this module downloads the platform-matched addon archive, verifies its SHA-256 digest against an
 //! explicit digest or the release `SHA256SUMS` (mandatory: no published checksum means no install), safely
 //! extracts it into `<data_dir>/runtimes/<addon_id>/`, and marks it executable.
 
@@ -23,11 +24,13 @@ use crate::runtime::llama_server_process::{
 
 const LOGGER: &str = "bento.runtime.addons";
 
-pub const VALID_ADDONS: [&str; 3] = ["ocr", "llama-server", "faces"];
+pub const VALID_ADDONS: [&str; 4] = ["ocr", "llama-server", "faces", "pets"];
 pub const ADDONS_BASE_URL_ENV: &str = "BENTO_ADDONS_BASE_URL";
 pub const OCR_BINARY_PATH_ENV: &str = "BENTO_OCR_BINARY_PATH";
 /// Overrides the `bento-faces` executable (development and tests).
 pub const FACES_BINARY_PATH_ENV: &str = "BENTO_FACES_BINARY_PATH";
+/// Overrides the `bento-pets` executable (development and tests).
+pub const PETS_BINARY_PATH_ENV: &str = "BENTO_PETS_BINARY_PATH";
 pub const DEFAULT_RELEASE_BASE_URL: &str = "https://github.com/invrnt/bento/releases/latest/download";
 const CHUNK_BYTES: usize = 256 * 1024;
 /// 1 GiB: refuse anything larger to avoid filling the disk.
@@ -154,6 +157,7 @@ pub fn addon_executable_name(addon_id: &str, windows: Option<bool>) -> String {
     let base = match addon_id {
         "ocr" => "bento-ocr",
         "faces" => "bento-faces",
+        "pets" => "bento-pets",
         _ => "llama-server",
     };
     if is_win {
@@ -171,6 +175,7 @@ pub fn addon_archive_name(addon_id: &str, system: Option<&str>, arch: Option<&st
     let prefix = match addon_id {
         "ocr" => "bento-ocr",
         "faces" => "bento-faces",
+        "pets" => "bento-pets",
         _ => "bento-llama-server",
     };
     format!("{prefix}-{os_name}-{arch_name}.{ext}")
@@ -185,10 +190,16 @@ pub fn downloaded_addon_binary(data_dir: &Path, addon_id: &str, windows: Option<
     (candidate.is_file() && (is_executable(&candidate) || cfg!(windows))).then_some(candidate)
 }
 
-pub fn resolve_ocr_binary(data_dir: Option<&Path>, environ: Option<&HashMap<String, String>>) -> Option<PathBuf> {
+/// The executable `variable` names (in `environ`, or the process environment), else the installed addon.
+fn resolve_helper_binary(
+    addon_id: &str,
+    variable: &str,
+    data_dir: Option<&Path>,
+    environ: Option<&HashMap<String, String>>,
+) -> Option<PathBuf> {
     let override_path = match environ {
-        Some(map) => map.get(OCR_BINARY_PATH_ENV).cloned(),
-        None => std::env::var(OCR_BINARY_PATH_ENV).ok(),
+        Some(map) => map.get(variable).cloned(),
+        None => std::env::var(variable).ok(),
     }
     .unwrap_or_default();
     let override_path = override_path.trim();
@@ -198,24 +209,21 @@ pub fn resolve_ocr_binary(data_dir: Option<&Path>, environ: Option<&HashMap<Stri
             return Some(path);
         }
     }
-    data_dir.and_then(|dir| downloaded_addon_binary(dir, "ocr", None))
+    data_dir.and_then(|dir| downloaded_addon_binary(dir, addon_id, None))
+}
+
+pub fn resolve_ocr_binary(data_dir: Option<&Path>, environ: Option<&HashMap<String, String>>) -> Option<PathBuf> {
+    resolve_helper_binary("ocr", OCR_BINARY_PATH_ENV, data_dir, environ)
 }
 
 /// The `bento-faces` helper: [`FACES_BINARY_PATH_ENV`] when it names an executable, else the installed addon.
 pub fn resolve_faces_binary(data_dir: Option<&Path>, environ: Option<&HashMap<String, String>>) -> Option<PathBuf> {
-    let override_path = match environ {
-        Some(map) => map.get(FACES_BINARY_PATH_ENV).cloned(),
-        None => std::env::var(FACES_BINARY_PATH_ENV).ok(),
-    }
-    .unwrap_or_default();
-    let override_path = override_path.trim();
-    if !override_path.is_empty() {
-        let path = expand_user(Path::new(override_path));
-        if path.is_file() && (is_executable(&path) || cfg!(windows)) {
-            return Some(path);
-        }
-    }
-    data_dir.and_then(|dir| downloaded_addon_binary(dir, "faces", None))
+    resolve_helper_binary("faces", FACES_BINARY_PATH_ENV, data_dir, environ)
+}
+
+/// The `bento-pets` helper: [`PETS_BINARY_PATH_ENV`] when it names an executable, else the installed addon.
+pub fn resolve_pets_binary(data_dir: Option<&Path>, environ: Option<&HashMap<String, String>>) -> Option<PathBuf> {
+    resolve_helper_binary("pets", PETS_BINARY_PATH_ENV, data_dir, environ)
 }
 
 /// The engine has no in-process OCR runtime, so OCR always
@@ -807,6 +815,7 @@ impl RuntimeAddonManager {
             "faces" => {
                 resolve_faces_binary(Some(&self.data_dir), None).map(|binary| ready("downloaded", Some(&binary)))
             }
+            "pets" => resolve_pets_binary(Some(&self.data_dir), None).map(|binary| ready("downloaded", Some(&binary))),
             _ => None,
         }
     }
@@ -1075,10 +1084,39 @@ mod tests {
         assert!(!dir.path().join("escape").exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn people_helpers_resolve_apart_and_the_override_wins() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let executable = |path: PathBuf| {
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(&path, "#!/bin/sh\n").expect("write");
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
+            path
+        };
+        let no_overrides = HashMap::new();
+        let faces = executable(addon_runtime_dir(dir.path(), "faces").join("bento-faces"));
+        // An installed `faces` addon does not stand for `pets`.
+        assert_eq!(resolve_faces_binary(Some(dir.path()), Some(&no_overrides)), Some(faces));
+        assert_eq!(resolve_pets_binary(Some(dir.path()), Some(&no_overrides)), None);
+        let pets = executable(addon_runtime_dir(dir.path(), "pets").join("bento-pets"));
+        assert_eq!(resolve_pets_binary(Some(dir.path()), Some(&no_overrides)), Some(pets));
+        let custom = executable(dir.path().join("custom").join("my-pets"));
+        let overrides = HashMap::from([(PETS_BINARY_PATH_ENV.to_string(), custom.to_string_lossy().into_owned())]);
+        assert_eq!(resolve_pets_binary(Some(dir.path()), Some(&overrides)), Some(custom));
+        assert_eq!(resolve_pets_binary(None, Some(&no_overrides)), None);
+    }
+
     #[test]
     fn names_and_sums_parsing() {
         assert_eq!(addon_executable_name("ocr", Some(true)), "bento-ocr.exe");
         assert_eq!(addon_executable_name("llama-server", Some(false)), "llama-server");
+        assert_eq!(addon_executable_name("pets", Some(false)), "bento-pets");
+        assert_eq!(
+            addon_archive_name("pets", Some("darwin"), Some("arm64")),
+            "bento-pets-darwin-arm64.tar.gz"
+        );
         assert_eq!(
             addon_archive_name("llama-server", Some("win32"), Some("x64")),
             "bento-llama-server-win32-x64.zip"

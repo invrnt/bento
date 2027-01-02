@@ -29,6 +29,7 @@ pub mod manifest;
 pub mod media_buckets;
 pub mod pairing;
 pub mod people;
+pub mod pets;
 pub mod photo_layout;
 pub mod photo_time;
 pub mod photos;

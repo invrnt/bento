@@ -1,4 +1,5 @@
-import { UsersRound } from "lucide-react";
+import { PawPrint, UsersRound } from "lucide-react";
+import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 
 import type { PeopleApi, PhotoFace } from "../../api/people";
@@ -6,6 +7,7 @@ import { peopleApi } from "../../api/people";
 import { t } from "../../i18n/dictionary";
 import { formatPlural } from "../../lib/format";
 import { currentSpaceHref } from "../../lib/spacePath";
+import { isPet } from "./kind";
 
 export type PhotoPeopleProps = {
   api?: Pick<PeopleApi, "photoFaces">;
@@ -13,7 +15,7 @@ export type PhotoPeopleProps = {
   onOpenPerson?: (id: string) => void;
 };
 
-/** "Personas: Ana, Luis, +1 sin nombre" in the viewer's info panel; nothing when the photo has no grouped faces. */
+/** "Personas: Ana, Luis, +1 sin nombre" in the viewer's info panel, and the pets on a line of their own; nothing without them. */
 export function PhotoPeople({ api = peopleApi, assetId, onOpenPerson }: PhotoPeopleProps) {
   const [faces, setFaces] = useState<PhotoFace[]>([]);
 
@@ -31,6 +33,27 @@ export function PhotoPeople({ api = peopleApi, assetId, onOpenPerson }: PhotoPeo
     };
   }, [api, assetId]);
 
+  const pets = faces.filter((face) => isPet(face.kind));
+  const people = faces.filter((face) => !isPet(face.kind));
+  return (
+    <>
+      <FacesLine faces={people} icon={<UsersRound />} label={t("people.inPhoto")} onOpenPerson={onOpenPerson} />
+      <FacesLine faces={pets} icon={<PawPrint />} label={t("people.petsInPhoto")} onOpenPerson={onOpenPerson} />
+    </>
+  );
+}
+
+function FacesLine({
+  faces,
+  icon,
+  label,
+  onOpenPerson,
+}: {
+  faces: PhotoFace[];
+  icon: ReactNode;
+  label: string;
+  onOpenPerson?: (id: string) => void;
+}) {
   const named = new Map<string, string>();
   const unnamed = new Set<string>();
   for (const face of faces) {
@@ -43,10 +66,10 @@ export function PhotoPeople({ api = peopleApi, assetId, onOpenPerson }: PhotoPeo
   return (
     <div className="flex gap-3">
       <span aria-hidden="true" className="mt-0.5 text-white/50 [&_svg]:size-4">
-        <UsersRound />
+        {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <dt className="sr-only">{t("people.inPhoto")}</dt>
+        <dt className="sr-only">{label}</dt>
         <dd className="flex flex-wrap gap-x-2 gap-y-1">
           {[...named].map(([id, name]) => (
             <a

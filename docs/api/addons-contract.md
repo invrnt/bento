@@ -1,7 +1,8 @@
 # Runtime Addons Contract
 
 Contract for the optional runtime addons that slim desktop and CLI packages download on demand: the OCR helper (`ocr`),
-the `llama-server` binary used by Smart Search (`llama-server`) and the face analyzer of People (`faces`).
+the `llama-server` binary used by Smart Search (`llama-server`) and the two analyzers of People: faces (`faces`) and cats
+and dogs (`pets`).
 
 The code lives in `apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs` (`RuntimeAddonManager`, tests in
 its `mod tests`) and the routes in `apps/engine/crates/bento-http/src/routes_addons.rs`. The code is the source of
@@ -13,7 +14,7 @@ All endpoints are loopback-only like the rest of the API.
 
 | Method and path | Effect | Errors |
 |---|---|---|
-| `GET /api/addons` | `{items: [AddonStatus]}` for `ocr`, `llama-server` and `faces`, in that order | — |
+| `GET /api/addons` | `{items: [AddonStatus]}` for `ocr`, `llama-server`, `faces` and `pets`, in that order | — |
 | `POST /api/addons/{id}/install` | Starts a background install and returns the current status at once (`downloading`, or the existing status when already installed or already installing). Poll `GET /api/addons` for progress | `404 addon_not_found` |
 | `DELETE /api/addons/{id}` | Deletes `<data_dir>/runtimes/<id>/` and returns the resulting status. Builtin and bundled runtimes are not touched, so the status may stay `ready` | `404 addon_not_found` |
 
@@ -51,6 +52,7 @@ The CLI exposes the same operations as `bento addons list|install|remove`.
 | `ocr` | `bento-ocr-<os>-<arch>.<ext>` | `bento-ocr` (`bento-ocr.exe` on Windows) |
 | `llama-server` | `bento-llama-server-<os>-<arch>.<ext>` | `llama-server` (`llama-server.exe` on Windows) |
 | `faces` | `bento-faces-<os>-<arch>.<ext>` | `bento-faces` (`bento-faces.exe` on Windows) |
+| `pets` | `bento-pets-<os>-<arch>.<ext>` | `bento-pets` (`bento-pets.exe` on Windows) |
 
 Archives are built by `scripts/build-addons.sh` and published as release assets next to a `SHA256SUMS` file.
 
@@ -77,6 +79,20 @@ models once, then reads one image path per line on stdin and answers one JSON li
 decode. Closing stdin ends it with exit 0. The engine gives each photo 30 s and kills the helper when one takes longer.
 `bento-faces --check` loads everything and prints `{"status": "ok"}`. With People on, desktop installs this addon in
 the background the first time there are photos to analyze, and tries again after 6 hours when the install fails.
+
+The pets archive holds one `bento-pets/` folder with the same layout: the `bento-pets` binary (a second binary of
+`apps/engine/crates/bento-faces`), the same ONNX Runtime library, `models/` with RF-DETR nano and AvitoTech's DINOv2-small
+for animal identification (both Apache-2.0, 8-bit; [`research/pet-models-2027.md`](../research/pet-models-2027.md)),
+`licenses/` and `bento-pets.json` (pins). It is an addon of its own because an installed addon is never updated in place:
+a device that already has `faces` would never get the pet models, and having the addon is how the engine knows it can look
+for pets. Overrides: `BENTO_PETS_MODELS_DIR`, `BENTO_PETS_ONNXRUNTIME`; `BENTO_PETS_BINARY_PATH` points the engine at
+another executable (development and tests).
+
+Helper contract: `bento-pets --batch` works like `bento-faces --batch` and answers `{"pets": <asset_index.pets field>}`
+(`api/people-contract.md`) or `{"error": "unreadable"}`, one flushed line per path, in order; blank lines are skipped. The
+items come largest first. `bento-pets --check` loads everything and prints `{"status": "ok"}`; `bento-pets <image>` prints
+the `{"pets": ...}` line of one image. Without arguments it prints the usage to stderr and exits 0; any failure (no models,
+a missing image, a model that cannot run) exits 1 with a message on stderr.
 
 ## Download and verification
 

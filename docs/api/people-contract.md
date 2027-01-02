@@ -31,7 +31,7 @@ route works on the personal space only (People never looks at shared spaces).
 | `POST /api/people/{id}/unmerge` | — | `Person`: the merged person comes back with the faces labelled as them |
 | `POST /api/people/{id}/faces/remove` | `{faces: ["asset_id:idx", …]}` (≤ 500) | `Person`: "not this person". For a person the faces are labelled `is_not`; for an unnamed group each face is set apart on this device |
 | `POST /api/people/{id}/faces/restore` | same | `Person`: undoes `faces/remove` |
-| `GET /api/photos/{asset_id}/faces` | — | `{items: [{idx, box, small, kind, person_id, name}]}`: the faces, then the pets, of one photo and the person or group each is in (`null` for small faces) |
+| `GET /api/photos/{asset_id}/faces` | — | `{items: [{idx, box, small, kind, person_id, name}]}`: the faces, then the pets, of one photo and the person or group each is in (`null` for small faces and for pets of a group that is not listed) |
 
 `Person`: `{id, kind, name, named, hidden, face_count, photo_count, cover: {asset_id, idx, box} | null}`. `kind` is
 `person`, `cat` or `dog`. `id` is a person id
@@ -95,8 +95,10 @@ old peers ignore. From this release, operations and snapshot items of unknown en
 the batch. Old peers drop the two new `asset_index` fields as unknown fields.
 
 Compatibility with 0.9 and 0.10 peers: they drop `pets` and `pet_labels` as unknown fields, and show a named pet nowhere
-(a person without faces is not listed). When such a device updates, it reads again, once, the Sync batches posted since pets
-exist, for these two fields only (`sync/passed_fields.rs`), so a phone updated after the desktop gets its pets too.
+(a person without faces is not listed). When such a device updates, it reads again, once, the Sync batches posted since
+pets exist, for these two fields only (`sync/passed.rs`), so a phone updated after the desktop gets its pets too. A snapshot says in
+`index_fields` that its creator knew them (`["pets", "pet_labels"]`); a new device that starts from one without it reads
+those batches as well.
 
 ## Grouping
 

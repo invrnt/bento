@@ -3,6 +3,7 @@
 Design document for **Personas**: Bento finds the faces in your photos, groups them by person and lets you name,
 merge and correct the groups. Everything runs on your devices. Model research and measurements:
 [`research/face-models-2026.md`](../research/face-models-2026.md); prototype: `apps/engine/crates/bento-faces`.
+Cats and dogs joined later ("Personas y mascotas"): [`pets.md`](pets.md).
 
 ## Decisions (maintainer, 2026-12-30)
 

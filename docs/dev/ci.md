@@ -145,7 +145,7 @@ TypeScript run by Bun (`oven-sh/setup-bun`, version pinned as `BUN_VERSION`):
 
 - `desktop-cli`: desktop + CLI (both the Rust engine) on Windows x64, macOS Intel/Apple silicon and Linux x64 (Ubuntu 22.04), plus CLI on
   Linux arm64 (`--only desktop,cli` / `--only cli`, artifacts `release-desktop-cli-<id>`).
-- `addons`: `bento-ocr` (Rust, `crates/bento-ocr`) and `llama-server` on all five platforms (`--only addons`, artifacts `release-addons-<id>`),
+- `addons`: `bento-ocr`, `bento-faces`, `bento-pets` (Rust) and `llama-server` on all five platforms (`--only addons`, artifacts `release-addons-<id>`),
   with `dist/llama-server` cached per target and pinned build script (using Ninja when available on cache misses).
 - `sbom`: Cargo/npm CycloneDX SBOMs (`--only sbom`, artifact `release-sbom`).
 - `android`: unsigned, zipaligned APKs (`arm64-v8a` + `universal`) and R8 mappings via

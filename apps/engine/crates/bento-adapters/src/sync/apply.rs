@@ -1429,6 +1429,7 @@ impl<'c> ApplyContext<'c> {
             "playback_copies",
             "asset_dhashes",
             "asset_faces",
+            "asset_pets",
             "face_labels",
             "face_groups",
             "ocr_blocks",
