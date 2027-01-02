@@ -117,7 +117,7 @@ final class FilesPreferences {
     private(set) var recentDestinations: [Destination]
     private(set) var pinned: Set<String>
     @ObservationIgnored private var sorts: [String: FolderSort]
-    @ObservationIgnored private var skipped: Set<Disclosure>
+    @ObservationIgnored private var skipped: Set<FilesDisclosure>
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = UserDefaults(suiteName: "dev.bento.files") ?? .standard) {
@@ -126,7 +126,7 @@ final class FilesPreferences {
         recentDestinations = Self.decode([Destination].self, defaults.data(forKey: "recent")) ?? []
         pinned = Self.decode(Set<String>.self, defaults.data(forKey: "pinned")) ?? []
         sorts = Self.decode([String: FolderSort].self, defaults.data(forKey: "sorts")) ?? [:]
-        skipped = Self.decode(Set<Disclosure>.self, defaults.data(forKey: "skipped")) ?? []
+        skipped = Self.decode(Set<FilesDisclosure>.self, defaults.data(forKey: "skipped")) ?? []
     }
 
     func sort(for folderID: String?) -> FolderSort {
@@ -162,9 +162,9 @@ final class FilesPreferences {
         write(pinned, "pinned")
     }
 
-    func skipsDisclosure(_ kind: Disclosure) -> Bool { skipped.contains(kind) }
+    func skipsDisclosure(_ kind: FilesDisclosure) -> Bool { skipped.contains(kind) }
 
-    func skipDisclosure(_ kind: Disclosure) {
+    func skipDisclosure(_ kind: FilesDisclosure) {
         skipped.insert(kind)
         write(skipped, "skipped")
     }

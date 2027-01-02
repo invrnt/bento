@@ -19,7 +19,7 @@ final class FileExporter {
     enum Action: Equatable {
         case share, saveToFiles, openWith
 
-        var disclosure: Disclosure {
+        var disclosure: FilesDisclosure {
             switch self {
             case .share: .share
             case .saveToFiles: .saveToPhone
@@ -193,7 +193,7 @@ struct PreparingBanner: View {
 
 /// The plaintext notice before a copy leaves Bento (product/android.md §10).
 struct DisclosureSheet: View {
-    let disclosure: Disclosure
+    let disclosure: FilesDisclosure
     let onContinue: (Bool) -> Void
     let onCancel: () -> Void
     @State private var dontShowAgain = false

@@ -27,7 +27,7 @@ final class AppModel {
     let client: EngineAPIClient?
     let conditions: IOSDeviceConditions
     let notifier: IOSNotifier
-    private(set) var health: HealthResponse?
+    private(set) var health: EngineHealth?
     private(set) var setupError: String?
 
     // MARK: - Settings

@@ -165,7 +165,7 @@ struct PersonScreen: View {
     @State private var person: Loadable<PersonResponse> = .loading
     @State private var gone = false
     @State private var pager: CursorPager<GridAsset>?
-    @State private var actions: MediaActions?
+    @State private var actions: CollectionMediaActions?
     @State private var selection = GridSelection()
     @State private var naming = false
     @State private var merging = false
@@ -259,7 +259,7 @@ struct PersonScreen: View {
     private func setUp() async {
         guard let services, pager == nil else { return }
         let next = MediaFeeds.pager(MediaFeeds.timeline(services.api, filter: "person:\(personID)", space: nil))
-        let made = MediaActions(services: services, snackbar: snackbar)
+        let made = CollectionMediaActions(services: services, snackbar: snackbar)
         made.pager = next
         pager = next
         actions = made

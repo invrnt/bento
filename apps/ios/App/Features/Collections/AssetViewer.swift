@@ -9,7 +9,7 @@ import SwiftUI
 /// `\.assetViewerOpener`.
 struct AssetViewer: View {
     let request: AssetViewerRequest
-    let actions: MediaActions
+    let actions: CollectionMediaActions
     let context: MediaActionContext
     @Environment(\.collections) private var services
     @Environment(\.dismiss) private var dismiss
@@ -19,7 +19,7 @@ struct AssetViewer: View {
     @State private var drag: CGSize = .zero
     @State private var zoomed = false
 
-    init(request: AssetViewerRequest, actions: MediaActions, context: MediaActionContext) {
+    init(request: AssetViewerRequest, actions: CollectionMediaActions, context: MediaActionContext) {
         self.request = request
         self.actions = actions
         self.context = context

@@ -226,8 +226,8 @@ public final class EngineAPIClient: @unchecked Sendable {
     }
 }
 
-/// `GET /api/health`.
-public struct HealthResponse: Decodable, Sendable, Equatable {
+/// `GET /api/health` (BentoAPI has the generated `HealthResponse`; this one keeps BentoEngine standalone).
+public struct EngineHealth: Decodable, Sendable, Equatable {
     public let status: String
     public let storageBackend: String
     public let telegramConfigured: Bool

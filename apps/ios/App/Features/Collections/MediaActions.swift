@@ -10,11 +10,11 @@ enum MediaActionContext: Equatable {
     case person(String)
 }
 
-/// What can be done with photos and videos from Colecciones (Android's `MediaActions`): favorite, trash with undo,
+/// What can be done with photos and videos from Colecciones (Android's `CollectionMediaActions`): favorite, trash with undo,
 /// albums, the share sheet, Telegram and public links. Sheets are shown by `.mediaActionsHost(_:)`.
 @MainActor
 @Observable
-final class MediaActions {
+final class CollectionMediaActions {
     var addingToAlbum: [AssetResponse]?
     var sendingToTelegram: AssetResponse?
     var linking: PublicLinkTarget?
@@ -164,7 +164,7 @@ extension AssetResponse {
 /// The actions of one item (or the start of a selection) for a context menu.
 struct MediaContextMenu: View {
     let assets: [AssetResponse]
-    let actions: MediaActions
+    let actions: CollectionMediaActions
     let context: MediaActionContext
     var onSelect: (() -> Void)?
 
@@ -196,7 +196,7 @@ struct MediaContextMenu: View {
 }
 
 private struct MediaActionsHost: ViewModifier {
-    @Bindable var actions: MediaActions
+    @Bindable var actions: CollectionMediaActions
 
     func body(content: Content) -> some View {
         content
@@ -220,7 +220,7 @@ private struct AssetBatch: Identifiable {
 
 extension View {
     /// Shows the sheets `actions` asks for (albums, Telegram, public links, the share sheet).
-    func mediaActionsHost(_ actions: MediaActions) -> some View {
+    func mediaActionsHost(_ actions: CollectionMediaActions) -> some View {
         modifier(MediaActionsHost(actions: actions))
     }
 }

@@ -23,7 +23,7 @@ enum FreeUpState: Equatable {
 final class BackupModel {
     private(set) var access = MediaAccess.current
     private(set) var visibleCount = 0
-    private(set) var rows: [BucketRow] = []
+    private(set) var rows: [SettingsBucketRow] = []
     private(set) var policy: BackupPolicyResponse?
     private(set) var status: BackupStatusSummary?
     private(set) var loaded = false
@@ -32,10 +32,10 @@ final class BackupModel {
     private(set) var failed = false
     /// Asked for photo access in this session and the answer was no.
     private(set) var deniedThisSession = false
-    var chooser: ChooserDraft?
+    var chooser: SettingsChooserDraft?
     var showsRationale = false
-    var confirmOff: BucketRow?
-    var askSince: BucketRow?
+    var confirmOff: SettingsBucketRow?
+    var askSince: SettingsBucketRow?
     var freeUp: FreeUpState?
 
     @ObservationIgnored private let api: BentoEndpoints?
@@ -60,8 +60,8 @@ final class BackupModel {
                 && rows.contains(where: \.placeholder))
     }
 
-    var activeRows: [BucketRow] { rows.filter { $0.active || ($0.placeholder && policy?.cameraAuto == true) } }
-    var newFolders: [BucketRow] { rows.filter { $0.isNew && !$0.active } }
+    var activeRows: [SettingsBucketRow] { rows.filter { $0.active || ($0.placeholder && policy?.cameraAuto == true) } }
+    var newFolders: [SettingsBucketRow] { rows.filter { $0.isNew && !$0.active } }
 
     var header: BackupHeader {
         BackupHeader.of(backupOn: configuredOn, hasAccess: access.canRead, status: status, policy: policy)
@@ -171,7 +171,7 @@ final class BackupModel {
     }
 
     /// A tap on a folder's switch in the chooser: turning off an active folder or on a large one asks first.
-    func toggle(_ row: BucketRow, on: Bool) {
+    func toggle(_ row: SettingsBucketRow, on: Bool) {
         guard let draft = chooser else { return }
         if !on && BackupChooserRules.confirmsOff(row) {
             confirmOff = row
@@ -182,12 +182,12 @@ final class BackupModel {
         }
     }
 
-    func confirmTurnOff(_ row: BucketRow) {
+    func confirmTurnOff(_ row: SettingsBucketRow) {
         if let draft = chooser { chooser = BackupChooserRules.toggle(draft, row, on: false) }
         confirmOff = nil
     }
 
-    func chooseSince(_ row: BucketRow, _ since: BackupSince) {
+    func chooseSince(_ row: SettingsBucketRow, _ since: SettingsBackupSince) {
         if let draft = chooser { chooser = BackupChooserRules.toggle(draft, row, on: true, since: since) }
         askSince = nil
     }

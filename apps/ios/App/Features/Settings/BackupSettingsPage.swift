@@ -237,12 +237,12 @@ struct BackupHeaderCard: View {
 
 /// Texts of the folder rows (Android's `FolderStatusRow`).
 enum BackupCopy {
-    static func stats(_ row: BucketRow) -> String {
+    static func stats(_ row: SettingsBucketRow) -> String {
         let count = row.count == 1 ? String(localized: "1 elemento") : String(localized: "\(row.count) elementos")
         return row.sizeBytes > 0 ? "\(count) · \(SettingsFormat.bytes(row.sizeBytes))" : count
     }
 
-    static func folderStatus(_ row: BucketRow) -> String {
+    static func folderStatus(_ row: SettingsBucketRow) -> String {
         let stats = stats(row)
         if row.placeholder { return String(localized: "Aún no hay fotos · se respaldarán cuando hagas la primera") }
         if row.error != nil { return String(localized: "\(stats) · hubo un problema, se reintentará") }
@@ -255,7 +255,7 @@ enum BackupCopy {
         return String(localized: "\(stats) · todo respaldado")
     }
 
-    static func symbol(_ kind: BucketKind) -> String {
+    static func symbol(_ kind: SettingsBucketKind) -> String {
         switch kind {
         case .camera: "camera"
         case .screenshots: "camera.viewfinder"
@@ -306,7 +306,7 @@ struct BackupChooserSheet: View {
     @State private var applying = false
 
     var body: some View {
-        let draft = backup.chooser ?? ChooserDraft(choices: [:])
+        let draft = backup.chooser ?? SettingsChooserDraft(choices: [:])
         let sections = BackupChooserRules.sections(backup.rows, draft)
         let summary = BackupChooserRules.summary(backup.rows, draft)
         NavigationStack {
@@ -382,7 +382,7 @@ struct BackupChooserSheet: View {
     }
 
     @ViewBuilder
-    private func folderRows(_ rows: [BucketRow], _ draft: ChooserDraft) -> some View {
+    private func folderRows(_ rows: [SettingsBucketRow], _ draft: SettingsChooserDraft) -> some View {
         ForEach(Array(rows.enumerated()), id: \.element.key) { index, row in
             if index > 0 { BentoRowDivider(inset: 66) }
             HStack(spacing: BentoSpacing.s2) {
@@ -397,7 +397,7 @@ struct BackupChooserSheet: View {
         }
     }
 
-    private func rowSummary(_ row: BucketRow, _ draft: ChooserDraft) -> String {
+    private func rowSummary(_ row: SettingsBucketRow, _ draft: SettingsChooserDraft) -> String {
         if row.placeholder { return String(localized: "Aún no hay fotos · se respaldarán cuando hagas la primera") }
         let stats = BackupCopy.stats(row)
         if draft.on(row) && draft.choice(row).since == .newFromToday {
@@ -408,7 +408,7 @@ struct BackupChooserSheet: View {
         return stats
     }
 
-    private func footer(_ summary: ChooserSummary) -> some View {
+    private func footer(_ summary: SettingsChooserSummary) -> some View {
         VStack(alignment: .leading, spacing: BentoSpacing.s2) {
             Group {
                 if summary.folders == 0 {
@@ -442,7 +442,7 @@ struct BackupChooserSheet: View {
         .animation(BentoMotion.state.animation(reduceMotion: reduceMotion), value: summary)
     }
 
-    private func buttonTitle(_ summary: ChooserSummary) -> LocalizedStringKey {
+    private func buttonTitle(_ summary: SettingsChooserSummary) -> LocalizedStringKey {
         if summary.folders == 0 { return "Guardar" }
         return summary.count == 1 ? "Respaldar 1 elemento" : "Respaldar \(summary.count) elementos"
     }

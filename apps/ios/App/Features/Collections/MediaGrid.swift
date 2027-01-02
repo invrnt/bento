@@ -83,7 +83,7 @@ final class GridSelection {
 struct MediaGridView<Header: View, Empty: View>: View {
     let pager: CursorPager<GridAsset>
     let selection: GridSelection
-    let actions: MediaActions
+    let actions: CollectionMediaActions
     var context: MediaActionContext = .library
     @ViewBuilder let header: () -> Header
     @ViewBuilder let empty: () -> Empty
@@ -262,7 +262,7 @@ struct MediaPreview: View {
 struct MediaSelectionBar: View {
     let selection: GridSelection
     let assets: [AssetResponse]
-    let actions: MediaActions
+    let actions: CollectionMediaActions
     let context: MediaActionContext
 
     var body: some View {

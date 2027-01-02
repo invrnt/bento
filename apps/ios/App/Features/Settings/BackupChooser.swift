@@ -3,16 +3,16 @@ import Foundation
 import Photos
 
 /// `domain/media_buckets.rs` bucket kinds (the engine classifies the library's albums).
-enum BucketKind: String, Sendable {
+enum SettingsBucketKind: String, Sendable {
     case camera, screenshots
     case screenRecordings = "screen_recordings"
     case messaging, downloads, apps, other
 
-    static func of(_ wire: String?) -> BucketKind { wire.flatMap(BucketKind.init(rawValue:)) ?? .other }
+    static func of(_ wire: String?) -> SettingsBucketKind { wire.flatMap(SettingsBucketKind.init(rawValue:)) ?? .other }
 }
 
 /// Per-folder start point (`BackupSource.since_ms`): Todo lo que hay / Solo lo nuevo desde hoy.
-enum BackupSince: Equatable, Sendable {
+enum SettingsBackupSince: Equatable, Sendable {
     case all, newFromToday
 }
 
@@ -32,17 +32,17 @@ enum MediaAccess: Equatable, Sendable {
     var canRead: Bool { self == .full || self == .limited }
 }
 
-/// One library album of "Elige qué respaldar" and of the per-folder status list (Android's `BucketRow`): the
+/// One library album of "Elige qué respaldar" and of the per-folder status list (Android's `SettingsBucketRow`): the
 /// engine's suggestion and its source once added. `bucketID` nil is the Cámara placeholder of an empty library (its
 /// switch is the policy's `camera_auto`).
-struct BucketRow: Identifiable, Equatable, Sendable {
+struct SettingsBucketRow: Identifiable, Equatable, Sendable {
     static let cameraKey = "camera:placeholder"
     static let spaceEnded = "space_ended"
 
     var key: String
     var bucketID: String?
     var name: String
-    var kind: BucketKind
+    var kind: SettingsBucketKind
     var count: Int
     var sizeBytes = 0
     var recommended = false
@@ -56,41 +56,41 @@ struct BucketRow: Identifiable, Equatable, Sendable {
 
     var id: String { key }
     var placeholder: Bool { bucketID == nil }
-    var since: BackupSince { (sinceMs ?? 0) > 0 ? .newFromToday : .all }
+    var since: SettingsBackupSince { (sinceMs ?? 0) > 0 ? .newFromToday : .all }
     /// Backed up right now (an enabled source).
     var active: Bool { sourceID != nil && enabled }
 }
 
-struct FolderChoice: Equatable, Sendable {
+struct SettingsFolderChoice: Equatable, Sendable {
     var on: Bool
-    var since: BackupSince = .all
+    var since: SettingsBackupSince = .all
 }
 
 /// The person's pending choice on "Elige qué respaldar"; applied by "Respaldar N elementos".
-struct ChooserDraft: Equatable, Sendable {
-    var choices: [String: FolderChoice]
+struct SettingsChooserDraft: Equatable, Sendable {
+    var choices: [String: SettingsFolderChoice]
     var expanded = false
     /// Folders that were new when the chooser opened ("Revisar"); they stay visible after the acknowledgement.
     var highlight: Set<String> = []
 
-    func choice(_ row: BucketRow) -> FolderChoice { choices[row.key] ?? FolderChoice(on: false, since: row.since) }
-    func on(_ row: BucketRow) -> Bool { choice(row).on }
+    func choice(_ row: SettingsBucketRow) -> SettingsFolderChoice { choices[row.key] ?? SettingsFolderChoice(on: false, since: row.since) }
+    func on(_ row: SettingsBucketRow) -> Bool { choice(row).on }
 }
 
-struct ChooserSections: Equatable {
-    var recommended: [BucketRow]
-    var others: [BucketRow]
+struct SettingsChooserSections: Equatable {
+    var recommended: [SettingsBucketRow]
+    var others: [SettingsBucketRow]
     var hidden: Int
 }
 
-struct ChooserSummary: Equatable {
+struct SettingsChooserSummary: Equatable {
     var count: Int
     var bytes: Int
     var folders: Int
 }
 
 /// What applying a draft sends to the engine, in order.
-enum ChooserOp: Equatable, Sendable {
+enum SettingsChooserOp: Equatable, Sendable {
     case add(bucketID: String, label: String, sinceMs: Int?)
     case update(sourceID: String, enabled: Bool?, sinceMs: Int?)
     case cameraAuto(Bool)
@@ -103,18 +103,18 @@ enum BackupChooserRules {
     /// Turning on a non-camera folder with more items than this first asks where to start.
     static let sincePromptOver = 500
 
-    static func rows(_ suggestions: [BackupSuggestionResponse], _ sources: [BackupSourceResponse]) -> [BucketRow] {
+    static func rows(_ suggestions: [BackupSuggestionResponse], _ sources: [BackupSourceResponse]) -> [SettingsBucketRow] {
         var bySource: [String: BackupSourceResponse] = [:]
         for source in sources where source.kind == BackupKinds.mediaStore {
             if let bucket = source.bucketId { bySource[bucket] = source }
         }
-        let rows = suggestions.map { suggestion -> BucketRow in
+        let rows = suggestions.map { suggestion -> SettingsBucketRow in
             let source = suggestion.bucketId.flatMap { bySource[$0] }
-            return BucketRow(
-                key: suggestion.bucketId ?? BucketRow.cameraKey,
+            return SettingsBucketRow(
+                key: suggestion.bucketId ?? SettingsBucketRow.cameraKey,
                 bucketID: suggestion.bucketId,
                 name: suggestion.label,
-                kind: BucketKind.of(suggestion.bucketKind),
+                kind: SettingsBucketKind.of(suggestion.bucketKind),
                 count: suggestion.count ?? 0,
                 sizeBytes: suggestion.sizeBytes ?? 0,
                 recommended: suggestion.recommended,
@@ -131,18 +131,18 @@ enum BackupChooserRules {
     }
 
     /// Recommended first, then Capturas de pantalla, then the rest by count (the long tail last).
-    private static func order(_ a: BucketRow, _ b: BucketRow) -> Bool {
-        func rank(_ row: BucketRow) -> Int { row.recommended ? 0 : row.kind == .screenshots ? 1 : 2 }
+    private static func order(_ a: SettingsBucketRow, _ b: SettingsBucketRow) -> Bool {
+        func rank(_ row: SettingsBucketRow) -> Int { row.recommended ? 0 : row.kind == .screenshots ? 1 : 2 }
         if rank(a) != rank(b) { return rank(a) < rank(b) }
         if a.count != b.count { return a.count > b.count }
         return a.name.localizedLowercase < b.name.localizedLowercase
     }
 
     /// Once backup was set up the saved state shows; otherwise only the recommended (camera) folders are on.
-    static func initial(_ rows: [BucketRow], policy: BackupPolicyResponse?,
-                        highlight: Set<String> = []) -> ChooserDraft {
+    static func initial(_ rows: [SettingsBucketRow], policy: BackupPolicyResponse?,
+                        highlight: Set<String> = []) -> SettingsChooserDraft {
         let configured = rows.contains { $0.sourceID != nil }
-        var choices: [String: FolderChoice] = [:]
+        var choices: [String: SettingsFolderChoice] = [:]
         for row in rows {
             let on: Bool
             if row.placeholder {
@@ -150,52 +150,52 @@ enum BackupChooserRules {
             } else {
                 on = configured ? row.active : row.recommended
             }
-            choices[row.key] = FolderChoice(on: on, since: row.since)
+            choices[row.key] = SettingsFolderChoice(on: on, since: row.since)
         }
-        return ChooserDraft(choices: choices, highlight: highlight)
+        return SettingsChooserDraft(choices: choices, highlight: highlight)
     }
 
-    static func sections(_ rows: [BucketRow], _ draft: ChooserDraft) -> ChooserSections {
+    static func sections(_ rows: [SettingsBucketRow], _ draft: SettingsChooserDraft) -> SettingsChooserSections {
         let recommended = rows.filter(\.recommended)
         let others = rows.filter { !$0.recommended }
         if draft.expanded || others.count <= othersVisible {
-            return ChooserSections(recommended: recommended, others: others, hidden: 0)
+            return SettingsChooserSections(recommended: recommended, others: others, hidden: 0)
         }
         let head = Array(others.prefix(othersVisible))
         let pinned = others.dropFirst(othersVisible)
             .filter { draft.on($0) || $0.isNew || draft.highlight.contains($0.key) }
         let visible = head + pinned
-        return ChooserSections(recommended: recommended, others: visible, hidden: others.count - visible.count)
+        return SettingsChooserSections(recommended: recommended, others: visible, hidden: others.count - visible.count)
     }
 
     /// "Se respaldarán N elementos · 3 GB": a folder that starts from today adds nothing yet.
-    static func summary(_ rows: [BucketRow], _ draft: ChooserDraft) -> ChooserSummary {
+    static func summary(_ rows: [SettingsBucketRow], _ draft: SettingsChooserDraft) -> SettingsChooserSummary {
         let chosen = rows.filter { draft.on($0) }
         let counted = chosen.filter { draft.choice($0).since == .all }
-        return ChooserSummary(count: counted.reduce(0) { $0 + $1.count },
+        return SettingsChooserSummary(count: counted.reduce(0) { $0 + $1.count },
                               bytes: counted.reduce(0) { $0 + $1.sizeBytes },
                               folders: chosen.count)
     }
 
-    static func toggle(_ draft: ChooserDraft, _ row: BucketRow, on: Bool, since: BackupSince? = nil) -> ChooserDraft {
+    static func toggle(_ draft: SettingsChooserDraft, _ row: SettingsBucketRow, on: Bool, since: SettingsBackupSince? = nil) -> SettingsChooserDraft {
         var next = draft
-        next.choices[row.key] = FolderChoice(on: on, since: since ?? draft.choice(row).since)
+        next.choices[row.key] = SettingsFolderChoice(on: on, since: since ?? draft.choice(row).since)
         return next
     }
 
     /// Turning off a folder that is backed up right now asks first (what is already in the cloud stays).
-    static func confirmsOff(_ row: BucketRow) -> Bool { row.active }
+    static func confirmsOff(_ row: SettingsBucketRow) -> Bool { row.active }
 
     /// Turning on a large non-camera folder that is not backed up yet asks "Todo lo que hay / Solo lo nuevo".
-    static func asksSince(_ row: BucketRow) -> Bool {
+    static func asksSince(_ row: SettingsBucketRow) -> Bool {
         row.kind != .camera && !row.placeholder && !row.active && row.count > sincePromptOver
     }
 
     /// The engine calls that make the saved state match the draft: new folders are added, existing sources are
     /// patched (never removed, so their history and status stay), and `camera_auto` follows the camera rows.
-    static func plan(_ rows: [BucketRow], _ draft: ChooserDraft, policy: BackupPolicyResponse?,
-                     todayStartMs: Int) -> [ChooserOp] {
-        var ops: [ChooserOp] = []
+    static func plan(_ rows: [SettingsBucketRow], _ draft: SettingsChooserDraft, policy: BackupPolicyResponse?,
+                     todayStartMs: Int) -> [SettingsChooserOp] {
+        var ops: [SettingsChooserOp] = []
         for row in rows where !row.placeholder {
             if let op = rowOp(row, draft.choice(row), todayStartMs: todayStartMs) { ops.append(op) }
         }
@@ -204,7 +204,7 @@ enum BackupChooserRules {
         return ops
     }
 
-    private static func rowOp(_ row: BucketRow, _ choice: FolderChoice, todayStartMs: Int) -> ChooserOp? {
+    private static func rowOp(_ row: SettingsBucketRow, _ choice: SettingsFolderChoice, todayStartMs: Int) -> SettingsChooserOp? {
         let wantSince: Int? = switch choice.since {
         case .all: nil
         case .newFromToday: row.since == .newFromToday ? row.sinceMs : todayStartMs

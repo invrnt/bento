@@ -403,7 +403,7 @@ struct Destination: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// Plaintext notices shown the first time per action type (product/android.md §10).
-enum Disclosure: String, Codable, Hashable, Sendable {
+enum FilesDisclosure: String, Codable, Hashable, Sendable {
     case share, openWith, saveToPhone
 
     var message: LocalizedStringKey {

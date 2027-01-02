@@ -39,7 +39,7 @@ enum DocumentsDigest {
 }
 
 /// "Documentos": PDFs, documents and sheets from Archivos, opened with Quick Look.
-struct DocumentsScreen: View {
+struct CollectionDocumentsScreen: View {
     @Environment(\.collections) private var services
     @Environment(BentoSnackbarCenter.self) private var snackbar
     @State private var state: Loadable<(items: [DocumentItem], truncated: Bool)> = .loading
@@ -170,7 +170,7 @@ enum TrashRules {
 }
 
 /// "Papelera": what was deleted, with days left, restore (with undo), delete forever and empty.
-struct TrashScreen: View {
+struct CollectionTrashScreen: View {
     @Environment(\.collections) private var services
     @Environment(BentoSnackbarCenter.self) private var snackbar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

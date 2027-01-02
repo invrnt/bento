@@ -243,9 +243,9 @@ struct CollectionDetailScreen: View {
             switch kind {
             case .favorites, .videos, .screenshots: FilteredCollectionScreen(kind: kind)
             case .people: PeopleScreen()
-            case .documents: DocumentsScreen()
+            case .documents: CollectionDocumentsScreen()
             case .telegram: TelegramImportScreen()
-            case .trash: TrashScreen()
+            case .trash: CollectionTrashScreen()
             }
         }
         .collectionsImages()
@@ -279,7 +279,7 @@ struct FilteredCollectionScreen: View {
     @Environment(\.collections) private var services
     @Environment(BentoSnackbarCenter.self) private var snackbar
     @State private var pager: CursorPager<GridAsset>?
-    @State private var actions: MediaActions?
+    @State private var actions: CollectionMediaActions?
     @State private var selection = GridSelection()
 
     var body: some View {
@@ -317,7 +317,7 @@ struct FilteredCollectionScreen: View {
     private func setUp() {
         guard let services, let filter = kind.timelineFilter else { return }
         let next = MediaFeeds.pager(MediaFeeds.timeline(services.api, filter: filter, space: services.wire))
-        let made = MediaActions(services: services, snackbar: snackbar)
+        let made = CollectionMediaActions(services: services, snackbar: snackbar)
         made.pager = next
         selection.end()
         pager = next

@@ -73,7 +73,7 @@ private struct TilesPreview: View {
         .padding()
 }
 
-#Preview("Disclosure") {
+#Preview("FilesDisclosure") {
     DisclosureSheet(disclosure: .saveToPhone, onContinue: { _ in }, onCancel: {})
 }
 

@@ -182,7 +182,7 @@ struct AlbumDetailScreen: View {
     @Environment(BentoSnackbarCenter.self) private var snackbar
     @State private var album: Loadable<AlbumResponse> = .loading
     @State private var pager: CursorPager<GridAsset>?
-    @State private var actions: MediaActions?
+    @State private var actions: CollectionMediaActions?
     @State private var selection = GridSelection()
     @State private var renaming = false
     @State private var confirmsDelete = false
@@ -271,7 +271,7 @@ struct AlbumDetailScreen: View {
     private func setUp() async {
         guard let services, pager == nil else { return }
         let next = MediaFeeds.pager(MediaFeeds.timeline(services.api, filter: "album:\(albumID)", space: services.wire))
-        let made = MediaActions(services: services, snackbar: snackbar)
+        let made = CollectionMediaActions(services: services, snackbar: snackbar)
         made.pager = next
         pager = next
         actions = made
