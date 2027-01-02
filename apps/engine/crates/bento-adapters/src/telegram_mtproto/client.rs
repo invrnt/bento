@@ -12,14 +12,17 @@
 //! - A raw update reader on the pool's update channel: `updateLoginToken` wakes a pending QR login and new
 //!   channel messages wake `wait_for_activity` listeners (Telethon `events.NewMessage(chats=...)`).
 //!
+//! - A watchdog ([`super::liveness`]) that replaces the connections when the computer wakes up or Telegram stops
+//!   answering, and sends the pending requests again.
+//!
 //! Flood waits are never slept inside grammers (the pool's retry policy has a zero threshold); the session's
 //! `CallPolicy` owns them, like Telethon's `flood_sleep_threshold=0`.
 
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::{Duration, SystemTime};
 
 use grammers_client::Client;
 use grammers_mtsender::{AutoSleep, ConnectionParams, InvocationError, SenderPool, SenderPoolHandle};
@@ -27,11 +30,13 @@ use grammers_session::Session as _;
 use grammers_session::storages::MemorySession;
 use grammers_session::updates::UpdatesLike;
 use grammers_tl_types as tl;
+use grammers_tl_types::Serializable as _;
 use tokio::sync::{Mutex as AsyncMutex, Notify, mpsc};
 use tokio::task::JoinHandle;
 
 use super::errors::MtprotoError;
 use super::fast_upload::FastUploadConfig;
+use super::liveness::{Timing, Traffic, overslept};
 use super::session_string::{self, SessionStringError};
 
 /// Offset Telegram's Bot API (and Telethon's marked ids) add to channel ids: `-100xxxxxxxxxx`.
@@ -195,37 +200,17 @@ impl UpdateSignals {
     }
 }
 
-struct Inner {
+/// The connections to Telegram and the tasks that drive them.
+struct Pool {
     client: Client,
-    session: Arc<MemorySession>,
     handle: SenderPoolHandle,
-    options: ClientOptions,
     pool_task: JoinHandle<()>,
     updates_task: JoinHandle<()>,
-    signals: Arc<UpdateSignals>,
-    exported_dcs: AsyncMutex<HashSet<i32>>,
-    entities: parking_lot::Mutex<HashMap<i64, tl::enums::InputPeer>>,
-    connected: AtomicBool,
 }
 
-impl Drop for Inner {
-    fn drop(&mut self) {
-        self.handle.quit();
-        self.updates_task.abort();
-        self.pool_task.abort();
-    }
-}
-
-/// One MTProto connection pool on one session. Cheap to clone; dropping the last clone disconnects.
-#[derive(Clone)]
-pub struct MtprotoClient(Arc<Inner>);
-
-impl MtprotoClient {
-    /// A client on an in-memory copy of the Telethon `session_string` (empty: not signed in). Nothing touches
-    /// the network until the first request. Must be called inside a tokio runtime.
-    pub fn new(session_string: &str, options: ClientOptions) -> Result<Self, SessionStringError> {
-        let telethon = session_string::decode_string_session(session_string)?;
-        let session = Arc::new(session_string::memory_session(telethon.as_ref()));
+impl Pool {
+    /// Nothing touches the network until the first request. Must be called inside a tokio runtime.
+    fn start(session: &Arc<MemorySession>, options: &ClientOptions, signals: &Arc<UpdateSignals>) -> Self {
         let params = ConnectionParams {
             device_model: options.device_model.clone(),
             system_version: options.system_version.clone(),
@@ -244,24 +229,143 @@ impl MtprotoClient {
             runner,
             handle,
             updates,
-        } = SenderPool::with_configuration(Arc::clone(&session), options.api_id, params);
+        } = SenderPool::with_configuration(Arc::clone(session), options.api_id, params);
         let thin = handle.thin.clone();
-        let client = Client::new(handle);
-        let pool_task = tokio::spawn(runner.run());
-        let signals = Arc::new(UpdateSignals::default());
-        let updates_task = tokio::spawn(read_updates(updates, Arc::clone(&signals)));
-        Ok(Self(Arc::new(Inner {
-            client,
-            session,
+        Self {
+            client: Client::new(handle),
             handle: thin,
+            pool_task: tokio::spawn(runner.run()),
+            updates_task: tokio::spawn(read_updates(updates, Arc::clone(signals))),
+        }
+    }
+
+    /// Close the connections now: pending requests fail with `Dropped`, even while the pool is stuck connecting.
+    fn stop(&self) {
+        self.handle.quit();
+        self.updates_task.abort();
+        self.pool_task.abort();
+    }
+}
+
+/// The pool in use and how many it replaced.
+struct Connections {
+    pool: Pool,
+    generation: u64,
+}
+
+struct Inner {
+    session: Arc<MemorySession>,
+    options: ClientOptions,
+    connections: parking_lot::Mutex<Connections>,
+    traffic: Arc<Traffic>,
+    /// Connections dropped in a row because a ping got no answer.
+    drops: AtomicU32,
+    signals: Arc<UpdateSignals>,
+    exported_dcs: AsyncMutex<HashSet<i32>>,
+    entities: parking_lot::Mutex<HashMap<i64, tl::enums::InputPeer>>,
+    connected: AtomicBool,
+}
+
+impl Inner {
+    fn current(&self) -> (u64, Client) {
+        let connections = self.connections.lock();
+        (connections.generation, connections.pool.client.clone())
+    }
+
+    /// Drop every connection and start afresh; requests that were waiting are sent again by [`MtprotoClient::send`].
+    fn replace_connections(&self, reason: &str) {
+        {
+            let mut connections = self.connections.lock();
+            if !self.connected.load(Ordering::SeqCst) || connections.pool.pool_task.is_finished() {
+                return;
+            }
+            let pool = Pool::start(&self.session, &self.options, &self.signals);
+            std::mem::replace(&mut connections.pool, pool).stop();
+            connections.generation += 1;
+            self.traffic.forget();
+        }
+        tracing::info!("Opening a new connection to Telegram: {reason}");
+        // Updates may have been missed: listeners poll instead.
+        self.signals.gap();
+    }
+
+    fn answered(&self, dc_id: i32) {
+        self.drops.store(0, Ordering::SeqCst);
+        self.traffic.answered(dc_id);
+    }
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.connections.get_mut().pool.stop();
+    }
+}
+
+/// Replaces the connections when the computer wakes up, and when a datacenter that owes an answer does not even
+/// answer a ping. Ends with the client.
+async fn watch_connections(client: Weak<Inner>, timing: Timing) {
+    loop {
+        let started = SystemTime::now();
+        tokio::time::sleep(timing.tick).await;
+        let Some(inner) = client.upgrade() else { return };
+        if overslept(started, SystemTime::now(), timing.tick) {
+            inner.replace_connections("the computer was asleep");
+            continue;
+        }
+        let Some((dc_id, since)) = inner.traffic.quiet_for(timing.quiet) else {
+            continue;
+        };
+        let handle = inner.connections.lock().pool.handle.clone();
+        let limit = timing.ping_limit(inner.drops.load(Ordering::SeqCst));
+        // The client may be dropped during the ping.
+        drop(inner);
+        let ping = tl::functions::Ping {
+            ping_id: since.elapsed().as_nanos() as i64,
+        };
+        let answer = tokio::time::timeout(limit, handle.raw_invoke_in_dc(dc_id, ping.to_bytes())).await;
+        let Some(inner) = client.upgrade() else { return };
+        match answer {
+            Ok(Ok(_)) => inner.answered(dc_id),
+            // grammers saw the connection fail: it opens another one and sends the requests again.
+            Ok(Err(_)) => inner.traffic.answered(dc_id),
+            Err(_) if inner.traffic.still_waiting(dc_id, since) => {
+                inner.drops.fetch_add(1, Ordering::SeqCst);
+                inner.replace_connections("Telegram stopped answering");
+            }
+            Err(_) => {}
+        }
+    }
+}
+
+/// One MTProto connection pool on one session. Cheap to clone; dropping the last clone disconnects.
+#[derive(Clone)]
+pub struct MtprotoClient(Arc<Inner>);
+
+impl MtprotoClient {
+    /// A client on an in-memory copy of the Telethon `session_string` (empty: not signed in). Nothing touches
+    /// the network until the first request. Must be called inside a tokio runtime.
+    pub fn new(session_string: &str, options: ClientOptions) -> Result<Self, SessionStringError> {
+        Self::with_timing(session_string, options, Timing::default())
+    }
+
+    fn with_timing(session_string: &str, options: ClientOptions, timing: Timing) -> Result<Self, SessionStringError> {
+        let telethon = session_string::decode_string_session(session_string)?;
+        let session = Arc::new(session_string::memory_session(telethon.as_ref()));
+        let signals = Arc::new(UpdateSignals::default());
+        let pool = Pool::start(&session, &options, &signals);
+        let inner = Arc::new(Inner {
+            session,
             options,
-            pool_task,
-            updates_task,
+            connections: parking_lot::Mutex::new(Connections { pool, generation: 0 }),
+            traffic: Arc::new(Traffic::default()),
+            drops: AtomicU32::new(0),
             signals,
             exported_dcs: AsyncMutex::new(HashSet::new()),
             entities: parking_lot::Mutex::new(HashMap::new()),
             connected: AtomicBool::new(false),
-        })))
+        });
+        tokio::spawn(watch_connections(Arc::downgrade(&inner), timing));
+        Ok(Self(inner))
     }
 
     pub fn same(&self, other: &MtprotoClient) -> bool {
@@ -277,18 +381,18 @@ impl MtprotoClient {
     }
 
     /// The grammers client (for helpers grammers does have, e.g. `check_password`).
-    pub fn raw(&self) -> &Client {
-        &self.0.client
+    pub fn raw(&self) -> Client {
+        self.0.current().1
     }
 
     pub fn is_connected(&self) -> bool {
-        self.0.connected.load(Ordering::SeqCst) && !self.0.pool_task.is_finished()
+        self.0.connected.load(Ordering::SeqCst) && !self.0.connections.lock().pool.pool_task.is_finished()
     }
 
     /// Telethon `connect()`. grammers connects on demand (first request per DC), so this only marks the client
     /// as in use; the first request carries the bounded timeout instead.
     pub async fn connect(&self) -> Result<(), MtprotoError> {
-        if self.0.pool_task.is_finished() {
+        if self.0.connections.lock().pool.pool_task.is_finished() {
             return Err(MtprotoError::Invocation(InvocationError::Dropped(
                 "the connection pool stopped",
             )));
@@ -300,7 +404,7 @@ impl MtprotoClient {
     /// Stop the pool (pending requests fail with `Dropped`).
     pub fn disconnect(&self) {
         self.0.connected.store(false, Ordering::SeqCst);
-        self.0.handle.quit();
+        self.0.connections.lock().pool.handle.quit();
     }
 
     pub fn home_dc_id(&self) -> i32 {
@@ -336,10 +440,36 @@ impl MtprotoClient {
         session_string::save_memory_session(&self.0.session, self.0.options.use_ipv6)
     }
 
+    /// Every request goes through here: it is counted, so the watchdog knows that an answer is due, and sent once more
+    /// when the watchdog replaced the connection it was waiting on (as grammers does when it sees a connection fail).
+    async fn send<R: tl::RemoteCall>(&self, dc_id: i32, request: &R) -> Result<R::Return, InvocationError> {
+        let mut sent_again = false;
+        loop {
+            let (generation, client) = self.0.current();
+            let in_flight = self.0.traffic.start(dc_id);
+            let outcome = client.invoke_in_dc(dc_id, request).await;
+            drop(in_flight);
+            match outcome {
+                Err(InvocationError::Dropped(_)) if !sent_again && self.0.current().0 != generation => {
+                    sent_again = true;
+                }
+                outcome @ (Ok(_) | Err(InvocationError::Rpc(_))) => {
+                    self.0.answered(dc_id);
+                    return outcome;
+                }
+                // The connection failed, and grammers saw it: nothing is owed on it any more.
+                outcome => {
+                    self.0.traffic.answered(dc_id);
+                    return outcome;
+                }
+            }
+        }
+    }
+
     /// Invoke in the home DC. `*_MIGRATE` answers (only seen before sign-in) move the home DC and retry once,
     /// like Telethon's `_switch_dc`.
     pub async fn invoke<R: tl::RemoteCall>(&self, request: &R) -> Result<R::Return, MtprotoError> {
-        match self.0.client.invoke(request).await {
+        match self.send(self.home_dc_id(), request).await {
             Ok(value) => Ok(value),
             Err(InvocationError::Rpc(error))
                 if error.code == 303
@@ -353,7 +483,7 @@ impl MtprotoClient {
                     .map(|value| value as i32)
                     .ok_or(MtprotoError::Invocation(InvocationError::Rpc(error.clone())))?;
                 self.switch_dc(new_dc).await?;
-                Ok(self.0.client.invoke(request).await?)
+                Ok(self.send(self.home_dc_id(), request).await?)
             }
             Err(error) => Err(error.into()),
         }
@@ -366,7 +496,7 @@ impl MtprotoClient {
         if old == dc_id {
             return Ok(());
         }
-        self.0.handle.disconnect_from_dc(old);
+        self.0.connections.lock().pool.handle.disconnect_from_dc(old);
         self.0
             .session
             .set_home_dc_id(dc_id)
@@ -382,11 +512,11 @@ impl MtprotoClient {
             return self.invoke(request).await;
         }
         self.export_auth_to(dc_id, false).await?;
-        match self.0.client.invoke_in_dc(dc_id, request).await {
+        match self.send(dc_id, request).await {
             Ok(value) => Ok(value),
             Err(InvocationError::Rpc(error)) if error.name == "AUTH_KEY_UNREGISTERED" => {
                 self.export_auth_to(dc_id, true).await?;
-                Ok(self.0.client.invoke_in_dc(dc_id, request).await?)
+                Ok(self.send(dc_id, request).await?)
             }
             Err(error) => Err(error.into()),
         }
@@ -399,16 +529,14 @@ impl MtprotoClient {
         }
         let tl::enums::auth::ExportedAuthorization::Authorization(authorization) =
             self.invoke(&tl::functions::auth::ExportAuthorization { dc_id }).await?;
-        self.0
-            .client
-            .invoke_in_dc(
-                dc_id,
-                &tl::functions::auth::ImportAuthorization {
-                    id: authorization.id,
-                    bytes: authorization.bytes,
-                },
-            )
-            .await?;
+        self.send(
+            dc_id,
+            &tl::functions::auth::ImportAuthorization {
+                id: authorization.id,
+                bytes: authorization.bytes,
+            },
+        )
+        .await?;
         exported.insert(dc_id);
         Ok(())
     }
@@ -548,6 +676,89 @@ mod tests {
         assert_eq!(marked_input_peer_id(&peer), Some(-1000000000005));
         assert!(matches!(input_channel(&peer), Some(tl::enums::InputChannel::Channel(c)) if c.access_hash == 9));
         assert_eq!(marked_input_peer_id(&tl::enums::InputPeer::PeerSelf), None);
+    }
+
+    fn options() -> ClientOptions {
+        ClientOptions {
+            api_id: 12345,
+            api_hash: "hash".into(),
+            device_model: "Bento test".into(),
+            system_version: "Linux".into(),
+            app_version: "0.0.0".into(),
+            use_ipv6: false,
+        }
+    }
+
+    /// A signed-in client whose Telegram accepts connections and never answers, as a dead one looks from here, and the
+    /// number of connections it opened.
+    async fn client_on_a_silent_server(timing: Timing) -> (MtprotoClient, Arc<AtomicU32>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let std::net::SocketAddr::V4(address) = listener.local_addr().unwrap() else {
+            unreachable!("bound to IPv4")
+        };
+        let opened = Arc::new(AtomicU32::new(0));
+        let count = Arc::clone(&opened);
+        tokio::spawn(async move {
+            let mut sockets = Vec::new();
+            while let Ok((socket, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                sockets.push(socket);
+            }
+        });
+        let client = MtprotoClient::with_timing("", options(), timing).unwrap();
+        let mut dc = client.0.session.dc_option(client.home_dc_id()).unwrap().unwrap();
+        dc.ipv4 = address;
+        dc.auth_key = Some([42u8; 256]);
+        client.0.session.set_dc_option(&dc).await.unwrap();
+        client.connect().await.unwrap();
+        (client, opened)
+    }
+
+    async fn within<T>(limit: Duration, operation: impl Future<Output = T>) -> T {
+        tokio::time::timeout(limit, operation).await.expect("still waiting")
+    }
+
+    #[tokio::test]
+    async fn a_request_on_a_dead_connection_is_sent_again_on_a_new_one_and_never_waits_forever() {
+        let timing = Timing {
+            tick: Duration::from_millis(10),
+            quiet: Duration::from_millis(30),
+            ping: Duration::from_millis(30),
+        };
+        let (client, opened) = client_on_a_silent_server(timing).await;
+        let error = within(Duration::from_secs(10), client.is_user_authorized())
+            .await
+            .unwrap_err();
+        assert!(matches!(error, MtprotoError::Invocation(InvocationError::Dropped(_))));
+        assert_eq!(opened.load(Ordering::SeqCst), 2);
+        // The client is still good for the next request.
+        assert!(client.is_connected());
+    }
+
+    #[tokio::test]
+    async fn waking_up_moves_pending_requests_to_a_new_connection() {
+        // The watchdog itself never acts here.
+        let (client, opened) = client_on_a_silent_server(Timing::default()).await;
+        let waiting = client.clone();
+        let request = tokio::spawn(async move { waiting.is_user_authorized().await });
+        let opens = |expected: u32| {
+            let opened = Arc::clone(&opened);
+            async move {
+                while opened.load(Ordering::SeqCst) < expected {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+        };
+        within(Duration::from_secs(10), opens(1)).await;
+        client.0.replace_connections("test");
+        within(Duration::from_secs(10), opens(2)).await;
+        assert!(!request.is_finished());
+        request.abort();
+
+        // A client that was disconnected on purpose stays that way.
+        client.disconnect();
+        client.0.replace_connections("test");
+        assert!(!client.is_connected());
     }
 
     #[test]

@@ -46,7 +46,8 @@ and on a 4K screenshot.
    Copy, **Guardar copia** in ink), the photo in the middle, and floating lacquer bars at the bottom: the options of
    the current tool above the tools.
 3. It loads the original when the browser can decode it (JPEG, PNG, WebP, AVIF, GIF) and the 1600 px preview
-   otherwise (HEIC on desktop). The viewer's rotation override is applied first, so the editor starts as the photo
+   otherwise (HEIC on desktop). When the original takes over 8 s or can't be fetched, it says so and offers to try again
+   or to edit the preview. The viewer's rotation override is applied first, so the editor starts as the photo
    looks.
 4. **Guardar copia** is enabled once something changed. PNG originals are saved as PNG (sharp text in screenshots),
    the rest as JPEG at quality 0.92, named `<name> (editada).<ext>`.
