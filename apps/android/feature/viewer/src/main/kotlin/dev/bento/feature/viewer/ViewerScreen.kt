@@ -36,7 +36,12 @@ import dev.bento.feature.viewer.editor.PhotoEditorScreen
 import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.launch
 
-class ViewerNavigation(val back: () -> Unit, val openFolder: (String) -> Unit, val openActivity: () -> Unit)
+class ViewerNavigation(
+    val back: () -> Unit,
+    val openFolder: (String) -> Unit,
+    val openActivity: () -> Unit,
+    val openPerson: (String) -> Unit = {}
+)
 
 @Composable
 fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: AnimatedVisibilityScope? = null) {

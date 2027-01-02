@@ -37,11 +37,13 @@ import dev.bento.api.bentoDataSourceFactory
 import dev.bento.api.di.LoopbackClient
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.AssetResponse
+import dev.bento.api.generated.PhotoFaceResponse
 import dev.bento.api.generated.SpaceSocialResponse
 import dev.bento.data.AlbumsRepository
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
 import dev.bento.data.OverlayStore
+import dev.bento.data.PeopleRepository
 import dev.bento.data.SpaceRef
 import dev.bento.data.SpacesRepository
 import dev.bento.data.TimelineEntry
@@ -86,7 +88,9 @@ data class ViewerInfo(
     val pinned: Boolean? = null,
     val loaded: Boolean = false,
     /** `GET /photos/{id}`: the only response with `sources` and `previous_version_id`. */
-    val detail: AssetResponse? = null
+    val detail: AssetResponse? = null,
+    /** The people and pets in it (personal library only). */
+    val faces: List<PhotoFaceResponse> = emptyList()
 )
 
 /** A reversible viewer edit (date, rotation): the snackbar offers `Deshacer` for 6 s. */
@@ -107,6 +111,7 @@ class ViewerViewModel @AssistedInject constructor(
     private val binary: BinaryEndpoints,
     private val invalidations: Invalidations,
     private val spaces: SpacesRepository,
+    private val photoPeople: PeopleRepository,
     val actions: MediaActions,
     val imageLoader: ImageLoader
 ) : ViewModel() {
@@ -251,7 +256,17 @@ class ViewerViewModel @AssistedInject constructor(
 
     fun deleteComment(commentId: String) = changeSocial { spaces.deleteComment(it.spaceId, commentId) }
 
+    /** Read every time the info opens: someone may have been named since. */
+    private fun loadFaces(asset: AssetResponse) {
+        if (asset.spaceId != SpaceRef.PERSONAL_ID) return
+        viewModelScope.launch {
+            val faces = runCatching { photoPeople.photoFaces(asset.id) }.getOrNull() ?: return@launch
+            _info.value = _info.value?.takeIf { it.assetId == asset.id }?.copy(faces = faces) ?: return@launch
+        }
+    }
+
     fun loadInfo(asset: AssetResponse, locale: Locale, force: Boolean = false) {
+        loadFaces(asset)
         if (!force && _info.value?.assetId == asset.id && _info.value?.loaded == true) return
         val keep = _info.value?.takeIf { it.assetId == asset.id }
         _info.value = keep ?: ViewerInfo(asset.id)
@@ -280,7 +295,8 @@ class ViewerViewModel @AssistedInject constructor(
                             inAlbums as List<AlbumResponse>,
                             _info.value?.pinned,
                             loaded = true,
-                            detail = detail as AssetResponse?
+                            detail = detail as AssetResponse?,
+                            faces = _info.value?.faces.orEmpty()
                         )
                 }
             }

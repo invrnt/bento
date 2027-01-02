@@ -76,6 +76,7 @@ struct AlbumNameSheet: View {
     let action: LocalizedStringKey
     var initial = ""
     var field: LocalizedStringKey = "Nombre del álbum"
+    var prompt: LocalizedStringKey? = "Vacaciones"
     let onSave: (String) async -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -85,7 +86,7 @@ struct AlbumNameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: BentoSpacing.s4) {
             BentoSheetHeader(title) { dismiss() }
-            BentoTextField(field, text: $name, prompt: "Vacaciones", error: error, autofocus: true,
+            BentoTextField(field, text: $name, prompt: prompt, error: error, autofocus: true,
                            onSubmit: save)
             BentoButton(action, variant: .primary, fullWidth: true, isLoading: saving, action: save)
                 .bentoDisabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

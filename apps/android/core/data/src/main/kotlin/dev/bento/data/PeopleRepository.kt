@@ -2,6 +2,9 @@ package dev.bento.data
 
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.PeopleListResponse
+import dev.bento.api.generated.PeopleSuggestionAnswerRequest
+import dev.bento.api.generated.PeopleSuggestionResponse
+import dev.bento.api.generated.PeopleSuggestionUndoRequest
 import dev.bento.api.generated.PersonFacesRequest
 import dev.bento.api.generated.PersonMergeRequest
 import dev.bento.api.generated.PersonPatchRequest
@@ -10,7 +13,8 @@ import dev.bento.api.generated.PhotoFaceResponse
 
 /**
  * People (api/people-contract.md): the faces desktop found, grouped by person. The phone never analyzes photos; it
- * lists, names, merges, hides and corrects. People are of the personal library only.
+ * lists, names, merges, hides and corrects. People are of the personal library only. Pets (docs/design/pets.md) are
+ * people whose `kind` is `cat` or `dog` ([isPet]) and go through the same calls.
  */
 class PeopleRepository(private val api: BentoEndpoints, private val invalidations: Invalidations) {
     suspend fun list(includeHidden: Boolean = false): PeopleListResponse = api.listPeople(hidden = includeHidden)
@@ -44,9 +48,31 @@ class PeopleRepository(private val api: BentoEndpoints, private val invalidation
     suspend fun restoreFaces(id: String, faces: List<String>): PersonResponse =
         api.restoreFaces(id, PersonFacesRequest(faces = faces)).also { changed() }
 
+    /** The unnamed groups that may be someone with a name, to ask about (only pets for now). */
+    suspend fun suggestions(): List<PeopleSuggestionResponse> = api.peopleSuggestions().items
+
+    /** Says that [faces] are the person [same], or (null) that they are none of [different]. */
+    suspend fun answerSuggestion(faces: List<String>, same: String?, different: List<String> = emptyList()) {
+        api.answerPeopleSuggestion(PeopleSuggestionAnswerRequest(different = different, faces = faces, same = same))
+        changed()
+    }
+
+    /** Takes back an answer about [people] (the ones it named). */
+    suspend fun undoSuggestion(faces: List<String>, people: List<String>) {
+        api.undoPeopleSuggestion(PeopleSuggestionUndoRequest(faces = faces, people = people))
+        changed()
+    }
+
     private fun changed() = invalidations.invalidate(Topic.PEOPLE, Topic.TIMELINE_CONTENT)
 
     companion object {
         fun faceKey(assetId: String, idx: Long): String = "$assetId:$idx"
     }
 }
+
+/** A person and a pet never mix: not in a section, a merge or a list of choices. */
+val PersonResponse.isPet: Boolean get() = isPetKind(kind)
+val PhotoFaceResponse.isPet: Boolean get() = isPetKind(kind)
+val PeopleSuggestionResponse.isPet: Boolean get() = isPetKind(kind)
+
+private fun isPetKind(kind: String): Boolean = kind != "person"

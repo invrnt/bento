@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -29,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import dev.bento.api.generated.AssetResponse
+import dev.bento.api.generated.PhotoFaceResponse
+import dev.bento.data.isPet
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoChip
@@ -42,6 +47,7 @@ import dev.bento.designsystem.component.SegmentOption
 import dev.bento.designsystem.component.SegmentedButtons
 import dev.bento.designsystem.component.SpaceAttribution
 import dev.bento.designsystem.format.BentoFormat
+import dev.bento.designsystem.format.formatCount
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.feature.photos.MediaFormat
@@ -54,14 +60,15 @@ class InfoCallbacks(
     val onOpenFolder: (String) -> Unit,
     val onOpenMaps: (Double, Double) -> Unit,
     val onOpenActivity: () -> Unit,
-    val onEditDate: () -> Unit = {}
+    val onEditDate: () -> Unit = {},
+    val onOpenPerson: (String) -> Unit = {}
 )
 
 /**
  * Info (product/android.md §4.4): date and time with its zone (and "Fecha estimada … · Editar" when estimated),
  * filename (editable), size and dimensions, camera/lens/exposure from EXIF, location with `Abrir en Mapas` (no place
- * names, D5), folder path (tap navigates), albums, the device that added it, the edited-version line (D4), and the
- * storage line.
+ * names, D5), the people and the pets in it (each on their own line), folder path (tap navigates), albums, the device
+ * that added it, the edited-version line (D4), and the storage line.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -145,6 +152,12 @@ fun ViewerInfoContent(
                     )
                 }
             )
+        }
+        photoPeople(info?.faces.orEmpty(), pets = false)?.let {
+            PhotoPeopleLine(it, BentoIcons.Users, StringsR.string.people_section_people, callbacks.onOpenPerson)
+        }
+        photoPeople(info?.faces.orEmpty(), pets = true)?.let {
+            PhotoPeopleLine(it, BentoIcons.PawPrint, StringsR.string.people_section_pets, callbacks.onOpenPerson)
         }
         val folderId = asset.folderId
         if (folderId != null) {
@@ -247,6 +260,49 @@ fun ViewerInfoContent(
             },
             modifier = Modifier.testTag(ViewerTestTags.Availability)
         )
+    }
+}
+
+/** [named] (id and name) and how many more without a name. */
+internal data class PhotoPeople(val named: List<Pair<String, String>>, val unnamed: Int)
+
+/** The people, or the pets, that [faces] says are in a photo, each once; null when there is nobody to show. */
+internal fun photoPeople(faces: List<PhotoFaceResponse>, pets: Boolean): PhotoPeople? {
+    val named = LinkedHashMap<String, String>()
+    val unnamed = mutableSetOf<String>()
+    faces.filter { it.isPet == pets && !it.small }.forEach { face ->
+        val id = face.personId ?: return@forEach
+        val name = face.name
+        if (name != null) named[id] = name else unnamed += id
+    }
+    return if (named.isEmpty() && unnamed.isEmpty()) null else PhotoPeople(named.toList(), unnamed.size)
+}
+
+/** The icon says which side it is; each name opens their photos. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhotoPeopleLine(people: PhotoPeople, icon: ImageVector, label: Int, onOpen: (String) -> Unit) {
+    val c = BentoTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        BentoIcon(icon, stringResource(label), tint = c.inkMuted)
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            people.named.forEach { (id, name) -> BentoChip(name, onClick = { onOpen(id) }) }
+            if (people.unnamed > 0) {
+                Text(
+                    stringResource(StringsR.string.people_in_photo_unnamed, formatCount(people.unnamed)),
+                    color = c.inkMuted,
+                    style = BentoTheme.typography.metadata
+                )
+            }
+        }
     }
 }
 

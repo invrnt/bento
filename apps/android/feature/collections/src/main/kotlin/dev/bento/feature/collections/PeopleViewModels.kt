@@ -18,6 +18,7 @@ import dev.bento.data.TimelineEntry
 import dev.bento.data.TimelineFilter
 import dev.bento.data.TimelineRepository
 import dev.bento.data.Topic
+import dev.bento.data.isPet
 import dev.bento.feature.photos.GridCell
 import dev.bento.feature.photos.MediaActions
 import dev.bento.feature.photos.UiText
@@ -48,6 +49,9 @@ sealed interface PersonDialog {
     data class Merge(val person: PersonResponse, val others: List<PersonResponse>?) : PersonDialog
 
     data class ConfirmMerge(val person: PersonResponse, val target: PersonResponse) : PersonDialog
+
+    /** [name] is already the name of [other], of the same side: are they the same? */
+    data class SameName(val person: PersonResponse, val other: PersonResponse, val name: String) : PersonDialog
 }
 
 /**
@@ -70,12 +74,12 @@ class PersonActionsModel(
         _dialog.value = PersonDialog.Name(person)
     }
 
-    /** Opens the merge picker and loads the other people (named first, as the server lists them). */
+    /** Opens the merge picker and loads the others of the same side (named first, as the server lists them). */
     fun requestMerge(person: PersonResponse) {
         _dialog.value = PersonDialog.Merge(person, null)
         scope.launch {
             val others = try {
-                people.list().items.filter { it.id != person.id }
+                people.list().items.filter { it.id != person.id && it.isPet == person.isPet }
             } catch (error: ApiException) {
                 emptyList()
             }
@@ -101,7 +105,10 @@ class PersonActionsModel(
         _notice.value = notice
     }
 
-    /** Names a group or renames a person; an empty name is refused before any call. */
+    /**
+     * Names a group or renames a person; an empty name is refused before any call. A name that another one of the same
+     * side already has asks first whether they are the same ([PersonDialog.SameName]).
+     */
     fun rename(person: PersonResponse, name: String) {
         val clean = name.trim()
         if (clean.isEmpty()) return
@@ -110,37 +117,63 @@ class PersonActionsModel(
             return
         }
         busy {
-            val named = people.rename(person.id, clean)
-            _dialog.value = null
-            onChanged(person.id, named)
-            _notice.value = PeopleNotice(UiText(StringsR.string.people_named, listOf(named.name ?: clean)))
+            val other = people.list().items.firstOrNull {
+                it.id != person.id && it.isPet == person.isPet && sameName(it.name, clean)
+            }
+            if (other != null) {
+                _dialog.value = PersonDialog.SameName(person, other, clean)
+            } else {
+                saveName(person, clean)
+            }
         }
+    }
+
+    /** "No, es otra": two can have the same name. */
+    fun keepSameName() {
+        val pending = _dialog.value as? PersonDialog.SameName ?: return
+        busy { saveName(pending.person, pending.name) }
+    }
+
+    /** "Sí, unirlas": into the one that already had the name. */
+    fun mergeSameName() {
+        val pending = _dialog.value as? PersonDialog.SameName ?: return
+        busy { merge(pending.person, pending.other) }
+    }
+
+    private suspend fun saveName(person: PersonResponse, name: String) {
+        val named = people.rename(person.id, name)
+        _dialog.value = null
+        onChanged(person.id, named)
+        _notice.value = PeopleNotice(UiText(StringsR.string.people_named, listOf(named.name ?: name)))
     }
 
     /** Merges [PersonDialog.ConfirmMerge]; two named people can be pulled apart again. */
     fun confirmMerge() {
         val pending = _dialog.value as? PersonDialog.ConfirmMerge ?: return
-        val (person, target) = pending
-        busy {
-            val merged = people.merge(person.id, target.id)
-            _dialog.value = null
-            onChanged(person.id, merged)
-            val undo: (suspend () -> Unit)? = if (person.named && target.named) {
-                {
-                    val back = people.unmerge(person.id)
-                    onChanged(merged.id, merged)
-                    onChanged(person.id, back)
-                }
-            } else {
-                null
-            }
-            _notice.value = PeopleNotice(UiText(StringsR.string.people_merged), undo)
-        }
+        busy { merge(pending.person, pending.target) }
     }
 
+    private suspend fun merge(person: PersonResponse, target: PersonResponse) {
+        val merged = people.merge(person.id, target.id)
+        _dialog.value = null
+        onChanged(person.id, merged)
+        val undo: (suspend () -> Unit)? = if (person.named && target.named) {
+            {
+                val back = people.unmerge(person.id)
+                onChanged(merged.id, merged)
+                onChanged(person.id, back)
+            }
+        } else {
+            null
+        }
+        _notice.value = PeopleNotice(UiText(StringsR.string.people_merged), undo)
+    }
+
+    /** Hides or shows. Hiding an unnamed pet is "No es una mascota". A group gets a new id when it is hidden. */
     fun setHidden(person: PersonResponse, hidden: Boolean) {
         busy {
             val changed = people.setHidden(person.id, hidden)
+            _dialog.value = null
             onChanged(person.id, changed)
             if (hidden) {
                 val name = person.name
@@ -148,9 +181,15 @@ class PersonActionsModel(
                     if (name != null) {
                         UiText(StringsR.string.people_hidden, listOf(name))
                     } else {
-                        UiText(StringsR.string.people_hidden_unnamed)
+                        UiText(
+                            if (person.isPet) {
+                                StringsR.string.people_pet_hidden
+                            } else {
+                                StringsR.string.people_hidden_unnamed
+                            }
+                        )
                     },
-                    undo = { onChanged(person.id, people.setHidden(person.id, false)) }
+                    undo = { onChanged(changed.id, people.setHidden(changed.id, false)) }
                 )
             }
         }
@@ -171,7 +210,7 @@ class PersonActionsModel(
     }
 }
 
-/** Personas: the people and groups desktop found, with the analysis progress. */
+/** Personas y mascotas: who desktop found, what it asks about them and the analysis progress. */
 @HiltViewModel
 class PeopleViewModel @Inject constructor(
     private val people: PeopleRepository,
@@ -182,14 +221,22 @@ class PeopleViewModel @Inject constructor(
     val state: StateFlow<Loadable<PeopleListResponse>> = _state.asStateFlow()
     private val _showHidden = MutableStateFlow(false)
     val showHidden: StateFlow<Boolean> = _showHidden.asStateFlow()
+    private val _filter = MutableStateFlow(PeopleFilter.All)
+    val filter: StateFlow<PeopleFilter> = _filter.asStateFlow()
     val manage = PersonActionsModel(people, viewModelScope)
+    val questions = PeopleQuestionsModel(people, viewModelScope, manage::show)
 
     init {
         load()
         invalidations.topics.filter { Topic.PEOPLE in it }.onEach { load() }.launchIn(viewModelScope)
     }
 
+    fun setFilter(filter: PeopleFilter) {
+        _filter.value = filter
+    }
+
     fun load() {
+        questions.load()
         viewModelScope.launch {
             _state.value = try {
                 Loadable.Ready(people.list(includeHidden = _showHidden.value))
@@ -283,7 +330,9 @@ class PersonViewModel @AssistedInject constructor(
             try {
                 val faces = people.facesOf(person.id, assetIds)
                 if (faces.isEmpty()) {
-                    manage.show(PeopleNotice(UiText(StringsR.string.people_remove_none)))
+                    val none =
+                        if (person.isPet) StringsR.string.people_pet_remove_none else StringsR.string.people_remove_none
+                    manage.show(PeopleNotice(UiText(none)))
                     return@launch
                 }
                 val photos = faces.map { it.substringBeforeLast(':') }.distinct().size
@@ -299,7 +348,11 @@ class PersonViewModel @AssistedInject constructor(
                                 quantity = photos
                             )
                         } ?: UiText(
-                            StringsR.plurals.people_removed_unnamed,
+                            if (person.isPet) {
+                                StringsR.plurals.people_pet_removed_unnamed
+                            } else {
+                                StringsR.plurals.people_removed_unnamed
+                            },
                             listOf(photos),
                             plural = true,
                             quantity = photos

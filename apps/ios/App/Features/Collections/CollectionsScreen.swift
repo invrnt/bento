@@ -10,7 +10,7 @@ enum CollectionKind: String, CaseIterable, Hashable {
     var title: LocalizedStringKey {
         switch self {
         case .favorites: "Favoritos"
-        case .people: "Personas"
+        case .people: "Personas y mascotas"
         case .videos: "Videos"
         case .screenshots: "Capturas"
         case .documents: "Documentos"
@@ -22,7 +22,7 @@ enum CollectionKind: String, CaseIterable, Hashable {
     var summary: LocalizedStringKey {
         switch self {
         case .favorites: "Las fotos que marcas con el corazón"
-        case .people: "Las caras que encontró tu escritorio"
+        case .people: "Quienes aparecen en tus fotos"
         case .videos: "Todos tus videos"
         case .screenshots: "Capturas de pantalla de tus dispositivos"
         case .documents: "PDF, documentos y hojas de cálculo"
@@ -46,7 +46,7 @@ enum CollectionKind: String, CaseIterable, Hashable {
     var emptyTitle: LocalizedStringKey {
         switch self {
         case .favorites: "Aún no tienes favoritos"
-        case .people: "Todavía no hay personas"
+        case .people: "Todavía no hay personas ni mascotas"
         case .videos: "Aún no hay videos"
         case .screenshots: "Aún no hay capturas"
         case .documents: "Aún no hay documentos"
@@ -58,7 +58,7 @@ enum CollectionKind: String, CaseIterable, Hashable {
     var emptyMessage: LocalizedStringKey {
         switch self {
         case .favorites: "Toca el corazón en una foto para guardarla aquí."
-        case .people: "Las personas las encuentra Bento en el escritorio. Aparecerán aquí cuando tu computador revise tus fotos."
+        case .people: "Las encuentra Bento en el escritorio. Aparecerán aquí cuando tu computador revise tus fotos."
         case .videos: "Los videos que respaldes o subas aparecerán aquí."
         case .screenshots: "Las capturas de tus dispositivos se reúnen aquí solas."
         case .documents: "Los PDF, documentos y hojas de cálculo aparecerán aquí."

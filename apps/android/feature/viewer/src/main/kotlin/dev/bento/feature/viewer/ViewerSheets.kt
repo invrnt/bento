@@ -48,7 +48,8 @@ internal fun infoCallbacks(navigation: ViewerNavigation, onRename: () -> Unit, o
             }
         },
         onOpenActivity = navigation.openActivity,
-        onEditDate = onEditDate
+        onEditDate = onEditDate,
+        onOpenPerson = navigation.openPerson
     )
 }
 
