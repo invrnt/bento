@@ -2,11 +2,11 @@ import Foundation
 
 /// The host's own user-facing words (notifications, the names of the photo buckets), from the BentoEngine String
 /// Catalog (`Resources/Localizable.xcstrings`, Spanish source, English). The engine sends no user strings.
-struct HostStrings: Sendable {
+public struct HostStrings: Sendable {
     private let localization: String?
 
     /// `localization` nil follows the device language; `es`/`en` pick one (tests).
-    init(localization: String? = nil) {
+    public init(localization: String? = nil) {
         self.localization = localization
     }
 
